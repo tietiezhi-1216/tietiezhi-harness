@@ -7,6 +7,8 @@ private final class WorkspaceDialogState: ObservableObject {
     @Published var renameDraft = ""
 }
 
+/// Root window layout modeled on Codex Desktop, Antigravity, and Claude Desktop:
+/// Unified left sidebar + calm main conversation stage + on-demand right inspector (editor/browser) + on-demand bottom terminal drawer.
 public struct MainWorkspaceView: View {
     @Bindable var viewModel: AppViewModel
     @Environment(\.openSettings) private var openSettings
@@ -18,39 +20,78 @@ public struct MainWorkspaceView: View {
     }
 
     public var body: some View {
-        NavigationSplitView {
-            sidebarContent
-                .navigationSplitViewColumnWidth(min: 240, ideal: 270, max: 340)
-        } detail: {
-            detailContent
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .navigation) {
-                Picker("工作视图", selection: $viewModel.activeDetailTab) {
-                    ForEach(DetailWorkspaceTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
+        HStack(spacing: 0) {
+            if viewModel.isSidebarVisible {
+                WorkspaceSidebarView(
+                    viewModel: viewModel,
+                    onOpenSettings: { tab in
+                        viewModel.selectedSettingsTab = tab
+                        openSettings()
+                    },
+                    onRequestRename: { conv in
+                        dialogState.renameDraft = conv.title
+                        dialogState.renamingConversation = conv
                     }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 310)
+                )
+                .frame(width: HarnessTheme.sidebarDefaultWidth)
+
+                Rectangle()
+                    .fill(HarnessTheme.structuralDivider)
+                    .frame(width: 1)
             }
 
-            ToolbarItemGroup(placement: .primaryAction) {
-                if let conv = viewModel.activeConversation {
-                    ModelSelectorPopover(
-                        viewModel: viewModel,
-                        conversation: conv,
-                        onEditAgentInSettings: {
-                            viewModel.selectedSettingsTab = .agents
-                            openSettings()
-                        }
-                    )
-                }
+            // Main Stage Area (Header + Center Canvas + Optional Right Panel + Optional Bottom Terminal)
+            VStack(spacing: 0) {
+                mainHeaderBar
 
-                TokenUsageMeterView(
-                    metrics: viewModel.activeUsageMetrics,
-                    totalLedger: viewModel.totalUsageSummary
+                Rectangle()
+                    .fill(HarnessTheme.hairlineBorder)
+                    .frame(height: 1)
+
+                VSplitView {
+                    HSplitView {
+                        primaryStage
+                            .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
+
+                        if let inspector = viewModel.rightInspectorMode {
+                            rightInspectorPane(mode: inspector)
+                                .frame(minWidth: 340, idealWidth: 460, maxWidth: 720, maxHeight: .infinity)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    if viewModel.isTerminalDrawerVisible {
+                        TerminalDrawerView(viewModel: viewModel)
+                            .frame(minHeight: 165, idealHeight: 230, maxHeight: 380)
+                    }
+                }
+            }
+            .background(HarnessTheme.canvasBackground)
+        }
+        .background(HarnessTheme.canvasBackground)
+        .ignoresSafeArea(.container, edges: .top)
+        .overlay(alignment: .bottomTrailing) {
+            if let notice = viewModel.statusNotice {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(HarnessTheme.mintAccent)
+                        .frame(width: 6, height: 6)
+                    Text(notice)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.primary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    Capsule()
+                        .fill(HarnessTheme.elevatedSurface)
+                        .shadow(color: Color.black.opacity(0.24), radius: 10, y: 4)
                 )
+                .overlay(
+                    Capsule().strokeBorder(HarnessTheme.strongBorder, lineWidth: 0.8)
+                )
+                .padding(16)
+                .onTapGesture { viewModel.statusNotice = nil }
             }
         }
         .alert("重命名对话", isPresented: Binding(
@@ -69,220 +110,156 @@ public struct MainWorkspaceView: View {
         }
     }
 
-    // MARK: - Sidebar
+    // MARK: - Minimal Top Header Bar
 
-    private var sidebarContent: some View {
-        VStack(spacing: 0) {
-            // Workspace folder selector
-            HStack(spacing: 8) {
-                Image(systemName: "folder.badge.gearshape")
-                    .foregroundStyle(Color.accentColor)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(URL(fileURLWithPath: viewModel.workspacePath).lastPathComponent)
-                        .font(.callout.weight(.semibold))
-                        .lineLimit(1)
-                    Text(viewModel.workspacePath)
-                        .font(.system(size: 10, design: .monospaced))
+    private var mainHeaderBar: some View {
+        ZStack {
+            WindowDragArea()
+
+            HStack(spacing: 10) {
+                if !viewModel.isSidebarVisible {
+                    Spacer().frame(width: 68)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            viewModel.isSidebarVisible = true
+                        }
+                    } label: {
+                        Image(systemName: "sidebar.left")
+                    }
+                    .buttonStyle(HarnessIconToggleStyle())
+                    .help("展开侧边栏 (⌘\\)")
+                }
+
+                if viewModel.isShowingAutomations {
+                    Button {
+                        viewModel.showChatView()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("对话")
+                                .font(.system(size: 12.5))
+                        }
                         .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("·").foregroundStyle(.tertiary)
+
+                    Text("定时自动化")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                } else {
+                    Text(viewModel.activeConversation?.title ?? "Tietiezhi Harness")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .truncationMode(.middle)
+
+                    Button {
+                        viewModel.chooseWorkspaceFolder()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "folder")
+                                .font(.system(size: 10.5))
+                            Text(URL(fileURLWithPath: viewModel.workspacePath).lastPathComponent)
+                                .font(.system(size: 11.5))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(HarnessTheme.secondarySurface.opacity(0.65), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("当前工作区：\(viewModel.workspacePath)（点击切换）")
                 }
-                Spacer()
-                Button("切换") {
-                    viewModel.chooseWorkspaceFolder()
+
+                Spacer(minLength: 12)
+
+                TokenUsageMeterView(
+                    metrics: viewModel.activeUsageMetrics,
+                    totalLedger: viewModel.totalUsageSummary
+                )
+
+                Rectangle()
+                    .fill(HarnessTheme.hairlineBorder)
+                    .frame(width: 1, height: 14)
+                    .padding(.horizontal, 2)
+
+                HStack(spacing: 3) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            viewModel.toggleRightInspector(.editor)
+                        }
+                    } label: {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "doc.text")
+                            if !viewModel.openFileTabs.isEmpty && viewModel.rightInspectorMode != .editor {
+                                Circle()
+                                    .fill(HarnessTheme.mintAccent)
+                                    .frame(width: 5, height: 5)
+                                    .offset(x: 3, y: -2)
+                            }
+                        }
+                    }
+                    .buttonStyle(HarnessIconToggleStyle(isActive: viewModel.rightInspectorMode == .editor))
+                    .help("显示/隐藏文件编辑器")
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            viewModel.toggleRightInspector(.browser)
+                        }
+                    } label: {
+                        Image(systemName: "globe")
+                    }
+                    .buttonStyle(HarnessIconToggleStyle(isActive: viewModel.rightInspectorMode == .browser))
+                    .help("显示/隐藏内置浏览器 (⌘B)")
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            viewModel.toggleTerminalDrawer()
+                        }
+                    } label: {
+                        Image(systemName: "terminal")
+                    }
+                    .buttonStyle(HarnessIconToggleStyle(isActive: viewModel.isTerminalDrawerVisible))
+                    .help("显示/隐藏终端抽屉 (⌘J)")
                 }
-                .controlSize(.small)
             }
-            .padding(10)
-            .background(Color.secondary.opacity(0.06))
+            .padding(.horizontal, 14)
+        }
+        .frame(height: HarnessTheme.headerHeight)
+        .background(HarnessTheme.canvasBackground)
+    }
 
-            Divider()
+    // MARK: - Primary & Right Inspector Stages
 
-            Picker("侧边栏模式", selection: $viewModel.sidebarMode) {
-                ForEach(SidebarMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
+    @ViewBuilder
+    private var primaryStage: some View {
+        if viewModel.isShowingAutomations {
+            AutomationsView(viewModel: viewModel)
+        } else {
+            ChatView(viewModel: viewModel) {
+                viewModel.selectedSettingsTab = .agents
+                openSettings()
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-
-            Divider()
-
-            if viewModel.sidebarMode == .conversations {
-                conversationsSidebar
-            } else {
-                FileBrowserSidebarView(workspacePath: viewModel.workspacePath) { filePath in
-                    viewModel.openFile(at: filePath)
-                }
-            }
-
-            Divider()
-
-            // Footer quick toggles
-            HStack(spacing: 6) {
-                Button {
-                    viewModel.toggleTerminalDrawer()
-                } label: {
-                    Label("终端", systemImage: "terminal")
-                        .font(.caption)
-                }
-                .buttonStyle(.bordered)
-                .tint(viewModel.isTerminalDrawerVisible ? .accentColor : nil)
-                .help("显示/隐藏终端抽屉 (⌘J)")
-
-                Button {
-                    viewModel.activeDetailTab = .browser
-                } label: {
-                    Label("浏览器", systemImage: "globe")
-                        .font(.caption)
-                }
-                .buttonStyle(.bordered)
-                .tint(viewModel.activeDetailTab == .browser ? .accentColor : nil)
-                .help("内置浏览器 (⌘B)")
-
-                Button {
-                    viewModel.activeDetailTab = .automations
-                } label: {
-                    Label("定时", systemImage: "clock")
-                        .font(.caption)
-                }
-                .buttonStyle(.bordered)
-                .tint(viewModel.activeDetailTab == .automations ? .accentColor : nil)
-                .help("定时自动化任务")
-
-                Spacer()
-
-                Button {
-                    openSettings()
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .buttonStyle(.borderless)
-                .help("设置 (⌘,)")
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(Color(nsColor: .windowBackgroundColor))
         }
     }
 
-    private var conversationsSidebar: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 6) {
-                HStack(spacing: 4) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField("搜索对话…", text: $viewModel.conversationSearchQuery)
-                        .textFieldStyle(.plain)
-                        .font(.caption)
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 5)
-                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-
-                Button {
-                    Task { await viewModel.createNewConversation() }
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .help("新建对话 (⌘N)")
-            }
-            .padding(.horizontal, 10)
-            .padding(.top, 4)
-
-            List(selection: Binding(
-                get: { viewModel.selectedConversationID },
-                set: { newID in
-                    if let newID {
-                        Task { await viewModel.selectConversation(newID) }
-                    }
-                }
-            )) {
-                ForEach(viewModel.filteredConversations) { conv in
-                    let isRunning = viewModel.runningConversationIDs.contains(conv.id)
-                    HStack(spacing: 8) {
-                        VendorLogoView(vendor: conv.vendor, size: 18)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 4) {
-                                Text(conv.title)
-                                    .font(.callout.weight(.medium))
-                                    .lineLimit(1)
-                                if isRunning {
-                                    ProgressView()
-                                        .scaleEffect(0.45)
-                                        .frame(width: 12, height: 12)
-                                }
-                            }
-                            HStack(spacing: 6) {
-                                Text(conv.modelID)
-                                    .lineLimit(1)
-                                Spacer()
-                                if conv.totalUsage.totalTokens > 0 {
-                                    Text("\(conv.totalUsage.totalTokens) tok")
-                                        .font(.system(size: 10, design: .monospaced))
-                                }
-                            }
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                    .tag(conv.id)
-                    .contextMenu {
-                        Button("重命名") {
-                            dialogState.renameDraft = conv.title
-                            dialogState.renamingConversation = conv
-                        }
-                        Divider()
-                        Button("删除对话", role: .destructive) {
-                            Task { await viewModel.deleteConversation(id: conv.id) }
-                        }
-                    }
+    @ViewBuilder
+    private func rightInspectorPane(mode: RightInspectorMode) -> some View {
+        switch mode {
+        case .editor:
+            FileEditorView(viewModel: viewModel) {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    viewModel.closeRightInspector()
                 }
             }
-            .listStyle(.sidebar)
-        }
-    }
-
-    // MARK: - Detail Pane + Terminal Drawer
-
-    private var detailContent: some View {
-        VSplitView {
-            Group {
-                switch viewModel.activeDetailTab {
-                case .chat:
-                    ChatView(viewModel: viewModel) {
-                        viewModel.selectedSettingsTab = .agents
-                        openSettings()
-                    }
-                case .editor:
-                    FileEditorView(viewModel: viewModel)
-                case .browser:
-                    BrowserView(viewModel: viewModel)
-                case .automations:
-                    AutomationsView(viewModel: viewModel)
+        case .browser:
+            BrowserView(viewModel: viewModel) {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    viewModel.closeRightInspector()
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            if viewModel.isTerminalDrawerVisible {
-                TerminalDrawerView(viewModel: viewModel)
-                    .frame(minHeight: 170, idealHeight: 230, maxHeight: 380)
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if let notice = viewModel.statusNotice {
-                Text(notice)
-                    .font(.caption)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(12)
-                    .onTapGesture { viewModel.statusNotice = nil }
             }
         }
     }

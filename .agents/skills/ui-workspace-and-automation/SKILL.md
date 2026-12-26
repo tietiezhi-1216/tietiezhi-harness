@@ -1,39 +1,36 @@
 ---
 name: ui-workspace-and-automation
-description: 原生 SwiftUI 工作区界面架构、会话级流式缓冲、文件浏览与编辑、PTY 终端抽屉、WKWebView 内置浏览器、设置面板及定时自动化调度。
+description: 原生 SwiftUI 工作区界面架构（Codex/Antigravity 风格设计系统与布局）、会话级流式缓冲、Markdown 渲染、可展开项目文件树与右侧编辑器、PTY 终端抽屉、WKWebView 内置浏览器、分栏设置面板及定时自动化调度。
 ---
 
 # 原生 UI 工作区与定时自动化规范
 
-## 1. 主工作区与状态管理（`Sources/TietiezhiHarness/`）
+## 1. 设计系统与窗口架构（`Sources/TietiezhiHarness/`）
 
-- **`TietiezhiHarnessApp.swift`**：原生 macOS SwiftUI 应用入口，装配 `HarnessStore`、`AgentRunner`、`AutomationScheduler` 与 `AppViewModel`。
+- **`Theme/HarnessTheme.swift`**：统一的深/浅色自适应视觉 Token（`canvasBackground`、`sidebarBackground`、`elevatedSurface`、`secondarySurface`、`codeBlockBackground`、`selectedRowFill`、`hairlineBorder`、`structuralDivider`、`mintAccent` 及高对比单色主按钮 `HarnessPrimaryButtonStyle` / `HarnessSecondaryButtonStyle` / `HarnessIconToggleStyle` / `.harnessCard()`）。使用 `WindowChromeConfigurator` 与 `WindowDragArea` 实现透明统一标题栏（`.windowStyle(.hiddenTitleBar)`）。
+- **`TietiezhiHarnessApp.swift`**：原生 macOS SwiftUI 应用入口，支持 `--smoke-ui`、`--benchmark` 与 `--render-preview <dir>`（调用 `Diagnostics/UIPreviewRenderer.swift` 离线渲染深/浅色主界面、对话+编辑器分栏与设置页，供人工或 Agent 无屏幕录制权限自检 UI）。
 - **`AppViewModel.swift`**（`@MainActor`）：
   - 订阅 `AgentRunner.events()` 与 `AutomationScheduler`。
-  - **按 `conversationID` 隔离流式缓冲**：分别维护 `streamingTextByConversation: [UUID: String]`、`streamingReasoningByConversation: [UUID: String]` 与 `activeToolCallsByConversation: [UUID: [ToolCallRecord]]`（正文增量、思考增量、当前工具调用），在用户切换侧边栏对话时不会丢失后台并发会话的实时输出。
-  - 停止与删除对话时先 `await agentRunner.cancelRun(conversationID:)`，再更新或删除数据。
-  - 基于当前选中的 `ModelDescriptor` 与 `Conversation.totalUsage` 实时计算 `UsageQuotaMetrics`（上下文占用率、输入/输出/思考 Token 及估算费用）。
-- **`MainWorkspaceView.swift`**：`NavigationSplitView` 布局：
-  - 左侧边栏：工作区目录切换器（`NSOpenPanel`）、`对话 | 文件` 分段切换（对话列表支持搜索、新建、厂商徽章、运行态指示与删除；文件模式接入 `FileBrowserSidebarView`），底部快捷入口直达 `终端 (⌘J)`、`内置浏览器 (⌘B)`、`定时自动化`、`设置 (⌘,)`。
-  - 右侧工作区：顶部栏展示主视图切换 + `ModelSelectorPopover`（含 `VendorLogoView`、Agent 选择、模型选择、思考等级切换）+ `TokenUsageMeterView`；中间区域展示 `ChatView` / `FileEditorView` / `BrowserView` / `AutomationsView`；底部为可折叠 `TerminalDrawerView`。
+  - **按 `conversationID` 隔离流式缓冲**：维护 `streamingTextByConversation`、`streamingReasoningByConversation`、`activeToolCallsByConversation`，切换侧边栏对话不丢后台并发流。
+  - **按需副面板状态**：`isSidebarVisible`（`⌘\`）、`rightInspectorMode: RightInspectorMode?`（`.editor` / `.browser`，初始 `nil` 不占主屏）、`isShowingAutomations` 与 `isTerminalDrawerVisible`（`⌘J`）。
+- **`Views/MainWorkspaceView.swift` & `Views/WorkspaceSidebarView.swift`**：对标 Codex Desktop / Antigravity / Claude Desktop 的三段式克制布局：
+  - **统一左侧边栏（252px）**：顶部与红绿灯融合并保留折叠/新建图标 → 顶部扁平导航（`新建对话`、`定时自动化`、`Agent 与技能`）→ **可展开项目工作区（`项目`）**（内含对话列表与可折叠的 `项目文件` 递归目录树）→ 极简单行底栏（`设置` + 厂商凭据状态胶囊）。
+  - **极简顶栏（44px）**：仅展示当前对话标题、工作区目录胶囊、不截断的紧凑环形 `TokenUsageMeterView`，以及右侧三个按需图标开关（文件编辑器、内置浏览器 `⌘B`、终端抽屉 `⌘J`）。模型/Agent 选择器仅保留在输入框内，绝不重复堆叠。
+  - **主对话台与按需副面板**：默认纯净居中对话流（`maxWidth: 780`），点击侧边栏文件或顶栏按钮后才平滑展开右侧 `FileEditorView` / `BrowserView`（`HSplitView`）或底部 `TerminalDrawerView`（`VSplitView`）。
 
 ## 2. 关键视图与组件
 
-- **`VendorLogoView.swift`**：使用 SwiftUI `Canvas`/`Shape` 为全部 13 个 `VendorID` 绘制高分辨率矢量 Logo，无外部图片网络加载依赖。
-- **`ModelSelectorPopover.swift` & `TokenUsageMeterView.swift`**：展示厂商 Logo、Agent 预设（决定系统提示词与可用工具）、模型与思考等级选择器，以及实时上下文占用进度条和 Token/费用明细。
-- **`FileBrowserSidebarView.swift` & `FileEditorView.swift`**：异步离主线程懒加载目录子项（默认跳过 `.git` / `.build` / `node_modules`）；编辑器防护二进制文件与 `> 1 MB` 大文件，支持脏状态追踪与 `⌘S` 保存。
-- **`TerminalDrawerView.swift`**：绑定 `PTYSession`，支持命令输入、`Ctrl+C` 中断、清屏与终端尺寸同步。
-- **`BrowserView.swift`**：基于系统 `WebKit`（`WKWebView` + `NSViewRepresentable`），提供地址栏、前进/后退/刷新与加载进度指示（0 KB 额外包体）。
-- **`SettingsView.swift`**：4 个原生标签页：
-  1. 厂商与凭据（Base URL、鉴权偏好、应用 Keychain 保存/清除、CLI 凭据发现状态实时预览）
-  2. Agent 与提示词（新建/编辑/删除自定义 Agent、系统提示词编辑、默认模型/思考等级与迭代上限）
-  3. 工具集与 macOS 集成（开关 11 个内置工具、配置 `maxReadBytes`/`shellTimeoutSeconds`/`defaultCalendarName`/`defaultReminderList` 及显式系统权限状态检测）
-  4. 诊断与性能基准（一键运行 `BenchmarkRunner` 查看冷启动、WAL 并发、压缩耗时及常驻内存）
+- **`Views/ChatView.swift` & `Components/MarkdownContentView.swift`**：
+  - 空白新对话居中展示 `AppMascotView`（白底小章鱼）、极简标题、工作区切换胶囊与 3 张快捷建议卡。
+  - 助手回复采用无冗余外框的排版本文 + 原生 `MarkdownContentView`（标题、列表、引用、行内样式及带语言标识和一键复制的代码块卡片）、可折叠思考过程与单行紧凑工具调用胶囊。
+  - 底部为居中悬浮圆角输入框卡片（按行数动态伸缩，内置占位符、`ModelSelectorPopover` 单行胶囊、`⌘↵` 与圆形单色发送/停止按钮）。
+- **`Components/VendorLogoView.swift`**：使用 SwiftUI `Canvas` 为 13 个 `VendorID` 绘制高分辨率矢量 Logo，并为深/浅色模式自适应配色（保证 `moonshot`/`xai`/`ollama` 在暗黑模式下同样清晰锐利）。
+- **`Components/ModelSelectorPopover.swift` & `Components/TokenUsageMeterView.swift`**：输入框内单行选择器弹出 Agent、厂商网格、模型列表与 6 档思考等级；顶栏紧凑圆环点击展开完整 Token/费用明细。
+- **`Views/FileBrowserSidebarView.swift` & `Views/FileEditorView.swift`**：内嵌于侧边栏项目节点下的异步懒加载目录树（跳过 `.git`/`.build`/`node_modules`/`.worktrees`）；右侧编辑器防护二进制与 `> 1 MB` 大文件，支持多标签、`⌘S` 保存与一键关闭。
+- **`Views/TerminalDrawerView.swift` & `Views/BrowserView.swift`**：暗色原生 `PTYSession` 终端抽屉（`^C`/清屏/重启/关闭）与基于系统 `WKWebView` 的零额外包体内置浏览器（支持选中文本引用到对话）。
+- **`Views/SettingsView.swift` & `Views/SettingsProvidersAndAgentsViews.swift`**：现代 macOS 左侧导航分栏（`860×580`，中性选中态，无默认蓝块），包含 `厂商与凭据`、`Agent 与提示词`、`工具与 macOS`、`诊断与性能` 四个分区。
 
 ## 3. 定时自动化与 Cron 调度（`CronParser.swift`, `AutomationScheduler.swift`, `AutomationsView.swift`）
 
 - **`CronParser`**：支持 `.interval(seconds:)`、`.daily(hour:minute:)`、`.weekly(weekday:hour:minute:)` 与 5 段标准 `.cron(expression:)`（`*`、`*/n`、`a-b`、`a,b`），严格返回 `> now` 的下一次触发时间；格式非法时抛出具象化 `CronParseError`。
-- **`AutomationScheduler`**（`actor`）：
-  - 防重入锁：`activeJobIDs: Set<UUID>` 确保同一任务不会重叠执行。
-  - 防睡眠积压连发：在派发任务前先将 `nextRunAt` 推进至严格 `> now` 的未来时间点。
-  - 会话联动：每次触发或 `triggerNow(jobID:)` 均创建并持久化关联 `Conversation`（写入 `AutomationJob.lastConversationID` 与 `AutomationRunLog.conversationID`），再通过 `AgentRunner.runPromptAndAwait` 执行配置的提示词、Agent、厂商、模型与思考等级。
+- **`AutomationScheduler`**（`actor`）：防重入锁 `activeJobIDs: Set<UUID>` 与防睡眠积压连发推进；每次触发或 `triggerNow(jobID:)` 创建关联 `Conversation` 与 `AutomationRunLog` 并执行配置提示词、Agent、厂商、模型与思考等级。

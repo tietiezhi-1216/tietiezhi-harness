@@ -20,11 +20,14 @@ private final class FileBrowserState: ObservableObject {
     @Published var rootEntries: [FileNodeItem] = []
     @Published var childrenByPath: [String: [FileNodeItem]] = [:]
     @Published var expandedPaths: Set<String> = []
+    @Published var hoveredPath: String?
     @Published var isLoading = false
 }
 
+/// Clean embeddable project folder tree designed to expand directly inside the unified left sidebar.
 public struct FileBrowserSidebarView: View {
     public let workspacePath: String
+    public var selectedPath: String?
     public let onSelectFile: (String) -> Void
 
     @StateObject private var state = FileBrowserState()
@@ -33,52 +36,42 @@ public struct FileBrowserSidebarView: View {
         ".git", ".build", "node_modules", ".worktrees", "DerivedData", ".swiftpm"
     ]
 
-    public init(workspacePath: String, onSelectFile: @escaping (String) -> Void) {
+    public init(workspacePath: String, selectedPath: String? = nil, onSelectFile: @escaping (String) -> Void) {
         self.workspacePath = workspacePath
+        self.selectedPath = selectedPath
         self.onSelectFile = onSelectFile
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("工作区文件")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button {
-                    Task { await reloadRoot() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.caption)
-                }
-                .buttonStyle(.borderless)
-                .help("刷新目录树")
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-
-            Divider()
-
+        VStack(alignment: .leading, spacing: 1) {
             if state.isLoading && state.rootEntries.isEmpty {
-                ProgressView("正在读取目录…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if state.rootEntries.isEmpty {
-                ContentUnavailableView("目录为空", systemImage: "folder", description: Text(workspacePath))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List {
-                    ForEach(state.rootEntries) { entry in
-                        FileTreeRow(
-                            item: entry,
-                            depth: 0,
-                            expandedPaths: state.expandedPaths,
-                            childrenByPath: state.childrenByPath,
-                            onToggleDirectory: toggleDirectory,
-                            onSelectFile: onSelectFile
-                        )
-                    }
+                HStack(spacing: 6) {
+                    ProgressView().scaleEffect(0.5)
+                    Text("读取目录中…")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.tertiary)
                 }
-                .listStyle(.sidebar)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+            } else if state.rootEntries.isEmpty {
+                Text("目录为空")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+            } else {
+                ForEach(state.rootEntries) { entry in
+                    FileTreeRow(
+                        item: entry,
+                        depth: 0,
+                        selectedPath: selectedPath,
+                        hoveredPath: $state.hoveredPath,
+                        expandedPaths: state.expandedPaths,
+                        childrenByPath: state.childrenByPath,
+                        onToggleDirectory: toggleDirectory,
+                        onSelectFile: onSelectFile
+                    )
+                }
             }
         }
         .task(id: workspacePath) {
@@ -131,9 +124,7 @@ public struct FileBrowserSidebarView: View {
             let name = childURL.lastPathComponent
             let values = try? childURL.resourceValues(forKeys: keys)
             let isDir = values?.isDirectory ?? false
-            if isDir && skippedDirectories.contains(name) {
-                continue
-            }
+            if isDir && skippedDirectories.contains(name) { continue }
             if name == ".DS_Store" { continue }
             items.append(FileNodeItem(path: childURL.path, name: name, isDirectory: isDir))
         }
@@ -150,34 +141,51 @@ public struct FileBrowserSidebarView: View {
 private struct FileTreeRow: View {
     let item: FileNodeItem
     let depth: Int
+    let selectedPath: String?
+    @Binding var hoveredPath: String?
     let expandedPaths: Set<String>
     let childrenByPath: [String: [FileNodeItem]]
     let onToggleDirectory: (FileNodeItem) -> Void
     let onSelectFile: (String) -> Void
 
     var body: some View {
+        let isSelected = !item.isDirectory && selectedPath == item.path
+        let isHovered = hoveredPath == item.path
+
         Group {
             if item.isDirectory {
                 let isExpanded = expandedPaths.contains(item.path)
                 Button {
-                    onToggleDirectory(item)
+                    withAnimation(.easeInOut(duration: 0.12)) {
+                        onToggleDirectory(item)
+                    }
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(.tertiary)
                             .frame(width: 10)
                         Image(systemName: isExpanded ? "folder.fill" : "folder")
-                            .foregroundStyle(Color.accentColor)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
                         Text(item.name)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.primary.opacity(0.9))
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Spacer()
+                        Spacer(minLength: 0)
                     }
-                    .padding(.leading, CGFloat(depth) * 12)
+                    .padding(.leading, CGFloat(depth) * 12 + 6)
+                    .padding(.trailing, 8)
+                    .padding(.vertical, 4.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(isHovered ? HarnessTheme.hoverRowFill : Color.clear)
+                    )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .onHover { hovering in hoveredPath = hovering ? item.path : nil }
 
                 if isExpanded {
                     if let kids = childrenByPath[item.path] {
@@ -185,6 +193,8 @@ private struct FileTreeRow: View {
                             FileTreeRow(
                                 item: kid,
                                 depth: depth + 1,
+                                selectedPath: selectedPath,
+                                hoveredPath: $hoveredPath,
                                 expandedPaths: expandedPaths,
                                 childrenByPath: childrenByPath,
                                 onToggleDirectory: onToggleDirectory,
@@ -193,9 +203,10 @@ private struct FileTreeRow: View {
                         }
                     } else {
                         Text("加载中…")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .padding(.leading, CGFloat(depth + 1) * 12 + 16)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                            .padding(.leading, CGFloat(depth + 1) * 12 + 22)
+                            .padding(.vertical, 3)
                     }
                 }
             } else {
@@ -204,29 +215,43 @@ private struct FileTreeRow: View {
                 } label: {
                     HStack(spacing: 6) {
                         Spacer().frame(width: 10)
-                        Image(systemName: iconName(for: item.name))
-                            .foregroundStyle(.secondary)
+                        Image(systemName: iconInfo(for: item.name).symbol)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(iconInfo(for: item.name).color)
                         Text(item.name)
+                            .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+                            .foregroundStyle(isSelected ? .primary : .secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Spacer()
+                        Spacer(minLength: 0)
                     }
-                    .padding(.leading, CGFloat(depth) * 12)
+                    .padding(.leading, CGFloat(depth) * 12 + 6)
+                    .padding(.trailing, 8)
+                    .padding(.vertical, 4.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(
+                                isSelected
+                                    ? HarnessTheme.selectedRowFill
+                                    : (isHovered ? HarnessTheme.hoverRowFill : Color.clear)
+                            )
+                    )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .onHover { hovering in hoveredPath = hovering ? item.path : nil }
             }
         }
     }
 
-    private func iconName(for fileName: String) -> String {
+    private func iconInfo(for fileName: String) -> (symbol: String, color: Color) {
         let ext = (fileName as NSString).pathExtension.lowercased()
         switch ext {
-        case "swift": return "swift"
-        case "md", "markdown": return "doc.richtext"
-        case "json", "plist", "yml", "yaml": return "curlybraces"
-        case "sh", "zsh", "py": return "terminal"
-        default: return "doc.text"
+        case "swift": return ("swift", Color.orange.opacity(0.85))
+        case "md", "markdown": return ("doc.richtext", Color.blue.opacity(0.75))
+        case "json", "plist", "yml", "yaml": return ("curlybraces", Color.yellow.opacity(0.8))
+        case "sh", "zsh", "py": return ("terminal", HarnessTheme.mintAccent)
+        default: return ("doc.text", Color.secondary)
         }
     }
 }

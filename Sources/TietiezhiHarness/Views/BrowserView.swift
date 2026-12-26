@@ -3,66 +3,94 @@ import WebKit
 
 public struct BrowserView: View {
     @Bindable var viewModel: AppViewModel
+    let onClose: (() -> Void)?
     @StateObject private var addressInput = LocalState("")
 
-    public init(viewModel: AppViewModel) {
+    public init(viewModel: AppViewModel, onClose: (() -> Void)? = nil) {
         self.viewModel = viewModel
+        self.onClose = onClose
     }
 
     public var body: some View {
         VStack(spacing: 0) {
-            // Browser toolbar
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Button {
                     viewModel.browserCommandToken = (UUID(), .back)
                 } label: {
                     Image(systemName: "chevron.left")
                 }
+                .buttonStyle(HarnessIconToggleStyle())
                 .disabled(!viewModel.browserCanGoBack)
+                .opacity(viewModel.browserCanGoBack ? 1 : 0.35)
 
                 Button {
                     viewModel.browserCommandToken = (UUID(), .forward)
                 } label: {
                     Image(systemName: "chevron.right")
                 }
+                .buttonStyle(HarnessIconToggleStyle())
                 .disabled(!viewModel.browserCanGoForward)
+                .opacity(viewModel.browserCanGoForward ? 1 : 0.35)
 
                 Button {
                     viewModel.browserCommandToken = (UUID(), .reload)
                 } label: {
                     Image(systemName: viewModel.browserIsLoading ? "xmark" : "arrow.clockwise")
                 }
+                .buttonStyle(HarnessIconToggleStyle())
 
-                TextField("输入网址或搜索内容…", text: $addressInput.value)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12))
-                    .onSubmit {
-                        navigate(to: addressInput.value)
-                    }
-
-                Button("前往") {
-                    navigate(to: addressInput.value)
+                HStack(spacing: 6) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                    TextField("输入网址或搜索…", text: $addressInput.value)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .onSubmit { navigate(to: addressInput.value) }
                 }
-                .controlSize(.small)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(HarnessTheme.secondarySurface.opacity(0.75))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
+                )
 
                 Button {
                     viewModel.browserCaptureRequestID = UUID()
                 } label: {
-                    Label("发送页面摘要到对话", systemImage: "text.bubble")
+                    HStack(spacing: 4) {
+                        Image(systemName: "text.bubble")
+                            .font(.system(size: 11))
+                        Text("引用")
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                .help("将当前网页标题、URL 与选中文本发送到对话输入框")
+
+                if let onClose {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .buttonStyle(HarnessIconToggleStyle())
+                    .help("关闭内置浏览器")
+                }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .padding(.horizontal, 10)
+            .frame(height: 40)
+            .background(HarnessTheme.sidebarBackground)
 
             if viewModel.browserIsLoading {
                 ProgressView(value: viewModel.browserProgress)
                     .progressViewStyle(.linear)
+                    .tint(HarnessTheme.mintAccent)
             }
 
-            Divider()
+            Rectangle().fill(HarnessTheme.hairlineBorder).frame(height: 1)
 
             NativeWebView(
                 viewModel: viewModel,

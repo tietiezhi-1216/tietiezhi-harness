@@ -21,6 +21,11 @@ public enum DetailWorkspaceTab: String, CaseIterable, Identifiable {
     public var id: String { rawValue }
 }
 
+public enum RightInspectorMode: String, Equatable {
+    case editor
+    case browser
+}
+
 public enum SettingsTab: Hashable { case providers, agents, tools, diagnostics }
 public enum BrowserNavAction: Equatable { case load(String), back, forward, reload }
 
@@ -82,6 +87,9 @@ public final class AppViewModel {
     public var sidebarMode: SidebarMode = .conversations
     public var activeDetailTab: DetailWorkspaceTab = .chat
     public var selectedSettingsTab: SettingsTab = .providers
+    public var isSidebarVisible = true
+    public var rightInspectorMode: RightInspectorMode?
+    public var isShowingAutomations = false
     public var isTerminalDrawerVisible = false
     public var conversationSearchQuery = ""
     public var statusNotice: String?
@@ -205,12 +213,17 @@ public final class AppViewModel {
             )
             conversations.insert(created, at: 0); messagesByConversation[created.id] = []
             selectedConversationID = created.id
-            if switchToChat { activeDetailTab = .chat }
+            if switchToChat {
+                isShowingAutomations = false
+                activeDetailTab = .chat
+            }
         } catch { statusNotice = "新建对话失败：\(error.localizedDescription)" }
     }
 
     public func selectConversation(_ id: UUID) async {
-        selectedConversationID = id; activeDetailTab = .chat
+        selectedConversationID = id
+        isShowingAutomations = false
+        activeDetailTab = .chat
         guard let store else { return }
         if !conversations.contains(where: { $0.id == id }),
            let loadedConv = try? await store.loadConversation(id: id) {
@@ -285,7 +298,10 @@ public final class AppViewModel {
 
     public func openFile(at path: String) {
         if let existing = openFileTabs.first(where: { $0.path == path }) {
-            selectedFileTabID = existing.id; activeDetailTab = .editor; return
+            selectedFileTabID = existing.id
+            rightInspectorMode = .editor
+            activeDetailTab = .editor
+            return
         }
         let fileSize = ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.intValue ?? 0
         let tab: OpenFileTab
@@ -297,7 +313,35 @@ public final class AppViewModel {
             else if let text = String(data: data, encoding: .utf8) { tab = OpenFileTab(path: path, content: text) }
             else { tab = OpenFileTab(path: path, content: "", blockedReason: "文件不是有效的 UTF-8 文本编码。") }
         } else { tab = OpenFileTab(path: path, content: "", blockedReason: "无法读取文件：\(path)") }
-        openFileTabs.append(tab); selectedFileTabID = tab.id; activeDetailTab = .editor
+        openFileTabs.append(tab)
+        selectedFileTabID = tab.id
+        rightInspectorMode = .editor
+        activeDetailTab = .editor
+    }
+
+    public func toggleRightInspector(_ mode: RightInspectorMode) {
+        if rightInspectorMode == mode {
+            rightInspectorMode = nil
+            activeDetailTab = isShowingAutomations ? .automations : .chat
+        } else {
+            rightInspectorMode = mode
+            activeDetailTab = (mode == .editor) ? .editor : .browser
+        }
+    }
+
+    public func closeRightInspector() {
+        rightInspectorMode = nil
+        activeDetailTab = isShowingAutomations ? .automations : .chat
+    }
+
+    public func showAutomationsView() {
+        isShowingAutomations = true
+        activeDetailTab = .automations
+    }
+
+    public func showChatView() {
+        isShowingAutomations = false
+        activeDetailTab = .chat
     }
 
     public func saveSelectedFileTab() {
@@ -311,6 +355,9 @@ public final class AppViewModel {
     public func closeFileTab(id: UUID) {
         openFileTabs.removeAll { $0.id == id }
         if selectedFileTabID == id { selectedFileTabID = openFileTabs.last?.id }
+        if openFileTabs.isEmpty && rightInspectorMode == .editor {
+            closeRightInspector()
+        }
     }
 
     public func toggleTerminalDrawer() {
@@ -347,6 +394,7 @@ public final class AppViewModel {
         if let convID = selectedConversationID {
             let existing = draftByConversation[convID, default: ""]
             draftByConversation[convID] = existing.isEmpty ? summary : "\(existing)\n\n\(summary)"
+            isShowingAutomations = false
             activeDetailTab = .chat
         }
     }

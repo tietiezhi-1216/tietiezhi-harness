@@ -65,91 +65,140 @@ public struct AutomationsView: View {
     }
 
     public var body: some View {
-        HSplitView {
-            VStack(spacing: 0) {
-                HStack {
-                    Text("定时自动化任务").font(.headline)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("定时自动化")
+                            .font(.system(size: 20, weight: .semibold))
+                        Text("按 Cron 或周期计划自动调度指定 Agent 与模型执行任务，并自动归档执行记录。")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer()
-                    Button { Task { await viewModel.refreshAutomations() } } label: { Image(systemName: "arrow.clockwise") }
-                        .buttonStyle(.borderless)
+                    Button {
+                        Task { await viewModel.refreshAutomations() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .buttonStyle(HarnessIconToggleStyle())
+
                     Button {
                         editingJob.value = newBlankJob()
                         isPresentingEditor.value = true
-                    } label: { Label("新建任务", systemImage: "plus") }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                            Text("新建任务")
+                        }
+                    }
+                    .buttonStyle(HarnessPrimaryButtonStyle())
                 }
-                .padding(12)
-                Divider()
 
                 if viewModel.automationJobs.isEmpty {
-                    ContentUnavailableView(
-                        "暂无定时任务", systemImage: "clock.badge.checkmark",
-                        description: Text("点击“新建任务”配置提示词、模型与执行计划。")
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List(viewModel.automationJobs) { job in
-                        AutomationJobRow(
-                            job: job,
-                            onToggleEnabled: { enabled in
-                                var copy = job
-                                copy.isEnabled = enabled
-                                copy.nextRunAt = enabled ? (try? CronParser.nextDate(after: Date(), schedule: copy.schedule)) : nil
-                                Task { await viewModel.saveAutomationJob(copy) }
-                            },
-                            onRunNow: { Task { await viewModel.triggerAutomationNow(jobID: job.id) } },
-                            onEdit: { editingJob.value = job; isPresentingEditor.value = true },
-                            onDelete: { Task { await viewModel.deleteAutomationJob(id: job.id) } }
-                        )
+                    VStack(spacing: 12) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 28))
+                            .foregroundStyle(.tertiary)
+                        Text("暂无定时自动化任务")
+                            .font(.system(size: 14, weight: .medium))
+                        Text("创建一个每日项目巡检、日程汇总或代码监控任务，应用将在后台准时执行。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 340)
+                        Button("新建首个任务") {
+                            editingJob.value = newBlankJob()
+                            isPresentingEditor.value = true
+                        }
+                        .buttonStyle(HarnessSecondaryButtonStyle())
+                        .padding(.top, 4)
                     }
-                    .listStyle(.inset)
-                }
-            }
-            .frame(minWidth: 360)
-
-            VStack(spacing: 0) {
-                HStack {
-                    Text("执行历史记录").font(.headline)
-                    Spacer()
-                    Text("\(viewModel.automationRuns.count) 条").font(.caption).foregroundStyle(.secondary)
-                }
-                .padding(12)
-                Divider()
-
-                if viewModel.automationRuns.isEmpty {
-                    ContentUnavailableView("暂无执行日志", systemImage: "list.bullet.rectangle")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 48)
+                    .harnessCard()
                 } else {
-                    List(viewModel.automationRuns) { run in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                statusBadge(run.status)
-                                Text(jobName(for: run.jobID)).font(.callout.weight(.semibold))
-                                Spacer()
-                                Text(run.startedAt.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.caption2).foregroundStyle(.secondary)
-                            }
-                            Text(run.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            HStack {
-                                Text("\(run.tokensUsed) tokens")
-                                    .font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
-                                Spacer()
-                                if let convID = run.conversationID {
-                                    Button("查看关联对话") {
-                                        Task { await viewModel.selectConversation(convID) }
+                    VStack(spacing: 10) {
+                        ForEach(viewModel.automationJobs) { job in
+                            AutomationJobCard(
+                                job: job,
+                                onToggleEnabled: { enabled in
+                                    var copy = job
+                                    copy.isEnabled = enabled
+                                    copy.nextRunAt = enabled ? (try? CronParser.nextDate(after: Date(), schedule: copy.schedule)) : nil
+                                    Task { await viewModel.saveAutomationJob(copy) }
+                                },
+                                onRunNow: { Task { await viewModel.triggerAutomationNow(jobID: job.id) } },
+                                onEdit: { editingJob.value = job; isPresentingEditor.value = true },
+                                onDelete: { Task { await viewModel.deleteAutomationJob(id: job.id) } }
+                            )
+                        }
+                    }
+                }
+
+                // Execution Logs
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("最近执行记录")
+                            .font(.system(size: 13.5, weight: .semibold))
+                        Spacer()
+                        Text("\(viewModel.automationRuns.count) 条")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.tertiary)
+                    }
+
+                    if viewModel.automationRuns.isEmpty {
+                        Text("尚无执行日志。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.tertiary)
+                            .padding(.vertical, 18)
+                            .frame(maxWidth: .infinity)
+                            .harnessCard(padding: 12)
+                    } else {
+                        VStack(spacing: 8) {
+                            ForEach(viewModel.automationRuns) { run in
+                                HStack(alignment: .top, spacing: 10) {
+                                    statusBadge(run.status)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack {
+                                            Text(jobName(for: run.jobID))
+                                                .font(.system(size: 12.5, weight: .semibold))
+                                            Spacer()
+                                            Text(run.startedAt.formatted(date: .abbreviated, time: .shortened))
+                                                .font(.system(size: 11))
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        Text(run.summary)
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
+                                        HStack {
+                                            Text("\(run.tokensUsed) tokens")
+                                                .font(.system(size: 10.5, design: .monospaced))
+                                                .foregroundStyle(.tertiary)
+                                            Spacer()
+                                            if let convID = run.conversationID {
+                                                Button("打开关联对话 →") {
+                                                    Task { await viewModel.selectConversation(convID) }
+                                                }
+                                                .font(.system(size: 11.5, weight: .medium))
+                                                .foregroundStyle(HarnessTheme.mintAccent)
+                                                .buttonStyle(.plain)
+                                            }
+                                        }
                                     }
-                                    .font(.caption).buttonStyle(.link)
                                 }
+                                .harnessCard(padding: 12)
                             }
                         }
-                        .padding(.vertical, 4)
                     }
-                    .listStyle(.inset)
                 }
             }
-            .frame(minWidth: 300)
+            .frame(maxWidth: 820, alignment: .leading)
+            .padding(28)
+            .frame(maxWidth: .infinity)
         }
+        .background(HarnessTheme.canvasBackground)
         .sheet(isPresented: $isPresentingEditor.value) {
             if let job = editingJob.value {
                 AutomationJobEditorSheet(
@@ -168,10 +217,15 @@ public struct AutomationsView: View {
     private func newBlankJob() -> AutomationJob {
         let agent = viewModel.agents.first ?? AgentProfile.builtInPresets[0]
         return AutomationJob(
-            name: "每日工作区巡检", prompt: "检查工作区状态并总结待办事项。",
-            agentID: agent.id, vendor: agent.defaultVendor, modelID: agent.defaultModelID,
-            thinkingLevel: agent.defaultThinkingLevel, workspacePath: viewModel.workspacePath,
-            schedule: .daily(hour: 9, minute: 0), isEnabled: true
+            name: "每日工作区巡检",
+            prompt: "检查工作区状态并总结待办事项。",
+            agentID: agent.id,
+            vendor: agent.defaultVendor,
+            modelID: agent.defaultModelID,
+            thinkingLevel: agent.defaultThinkingLevel,
+            workspacePath: viewModel.workspacePath,
+            schedule: .daily(hour: 9, minute: 0),
+            isEnabled: true
         )
     }
 
@@ -182,19 +236,20 @@ public struct AutomationsView: View {
     @ViewBuilder
     private func statusBadge(_ status: AutomationRunStatus) -> some View {
         let (label, color): (String, Color) = switch status {
-        case .running: ("运行中", .orange)
-        case .succeeded: ("成功", .green)
-        case .failed: ("失败", .red)
+        case .running: ("运行中", HarnessTheme.statusWarning)
+        case .succeeded: ("成功", HarnessTheme.statusSuccess)
+        case .failed: ("失败", HarnessTheme.statusDanger)
         }
         Text(label)
-            .font(.system(size: 10, weight: .semibold))
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(color.opacity(0.16), in: Capsule())
+            .font(.system(size: 10.5, weight: .semibold))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2.5)
+            .background(color.opacity(0.15), in: Capsule())
             .foregroundStyle(color)
     }
 }
 
-private struct AutomationJobRow: View {
+private struct AutomationJobCard: View {
     let job: AutomationJob
     let onToggleEnabled: (Bool) -> Void
     let onRunNow: () -> Void
@@ -202,32 +257,49 @@ private struct AutomationJobRow: View {
     let onDelete: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                VendorLogoView(vendor: job.vendor, size: 18)
-                Text(job.name).font(.callout.weight(.semibold))
-                Text(job.schedule.displayDescription)
-                    .font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Color.accentColor.opacity(0.12), in: Capsule())
-                Spacer()
-                Toggle("", isOn: Binding(get: { job.isEnabled }, set: { onToggleEnabled($0) }))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
-            }
-            Text(job.prompt).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            HStack(spacing: 8) {
-                Text("\(job.vendor.shortName) · \(job.modelID) · \(job.thinkingLevel.displayName)")
-                    .font(.caption2).foregroundStyle(.secondary)
-                if let next = job.nextRunAt {
-                    Text("下次：\(next.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption2).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                VendorLogoView(vendor: job.vendor, size: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(job.name)
+                            .font(.system(size: 13.5, weight: .semibold))
+                        Text(job.schedule.displayDescription)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(HarnessTheme.mintAccent)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(HarnessTheme.mintAccent.opacity(0.14), in: Capsule())
+                    }
+                    Text("\(job.vendor.shortName) · \(job.modelID) · 思考 \(job.thinkingLevel.displayName)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("立即运行", action: onRunNow).controlSize(.small)
-                Button("编辑", action: onEdit).controlSize(.small)
-                Button("删除", role: .destructive, action: onDelete).controlSize(.small)
+                Toggle("", isOn: Binding(get: { job.isEnabled }, set: { onToggleEnabled($0) }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+
+            Text(job.prompt)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+
+            HStack(spacing: 8) {
+                if let next = job.nextRunAt {
+                    Text("下次执行：\(next.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+                Button("立即运行", action: onRunNow).buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                Button("编辑", action: onEdit).buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                Button("删除", action: onDelete).buttonStyle(HarnessSecondaryButtonStyle(compact: true))
             }
         }
-        .padding(.vertical, 4)
+        .harnessCard(padding: 15)
     }
 }
 
@@ -255,76 +327,85 @@ private struct AutomationJobEditorSheet: View {
     }
 
     var body: some View {
-        Form {
-            TextField("任务名称", text: $draft.name)
-            VStack(alignment: .leading) {
-                Text("执行提示词（Prompt）").font(.caption)
-                TextEditor(text: $draft.prompt).frame(height: 80).border(Color.secondary.opacity(0.2))
-            }
-            Picker("Agent", selection: $draft.agentID) {
-                ForEach(viewModel.agents) { agent in Text(agent.name).tag(agent.id) }
-            }
-            Picker("厂商", selection: Binding(
-                get: { draft.vendor },
-                set: { newVendor in
-                    draft.vendor = newVendor
-                    let customs = viewModel.providerConfigs.first { $0.vendor == newVendor }?.customModelIDs ?? []
-                    let models = ModelCatalog.models(for: newVendor, customModelIDs: customs)
-                    if !models.contains(where: { $0.id == draft.modelID }) {
-                        draft.modelID = models.first?.id ?? ModelCatalog.defaultModel(for: newVendor).id
+        VStack(alignment: .leading, spacing: 14) {
+            Text("配置定时自动化任务")
+                .font(.system(size: 15, weight: .semibold))
+
+            Form {
+                TextField("任务名称", text: $draft.name)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("执行提示词（Prompt）").font(.caption).foregroundStyle(.secondary)
+                    TextEditor(text: $draft.prompt)
+                        .font(.system(size: 12.5))
+                        .frame(height: 82)
+                        .padding(6)
+                        .background(HarnessTheme.codeBlockBackground, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.9))
+                }
+                Picker("Agent", selection: $draft.agentID) {
+                    ForEach(viewModel.agents) { agent in Text(agent.name).tag(agent.id) }
+                }
+                Picker("厂商", selection: Binding(
+                    get: { draft.vendor },
+                    set: { newVendor in
+                        draft.vendor = newVendor
+                        let customs = viewModel.providerConfigs.first { $0.vendor == newVendor }?.customModelIDs ?? []
+                        let models = ModelCatalog.models(for: newVendor, customModelIDs: customs)
+                        if !models.contains(where: { $0.id == draft.modelID }) {
+                            draft.modelID = models.first?.id ?? ModelCatalog.defaultModel(for: newVendor).id
+                        }
                     }
+                )) {
+                    ForEach(VendorID.allCases) { v in Text(v.displayName).tag(v) }
                 }
-            )) {
-                ForEach(VendorID.allCases) { v in Text(v.displayName).tag(v) }
-            }
-            let jobCustoms = viewModel.providerConfigs.first { $0.vendor == draft.vendor }?.customModelIDs ?? []
-            Picker("模型", selection: $draft.modelID) {
-                ForEach(ModelCatalog.models(for: draft.vendor, customModelIDs: jobCustoms)) { m in Text(m.displayName).tag(m.id) }
-            }
-            Picker("思考等级", selection: $draft.thinkingLevel) {
-                ForEach(ThinkingLevel.allCases) { level in Text(level.displayName).tag(level) }
-            }
-            Picker("计划类型", selection: $draft.scheduleKind) {
-                ForEach(AutomationEditorDraft.ScheduleKind.allCases, id: \.self) { kind in Text(kind.rawValue).tag(kind) }
-            }
-            .pickerStyle(.segmented)
+                let jobCustoms = viewModel.providerConfigs.first { $0.vendor == draft.vendor }?.customModelIDs ?? []
+                Picker("模型", selection: $draft.modelID) {
+                    ForEach(ModelCatalog.models(for: draft.vendor, customModelIDs: jobCustoms)) { m in Text(m.displayName).tag(m.id) }
+                }
+                Picker("思考等级", selection: $draft.thinkingLevel) {
+                    ForEach(ThinkingLevel.allCases) { level in Text(level.displayName).tag(level) }
+                }
+                Picker("计划类型", selection: $draft.scheduleKind) {
+                    ForEach(AutomationEditorDraft.ScheduleKind.allCases, id: \.self) { kind in Text(kind.rawValue).tag(kind) }
+                }
+                .pickerStyle(.segmented)
 
-            switch draft.scheduleKind {
-            case .interval:
-                Stepper("每 \(draft.intervalMinutes) 分钟执行", value: $draft.intervalMinutes, in: 1...1440)
-            case .daily:
-                HStack {
-                    Stepper("时：\(draft.hour)", value: $draft.hour, in: 0...23)
-                    Stepper("分：\(draft.minute)", value: $draft.minute, in: 0...59)
+                switch draft.scheduleKind {
+                case .interval:
+                    Stepper("每 \(draft.intervalMinutes) 分钟执行", value: $draft.intervalMinutes, in: 1...1440)
+                case .daily:
+                    HStack {
+                        Stepper("时：\(draft.hour)", value: $draft.hour, in: 0...23)
+                        Stepper("分：\(draft.minute)", value: $draft.minute, in: 0...59)
+                    }
+                case .weekly:
+                    Picker("星期", selection: $draft.weekday) {
+                        Text("周日").tag(1); Text("周一").tag(2); Text("周二").tag(3)
+                        Text("周三").tag(4); Text("周四").tag(5); Text("周五").tag(6); Text("周六").tag(7)
+                    }
+                    HStack {
+                        Stepper("时：\(draft.hour)", value: $draft.hour, in: 0...23)
+                        Stepper("分：\(draft.minute)", value: $draft.minute, in: 0...59)
+                    }
+                case .cron:
+                    TextField("5段 Cron 表达式（如 0 9 * * 1-5）", text: $draft.cronExpr)
+                        .font(.system(.body, design: .monospaced))
                 }
-            case .weekly:
-                Picker("星期", selection: $draft.weekday) {
-                    Text("周日").tag(1); Text("周一").tag(2); Text("周二").tag(3)
-                    Text("周三").tag(4); Text("周四").tag(5); Text("周五").tag(6); Text("周六").tag(7)
-                }
-                HStack {
-                    Stepper("时：\(draft.hour)", value: $draft.hour, in: 0...23)
-                    Stepper("分：\(draft.minute)", value: $draft.minute, in: 0...59)
-                }
-            case .cron:
-                TextField("5段 Cron 表达式（如 0 9 * * 1-5）", text: $draft.cronExpr)
-                    .font(.system(.body, design: .monospaced))
-            }
 
-            if let err = scheduleValidationError {
-                Text(err).font(.caption).foregroundStyle(.red)
-            } else if let next = try? CronParser.nextDate(after: Date(), schedule: draft.builtSchedule) {
-                Text("下次预计执行：\(next.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption).foregroundStyle(.secondary)
+                if let err = scheduleValidationError {
+                    Text(err).font(.caption).foregroundStyle(HarnessTheme.statusDanger)
+                } else if let next = try? CronParser.nextDate(after: Date(), schedule: draft.builtSchedule) {
+                    Text("下次预计执行：\(next.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Toggle("启用该定时任务", isOn: $draft.isEnabled)
             }
-            Toggle("启用该定时任务", isOn: $draft.isEnabled)
-        }
-        .padding(18)
-        .frame(width: 480)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("取消", action: onCancel) }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("保存") {
+            .formStyle(.grouped)
+
+            HStack {
+                Spacer()
+                Button("取消", action: onCancel).buttonStyle(HarnessSecondaryButtonStyle())
+                Button("保存任务") {
                     var updated = initialJob
                     updated.name = draft.name; updated.prompt = draft.prompt
                     updated.agentID = draft.agentID; updated.vendor = draft.vendor
@@ -335,8 +416,12 @@ private struct AutomationJobEditorSheet: View {
                     updated.nextRunAt = draft.isEnabled ? (try? CronParser.nextDate(after: Date(), schedule: schedule)) : nil
                     onSave(updated)
                 }
+                .buttonStyle(HarnessPrimaryButtonStyle())
                 .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty || draft.prompt.trimmingCharacters(in: .whitespaces).isEmpty || scheduleValidationError != nil)
             }
         }
+        .padding(20)
+        .frame(width: 500)
+        .background(HarnessTheme.elevatedSurface)
     }
 }

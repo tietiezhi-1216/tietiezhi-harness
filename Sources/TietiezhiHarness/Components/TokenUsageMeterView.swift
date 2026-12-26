@@ -1,6 +1,8 @@
 import SwiftUI
 import TietiezhiHarnessCore
 
+/// Compact circular context gauge for the header bar (never clips or truncates),
+/// expanding into a rich Token & Cost ledger popover on click.
 public struct TokenUsageMeterView: View {
     public let metrics: UsageQuotaMetrics
     public let totalLedger: UsageLedgerSummary
@@ -12,114 +14,147 @@ public struct TokenUsageMeterView: View {
     }
 
     private var utilizationColor: Color {
-        if metrics.contextUtilization >= 0.80 { return .red }
-        if metrics.contextUtilization >= 0.60 { return .orange }
-        return .accentColor
+        if metrics.contextUtilization >= 0.80 { return HarnessTheme.statusDanger }
+        if metrics.contextUtilization >= 0.60 { return HarnessTheme.statusWarning }
+        return HarnessTheme.mintAccent
     }
 
     public var body: some View {
         Button {
             isExpanded.value.toggle()
         } label: {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
-                        Text("\(formatTokens(metrics.currentContextTokens)) / \(formatTokens(metrics.contextWindowTokens))")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        Text(String(format: "%.0f%%", metrics.contextUtilization * 100))
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(utilizationColor)
-                        if metrics.estimatedCostUSD > 0 {
-                            Text(String(format: "$%.3f", metrics.estimatedCostUSD))
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(Color.secondary.opacity(0.2))
-                            Capsule()
-                                .fill(utilizationColor)
-                                .frame(width: max(2, geo.size.width * metrics.contextUtilization))
-                        }
-                    }
-                    .frame(width: 120, height: 4)
+            HStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .stroke(HarnessTheme.hairlineBorder, lineWidth: 2)
+                    Circle()
+                        .trim(from: 0, to: max(0.03, min(1.0, metrics.contextUtilization)))
+                        .stroke(utilizationColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
                 }
+                .frame(width: 13, height: 13)
 
-                Image(systemName: "chart.bar.fill")
-                    .font(.system(size: 11))
+                Text(compactLabel)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)
+                    .fixedSize()
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .padding(.vertical, 4.5)
+            .background(
+                Capsule()
+                    .fill(isExpanded.value ? HarnessTheme.selectedRowFill : HarnessTheme.secondarySurface.opacity(0.7))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
+            )
         }
         .buttonStyle(.plain)
+        .help("查看上下文水位、Token 用量与估算费用")
         .popover(isPresented: $isExpanded.value, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Token 用量与上下文水位")
-                    .font(.headline)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("上下文与 Token 用量")
+                        .font(.system(size: 13.5, weight: .semibold))
+                    Spacer()
+                    Text(String(format: "%.0f%%", metrics.contextUtilization * 100))
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(utilizationColor)
+                }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("当前上下文窗口")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text("\(metrics.currentContextTokens) / \(metrics.contextWindowTokens) tokens")
-                            .font(.system(.callout, design: .monospaced))
-                    }
-                    ProgressView(value: metrics.contextUtilization)
-                        .tint(utilizationColor)
-                    Text(String(format: "占用率：%.1f%%（达到 Agent 压缩阈值时自动摘要压缩）", metrics.contextUtilization * 100))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Divider()
-
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                    GridRow {
-                        Text("本会话输入").foregroundStyle(.secondary)
-                        Text(formatTokens(metrics.sessionInputTokens)).font(.system(.body, design: .monospaced))
-                        Text("输出").foregroundStyle(.secondary)
-                        Text(formatTokens(metrics.sessionOutputTokens)).font(.system(.body, design: .monospaced))
-                    }
-                    GridRow {
-                        Text("思考 Token").foregroundStyle(.secondary)
-                        Text(formatTokens(metrics.sessionReasoningTokens)).font(.system(.body, design: .monospaced))
-                        Text("请求次数").foregroundStyle(.secondary)
-                        Text("\(metrics.modelRequestsCount)").font(.system(.body, design: .monospaced))
-                    }
-                    GridRow {
-                        Text("本会话累计").foregroundStyle(.secondary)
-                        Text(formatTokens(metrics.sessionTotalTokens)).font(.system(.body, design: .monospaced)).bold()
-                        Text("估算费用").foregroundStyle(.secondary)
-                        Text(String(format: "$%.4f", metrics.estimatedCostUSD)).font(.system(.body, design: .monospaced))
-                    }
-                }
-                .font(.callout)
-
-                Divider()
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("全局历史总计（\(totalLedger.requestCount) 次请求）")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    HStack {
-                        Text("总 Tokens：\(formatTokens(totalLedger.totalUsage.totalTokens))")
-                        Spacer()
-                        if let cost = totalLedger.totalUsage.estimatedCostUSD {
-                            Text(String(format: "累计估算：$%.4f", cost))
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(HarnessTheme.secondarySurface)
+                            Capsule()
+                                .fill(utilizationColor)
+                                .frame(width: max(4, geo.size.width * min(1.0, metrics.contextUtilization)))
                         }
                     }
-                    .font(.system(.caption, design: .monospaced))
+                    .frame(height: 5)
+
+                    HStack {
+                        Text("\(formatTokens(metrics.currentContextTokens)) / \(formatTokens(metrics.contextWindowTokens)) tokens")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("触达阈值自动压缩")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+
+                Divider().overlay(HarnessTheme.hairlineBorder)
+
+                HStack(spacing: 10) {
+                    metricTile("输入", formatTokens(metrics.sessionInputTokens))
+                    metricTile("输出", formatTokens(metrics.sessionOutputTokens))
+                    metricTile("思考", formatTokens(metrics.sessionReasoningTokens))
+                }
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("当前会话累计")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Text("\(formatTokens(metrics.sessionTotalTokens)) tokens · \(metrics.modelRequestsCount) 次请求")
+                            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                    }
+                    Spacer()
+                    if metrics.estimatedCostUSD > 0 {
+                        Text(String(format: "$%.4f", metrics.estimatedCostUSD))
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.primary)
+                    }
+                }
+
+                Divider().overlay(HarnessTheme.hairlineBorder)
+
+                HStack {
+                    Text("历史总计（\(totalLedger.requestCount) 次请求）")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(formatTokens(totalLedger.totalUsage.totalTokens))
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    if let cost = totalLedger.totalUsage.estimatedCostUSD, cost > 0 {
+                        Text(String(format: "· $%.4f", cost))
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
-            .padding(14)
-            .frame(width: 340)
+            .padding(16)
+            .frame(width: 320)
+            .background(HarnessTheme.elevatedSurface)
         }
+    }
+
+    private var compactLabel: String {
+        let pct = String(format: "%.0f%%", metrics.contextUtilization * 100)
+        if metrics.currentContextTokens > 0 {
+            return "\(formatTokens(metrics.currentContextTokens)) · \(pct)"
+        }
+        return "\(pct) · \(formatTokens(metrics.contextWindowTokens))"
+    }
+
+    private func metricTile(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(HarnessTheme.secondarySurface.opacity(0.65))
+        )
     }
 
     private func formatTokens(_ count: Int) -> String {

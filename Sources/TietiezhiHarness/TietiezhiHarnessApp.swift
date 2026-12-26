@@ -15,9 +15,16 @@ struct TietiezhiHarnessApp: App {
         CommandLine.arguments.contains("--benchmark")
     }
 
+    private var previewOutputDir: String? {
+        guard let idx = CommandLine.arguments.firstIndex(of: "--render-preview"),
+              idx + 1 < CommandLine.arguments.count else { return nil }
+        return CommandLine.arguments[idx + 1]
+    }
+
     var body: some Scene {
         WindowGroup("Tietiezhi Harness") {
             MainWorkspaceView(viewModel: viewModel)
+                .background(WindowChromeConfigurator())
                 .frame(minWidth: 960, minHeight: 620)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     viewModel.shutdown()
@@ -32,6 +39,12 @@ struct TietiezhiHarnessApp: App {
                         NSApplication.shared.terminate(nil)
                         return
                     }
+                    if let outDir = previewOutputDir {
+                        await viewModel.bootstrap(isSmokeMode: true)
+                        await UIPreviewRenderer.renderAll(to: outDir, viewModel: viewModel)
+                        NSApplication.shared.terminate(nil)
+                        return
+                    }
                     await viewModel.bootstrap(isSmokeMode: isSmokeMode)
                     if isSmokeMode {
                         try? await Task.sleep(nanoseconds: 500_000_000)
@@ -39,6 +52,8 @@ struct TietiezhiHarnessApp: App {
                     }
                 }
         }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1180, height: 760)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("新建对话") {
@@ -50,20 +65,27 @@ struct TietiezhiHarnessApp: App {
                     viewModel.saveSelectedFileTab()
                 }
                 .keyboardShortcut("s", modifiers: .command)
-                .disabled(viewModel.activeDetailTab != .editor)
+                .disabled(viewModel.selectedFileTabID == nil)
             }
 
-            CommandGroup(after: .toolbar) {
-                Button(viewModel.isTerminalDrawerVisible ? "隐藏终端抽屉" : "显示终端抽屉") {
-                    viewModel.toggleTerminalDrawer()
+            CommandGroup(after: .sidebar) {
+                Button(viewModel.isSidebarVisible ? "收起侧边栏" : "展开侧边栏") {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        viewModel.isSidebarVisible.toggle()
+                    }
+                }
+                .keyboardShortcut("\\", modifiers: .command)
+
+                Button(viewModel.isTerminalDrawerVisible ? "隐藏终端" : "显示终端") {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        viewModel.toggleTerminalDrawer()
+                    }
                 }
                 .keyboardShortcut("j", modifiers: .command)
 
-                Button("内置浏览器") {
-                    if viewModel.activeDetailTab == .browser {
-                        viewModel.activeDetailTab = .chat
-                    } else {
-                        viewModel.activeDetailTab = .browser
+                Button(viewModel.rightInspectorMode == .browser ? "关闭内置浏览器" : "打开内置浏览器") {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        viewModel.toggleRightInspector(.browser)
                     }
                 }
                 .keyboardShortcut("b", modifiers: .command)
@@ -73,5 +95,6 @@ struct TietiezhiHarnessApp: App {
         Settings {
             SettingsView(viewModel: viewModel)
         }
+        .windowStyle(.hiddenTitleBar)
     }
 }
