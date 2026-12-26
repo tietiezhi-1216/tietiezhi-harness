@@ -1,0 +1,537 @@
+import AppKit
+import Combine
+import Foundation
+import Observation
+import SwiftUI
+import TietiezhiHarnessCore
+
+@MainActor
+public final class LocalState<Value>: ObservableObject {
+    @Published public var value: Value
+    public init(_ initial: Value) { self.value = initial }
+}
+
+public enum SidebarMode: String, CaseIterable, Identifiable {
+    case conversations = "对话", files = "文件"
+    public var id: String { rawValue }
+}
+
+public enum DetailWorkspaceTab: String, CaseIterable, Identifiable {
+    case chat = "对话", editor = "文件编辑器", browser = "内置浏览器", automations = "定时自动化"
+    public var id: String { rawValue }
+}
+
+public enum SettingsTab: Hashable { case providers, agents, tools, diagnostics }
+public enum BrowserNavAction: Equatable { case load(String), back, forward, reload }
+
+public struct OpenFileTab: Identifiable, Equatable {
+    public let id: UUID, path: String
+    public var title: String { URL(fileURLWithPath: path).lastPathComponent }
+    public var content: String, savedContent: String, blockedReason: String?
+    public var isDirty: Bool { blockedReason == nil && content != savedContent }
+    public init(id: UUID = UUID(), path: String, content: String, blockedReason: String? = nil) {
+        self.id = id; self.path = path; self.content = content; self.savedContent = content; self.blockedReason = blockedReason
+    }
+}
+
+public struct MacOSIntegrationStatus: Equatable {
+    public var calendarStatus = "未检测（点击测试按钮按需检测）", reminderStatus = "未检测（点击测试按钮按需检测）", notificationStatus = "未检测（点击测试按钮按需检测）"
+}
+
+@MainActor
+@Observable
+public final class AppViewModel {
+    private static let workspaceDefaultsKey = "TietiezhiHarness.ActiveWorkspacePath"
+    private static let maxEditableFileBytes = 1_048_576
+
+    public private(set) var store: HarnessStore?
+    public private(set) var agentRunner: AgentRunner?
+    public private(set) var automationScheduler: AutomationScheduler?
+    public private(set) var isBootstrapped = false
+    public var bootstrapError: String?
+
+    public let credentialService = CredentialDiscoveryService()
+    public let calendarService = EventKitCalendarService()
+    public let reminderService = EventKitReminderService()
+    public let notificationService = UserNotificationService()
+
+    public var workspacePath: String
+    public var conversations: [Conversation] = []
+    public var selectedConversationID: UUID?
+    public var messagesByConversation: [UUID: [ChatMessage]] = [:]
+
+    // Keyed by conversationID so concurrent streams remain isolated across sidebar switches.
+    public var streamingTextByConversation: [UUID: String] = [:]
+    public var streamingReasoningByConversation: [UUID: String] = [:]
+    public var activeToolCallsByConversation: [UUID: [ToolCallRecord]] = [:]
+    public var runningConversationIDs: Set<UUID> = []
+    public var errorMessageByConversation: [UUID: String] = [:]
+    public var compactionBannerByConversation: [UUID: String] = [:]
+    public var draftByConversation: [UUID: String] = [:]
+
+    public var agents: [AgentProfile] = AgentProfile.builtInPresets
+    public var providerConfigs: [ProviderConfig] = VendorID.allCases.map { ProviderConfig(vendor: $0) }
+    public var toolSettings: [ToolSettingItem] = ToolSettingItem.builtInDefaults
+    public var discoveredCredentials: [VendorID: DiscoveredCredential] = [:]
+    public var totalUsageSummary = UsageLedgerSummary()
+    public var automationJobs: [AutomationJob] = []
+    public var automationRuns: [AutomationRunLog] = []
+
+    public var openFileTabs: [OpenFileTab] = []
+    public var selectedFileTabID: UUID?
+    public var sidebarMode: SidebarMode = .conversations
+    public var activeDetailTab: DetailWorkspaceTab = .chat
+    public var selectedSettingsTab: SettingsTab = .providers
+    public var isTerminalDrawerVisible = false
+    public var conversationSearchQuery = ""
+    public var statusNotice: String?
+
+    public var browserURLString = "https://github.com"
+    public var browserTitle = "内置浏览器"
+    public var browserIsLoading = false
+    public var browserProgress = 0.0
+    public var browserCanGoBack = false
+    public var browserCanGoForward = false
+    public var browserCommandToken: (id: UUID, action: BrowserNavAction)?
+    public var browserCaptureRequestID: UUID?
+
+    public var terminalSnapshot = PTYSnapshot(
+        plainText: "", plainLines: [], attributedText: AttributedString(), isRunning: false, exitCode: nil
+    )
+    private var ptySession: PTYSession?
+    private var ptyTask: Task<Void, Never>?
+
+    public var lastBenchmarkReport: BenchmarkReport?
+    public var isRunningBenchmark = false
+    public var credentialTestResults: [VendorID: String] = [:]
+    public var macOSStatus = MacOSIntegrationStatus()
+    private var runnerEventsTask: Task<Void, Never>?
+    private var automationPollTask: Task<Void, Never>?
+    private var pendingRunStartsByConversation: [UUID: Int] = [:]
+
+    public init(initialWorkspacePath: String? = nil) {
+        let saved = UserDefaults.standard.string(forKey: Self.workspaceDefaultsKey)
+        let candidate = initialWorkspacePath ?? saved ?? FileManager.default.homeDirectoryForCurrentUser.path
+        var isDir: ObjCBool = false
+        let valid = FileManager.default.fileExists(atPath: candidate, isDirectory: &isDir) && isDir.boolValue
+        self.workspacePath = valid ? candidate : FileManager.default.homeDirectoryForCurrentUser.path
+    }
+
+    public func bootstrap(isSmokeMode: Bool = false) async {
+        guard !isBootstrapped else { return }
+        do {
+            let dbURL: URL
+            if isSmokeMode {
+                dbURL = FileManager.default.temporaryDirectory.appendingPathComponent("tietiezhi-smoke-\(UUID().uuidString).sqlite")
+            } else {
+                let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                    ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+                let dir = appSupport.appendingPathComponent("TietiezhiHarness", isDirectory: true)
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                dbURL = dir.appendingPathComponent("harness.sqlite")
+            }
+            let openedStore = try await HarnessStore.open(url: dbURL)
+            let registry = ToolRegistry.defaultRegistry(calendarService: calendarService, reminderService: reminderService, notificationService: notificationService)
+            let runner = AgentRunner(store: openedStore, llmClient: URLSessionLLMClient(), credentialService: credentialService, toolRegistry: registry)
+            let scheduler = AutomationScheduler(store: openedStore, agentRunner: runner, pollIntervalSeconds: 15.0)
+            self.store = openedStore; self.agentRunner = runner; self.automationScheduler = scheduler
+            try await reloadAllFromStore(); refreshDiscoveredCredentials()
+            if conversations.isEmpty { await createNewConversation(switchToChat: false) }
+            else if selectedConversationID == nil { await selectConversation(conversations[0].id) }
+            subscribeToRunnerEvents(runner)
+            if !isSmokeMode { await scheduler.start(); startAutomationRefreshLoop() }
+            isBootstrapped = true
+        } catch { bootstrapError = error.localizedDescription }
+    }
+
+    public func shutdown() { runnerEventsTask?.cancel(); automationPollTask?.cancel(); ptyTask?.cancel(); ptySession?.terminate() }
+
+    public var activeConversation: Conversation? { selectedConversationID.flatMap { id in conversations.first { $0.id == id } } }
+    public var filteredConversations: [Conversation] {
+        let q = conversationSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return q.isEmpty ? conversations : conversations.filter { $0.title.localizedCaseInsensitiveContains(q) }
+    }
+    public var activeMessages: [ChatMessage] { selectedConversationID.flatMap { messagesByConversation[$0] } ?? [] }
+    public var activeStreamingText: String { selectedConversationID.flatMap { streamingTextByConversation[$0] } ?? "" }
+    public var activeStreamingReasoning: String { selectedConversationID.flatMap { streamingReasoningByConversation[$0] } ?? "" }
+    public var activeToolCalls: [ToolCallRecord] { selectedConversationID.flatMap { activeToolCallsByConversation[$0] } ?? [] }
+    public var isActiveConversationRunning: Bool { selectedConversationID.map { runningConversationIDs.contains($0) } ?? false }
+
+    public func modelDescriptor(for conversation: Conversation) -> ModelDescriptor {
+        let customIDs = providerConfigs.first { $0.vendor == conversation.vendor }?.customModelIDs ?? []
+        return ModelCatalog.model(id: conversation.modelID, vendor: conversation.vendor, customModelIDs: customIDs)
+    }
+
+    public var activeUsageMetrics: UsageQuotaMetrics {
+        guard let conv = activeConversation else {
+            return UsageQuotaMetrics(contextWindowTokens: 128_000, currentContextTokens: 0, totalUsage: .zero, modelRequestsCount: 0)
+        }
+        let model = modelDescriptor(for: conv)
+        let msgs = messagesByConversation[conv.id] ?? []
+        let liveBytes = (streamingTextByConversation[conv.id]?.utf8.count ?? 0) + (streamingReasoningByConversation[conv.id]?.utf8.count ?? 0)
+        let contextTokens = ConversationCompactor.estimateTokens(messages: msgs.filter { !$0.isCompacted }, summary: conv.compactedSummary)
+            + (liveBytes > 0 ? max(1, liveBytes / 3) : 0)
+        return UsageQuotaMetrics(
+            contextWindowTokens: model.contextWindow, currentContextTokens: contextTokens,
+            totalUsage: conv.totalUsage, modelRequestsCount: msgs.filter { $0.role == .assistant }.count
+        )
+    }
+
+    // MARK: - Workspace & Conversations
+
+    public func chooseWorkspaceFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = false
+        panel.prompt = "选择工作区目录"; panel.directoryURL = URL(fileURLWithPath: workspacePath)
+        if panel.runModal() == .OK, let url = panel.url { setWorkspacePath(url.path) }
+    }
+
+    public func setWorkspacePath(_ newPath: String) {
+        workspacePath = newPath
+        UserDefaults.standard.set(newPath, forKey: Self.workspaceDefaultsKey)
+        if isTerminalDrawerVisible { restartTerminal() }
+    }
+
+    public func createNewConversation(switchToChat: Bool = true) async {
+        guard let store else { return }
+        let agent = agents.first { $0.id == AgentProfile.defaultDeveloperID } ?? agents.first
+        let vendor = agent?.defaultVendor ?? .openai
+        do {
+            let created = try await store.createConversation(
+                title: "新对话", workspacePath: workspacePath,
+                agentID: agent?.id ?? AgentProfile.defaultDeveloperID, vendor: vendor,
+                modelID: agent?.defaultModelID ?? ModelCatalog.defaultModel(for: vendor).id,
+                thinkingLevel: agent?.defaultThinkingLevel ?? .medium
+            )
+            conversations.insert(created, at: 0); messagesByConversation[created.id] = []
+            selectedConversationID = created.id
+            if switchToChat { activeDetailTab = .chat }
+        } catch { statusNotice = "新建对话失败：\(error.localizedDescription)" }
+    }
+
+    public func selectConversation(_ id: UUID) async {
+        selectedConversationID = id; activeDetailTab = .chat
+        guard let store else { return }
+        if !conversations.contains(where: { $0.id == id }),
+           let loadedConv = try? await store.loadConversation(id: id) {
+            conversations.insert(loadedConv, at: 0)
+        }
+        if messagesByConversation[id] == nil,
+           let loadedMsgs = try? await store.listMessages(conversationID: id, includeCompacted: true) {
+            messagesByConversation[id] = loadedMsgs
+        }
+    }
+
+    public func renameConversation(id: UUID, title: String) async {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let store else { return }
+        try? await store.updateConversationTitle(id: id, title: trimmed, isAutoGenerated: false)
+        if let idx = conversations.firstIndex(where: { $0.id == id }) {
+            conversations[idx].title = trimmed; conversations[idx].isTitleAutoGenerated = false
+        }
+    }
+
+    public func deleteConversation(id: UUID) async {
+        await agentRunner?.cancelRun(conversationID: id)
+        try? await store?.deleteConversation(id: id)
+        clearTransientState(for: id)
+        messagesByConversation.removeValue(forKey: id); draftByConversation.removeValue(forKey: id)
+        errorMessageByConversation.removeValue(forKey: id); compactionBannerByConversation.removeValue(forKey: id)
+        conversations.removeAll { $0.id == id }
+        if selectedConversationID == id {
+            selectedConversationID = conversations.first?.id
+            if let nextID = selectedConversationID { await selectConversation(nextID) }
+        }
+    }
+
+    public func updateActiveSelection(
+        agentID: UUID? = nil, vendor: VendorID? = nil, modelID: String? = nil, thinkingLevel: ThinkingLevel? = nil
+    ) async {
+        guard let id = selectedConversationID, let idx = conversations.firstIndex(where: { $0.id == id }), let store else { return }
+        var conv = conversations[idx]
+        if let agentID { conv.agentID = agentID }
+        if let vendor { conv.vendor = vendor }
+        if let modelID { conv.modelID = modelID }
+        if let thinkingLevel { conv.thinkingLevel = thinkingLevel }
+        conversations[idx] = conv
+        try? await store.updateConversationSelection(id: id, agentID: conv.agentID, vendor: conv.vendor, modelID: conv.modelID, thinkingLevel: conv.thinkingLevel)
+    }
+
+    public func sendMessage(_ rawText: String, conversationID explicitID: UUID? = nil) async {
+        let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let agentRunner else { return }
+        if selectedConversationID == nil && explicitID == nil { await createNewConversation() }
+        guard let convID = explicitID ?? selectedConversationID else { return }
+        draftByConversation[convID] = ""
+        errorMessageByConversation.removeValue(forKey: convID)
+        compactionBannerByConversation.removeValue(forKey: convID)
+        let seq = (messagesByConversation[convID]?.last?.sequence ?? 0) + 1
+        messagesByConversation[convID, default: []].append(ChatMessage(conversationID: convID, sequence: seq, role: .user, content: text))
+        runningConversationIDs.insert(convID)
+        pendingRunStartsByConversation[convID, default: 0] += 1
+        Task { await agentRunner.sendMessage(conversationID: convID, userText: text) }
+    }
+
+    public func stopRun(conversationID: UUID) async {
+        pendingRunStartsByConversation.removeValue(forKey: conversationID)
+        await agentRunner?.cancelRun(conversationID: conversationID)
+        clearTransientState(for: conversationID)
+        if let store, let msgs = try? await store.listMessages(conversationID: conversationID, includeCompacted: true) {
+            messagesByConversation[conversationID] = msgs
+        }
+    }
+
+    // MARK: - Files, Terminal & Browser
+
+    public func openFile(at path: String) {
+        if let existing = openFileTabs.first(where: { $0.path == path }) {
+            selectedFileTabID = existing.id; activeDetailTab = .editor; return
+        }
+        let fileSize = ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.intValue ?? 0
+        let tab: OpenFileTab
+        if fileSize > Self.maxEditableFileBytes {
+            let sizeStr = ByteCountFormatter.string(fromByteCount: Int64(fileSize), countStyle: .file)
+            tab = OpenFileTab(path: path, content: "", blockedReason: "文件大小为 \(sizeStr)，超过内置编辑器 1 MB 安全上限。")
+        } else if let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
+            if data.contains(0) { tab = OpenFileTab(path: path, content: "", blockedReason: "检测到二进制文件内容，已禁用文本编辑以防损坏文件。") }
+            else if let text = String(data: data, encoding: .utf8) { tab = OpenFileTab(path: path, content: text) }
+            else { tab = OpenFileTab(path: path, content: "", blockedReason: "文件不是有效的 UTF-8 文本编码。") }
+        } else { tab = OpenFileTab(path: path, content: "", blockedReason: "无法读取文件：\(path)") }
+        openFileTabs.append(tab); selectedFileTabID = tab.id; activeDetailTab = .editor
+    }
+
+    public func saveSelectedFileTab() {
+        guard let tabID = selectedFileTabID, let idx = openFileTabs.firstIndex(where: { $0.id == tabID }), openFileTabs[idx].blockedReason == nil else { return }
+        do {
+            try openFileTabs[idx].content.write(toFile: openFileTabs[idx].path, atomically: true, encoding: .utf8)
+            openFileTabs[idx].savedContent = openFileTabs[idx].content; statusNotice = "已保存 \(openFileTabs[idx].title)"
+        } catch { statusNotice = "保存失败：\(error.localizedDescription)" }
+    }
+
+    public func closeFileTab(id: UUID) {
+        openFileTabs.removeAll { $0.id == id }
+        if selectedFileTabID == id { selectedFileTabID = openFileTabs.last?.id }
+    }
+
+    public func toggleTerminalDrawer() {
+        isTerminalDrawerVisible.toggle()
+        if isTerminalDrawerVisible && ptySession == nil { startTerminal() }
+    }
+
+    public func startTerminal() {
+        ptyTask?.cancel(); ptySession?.terminate()
+        let session = PTYSession(workspacePath: workspacePath)
+        self.ptySession = session
+        let stream = session.events()
+        ptyTask = Task { [weak self] in
+            for await event in stream {
+                guard let self else { break }
+                switch event { case .output(_, let snap), .exited(_, let snap): self.terminalSnapshot = snap }
+            }
+        }
+        do { try session.start(cols: 110, rows: 24); terminalSnapshot = session.snapshot() }
+        catch { statusNotice = "终端启动失败：\(error.localizedDescription)" }
+    }
+
+    public func restartTerminal() { startTerminal() }
+    public func resizeTerminal(cols: Int, rows: Int) { ptySession?.resize(cols: cols, rows: rows) }
+    public func sendTerminalInput(_ input: String) { if ptySession == nil { startTerminal() }; ptySession?.sendInput(input) }
+    public func clearTerminal() { ptySession?.clearScrollback(); if let s = ptySession?.snapshot() { terminalSnapshot = s } }
+
+    public func sendBrowserSummaryToChat(url: String, title: String, selectedText: String) async {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanSel = selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        var summary = "请参考我在内置浏览器中查看的网页：\n- 标题：\(cleanTitle.isEmpty ? "(无标题)" : cleanTitle)\n- URL：\(url)"
+        if !cleanSel.isEmpty { summary += "\n- 选中文本：\n```\n\(String(cleanSel.prefix(1500)))\n```" }
+        if selectedConversationID == nil { await createNewConversation() }
+        if let convID = selectedConversationID {
+            let existing = draftByConversation[convID, default: ""]
+            draftByConversation[convID] = existing.isEmpty ? summary : "\(existing)\n\n\(summary)"
+            activeDetailTab = .chat
+        }
+    }
+
+    // MARK: - Settings, Credentials, Agents, Tools, Automations, Benchmarks
+
+    public func refreshDiscoveredCredentials() {
+        let prefs = Dictionary(uniqueKeysWithValues: providerConfigs.map { ($0.vendor, $0.authPreference) })
+        discoveredCredentials = Dictionary(uniqueKeysWithValues: credentialService.discoverCredentials(preferences: prefs).map { ($0.vendor, $0) })
+    }
+
+    public func saveProviderConfig(_ config: ProviderConfig) async {
+        try? await store?.saveProviderConfig(config)
+        if let idx = providerConfigs.firstIndex(where: { $0.vendor == config.vendor }) { providerConfigs[idx] = config }
+        refreshDiscoveredCredentials()
+    }
+
+    public func saveAPIKey(_ secret: String, for vendor: VendorID) {
+        let trimmed = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        do { try credentialService.keychain.saveSecret(trimmed, for: vendor); refreshDiscoveredCredentials(); credentialTestResults[vendor] = "已保存到应用 Keychain" }
+        catch { credentialTestResults[vendor] = "保存失败：\(error.localizedDescription)" }
+    }
+
+    public func clearAPIKey(for vendor: VendorID) {
+        do { try credentialService.keychain.deleteSecret(for: vendor); refreshDiscoveredCredentials(); credentialTestResults[vendor] = "已清除应用 Keychain 凭据" }
+        catch { credentialTestResults[vendor] = "清除失败：\(error.localizedDescription)" }
+    }
+
+    public func testCredential(for vendor: VendorID) {
+        let pref = providerConfigs.first { $0.vendor == vendor }?.authPreference ?? .auto
+        if let resolved = credentialService.resolveSecret(for: vendor, preference: pref) {
+            credentialTestResults[vendor] = "凭据可用：\(resolved.descriptor.sourceKind.displayName) (\(resolved.descriptor.authMode ?? "default"))"
+        } else { credentialTestResults[vendor] = "未解析到可用凭据（请检查 Keychain、CLI 登录态或环境变量）" }
+    }
+
+    public func saveAgent(_ agent: AgentProfile) async {
+        var updated = agent; updated.updatedAt = Date()
+        try? await store?.saveAgent(updated)
+        if let idx = agents.firstIndex(where: { $0.id == updated.id }) { agents[idx] = updated } else { agents.append(updated) }
+    }
+
+    public func deleteAgent(id: UUID) async {
+        try? await store?.deleteAgent(id: id)
+        agents.removeAll { $0.id == id && !$0.isBuiltIn }
+    }
+
+    public func duplicateAgent(_ agent: AgentProfile) async -> AgentProfile {
+        let copy = AgentProfile(
+            name: "\(agent.name) 副本", summary: agent.summary, systemPrompt: agent.systemPrompt,
+            defaultVendor: agent.defaultVendor, defaultModelID: agent.defaultModelID,
+            defaultThinkingLevel: agent.defaultThinkingLevel, enabledToolIDs: agent.enabledToolIDs,
+            maxToolIterations: agent.maxToolIterations, compactionThresholdRatio: agent.compactionThresholdRatio, isBuiltIn: false
+        )
+        await saveAgent(copy); return copy
+    }
+
+    public func saveToolSetting(_ item: ToolSettingItem) async {
+        if let idx = toolSettings.firstIndex(where: { $0.toolID == item.toolID }) { toolSettings[idx] = item }
+        try? await store?.saveToolSetting(item)
+    }
+
+    public func testMacOSIntegrations(requestAccessIfNeeded: Bool = true) async {
+        if requestAccessIfNeeded {
+            let now = Date()
+            _ = try? await calendarService.listEvents(start: now, end: now.addingTimeInterval(3600), calendarName: nil)
+            _ = try? await reminderService.listReminders(includeCompleted: false, listName: nil)
+        }
+        macOSStatus.calendarStatus = await calendarService.authorizationStatusDescription()
+        macOSStatus.reminderStatus = await reminderService.authorizationStatusDescription()
+        macOSStatus.notificationStatus = await notificationService.availabilityDescription()
+    }
+
+    public func saveAutomationJob(_ job: AutomationJob) async {
+        var updated = job; updated.updatedAt = Date()
+        if updated.isEnabled, updated.nextRunAt == nil { updated.nextRunAt = try? CronParser.nextDate(after: Date(), schedule: updated.schedule) }
+        try? await store?.saveAutomationJob(updated)
+        await refreshAutomations()
+    }
+
+    public func deleteAutomationJob(id: UUID) async { try? await store?.deleteAutomationJob(id: id); await refreshAutomations() }
+
+    public func triggerAutomationNow(jobID: UUID) async {
+        guard let scheduler = automationScheduler else { return }
+        _ = try? await scheduler.triggerNow(jobID: jobID)
+        await refreshAutomations()
+        if let store, let convs = try? await store.listConversations() { conversations = convs }
+    }
+
+    public func refreshAutomations() async {
+        guard let store else { return }
+        automationJobs = (try? await store.listAutomationJobs()) ?? []
+        automationRuns = (try? await store.listAutomationRuns(limit: 100)) ?? []
+    }
+
+    public func runBenchmarks() async {
+        guard !isRunningBenchmark else { return }
+        isRunningBenchmark = true; defer { isRunningBenchmark = false }
+        lastBenchmarkReport = try? await BenchmarkRunner.runAll()
+    }
+
+    // MARK: - Private Sync & Event Stream
+
+    private func clearTransientState(for convID: UUID) {
+        runningConversationIDs.remove(convID)
+        streamingTextByConversation.removeValue(forKey: convID)
+        streamingReasoningByConversation.removeValue(forKey: convID)
+        activeToolCallsByConversation.removeValue(forKey: convID)
+    }
+
+    private func reloadAllFromStore() async throws {
+        guard let store else { return }
+        conversations = try await store.listConversations(); agents = try await store.listAgents()
+        providerConfigs = try await store.listProviderConfigs(); toolSettings = try await store.listToolSettings()
+        totalUsageSummary = try await store.totalUsageSummary(); automationJobs = try await store.listAutomationJobs()
+        automationRuns = try await store.listAutomationRuns(limit: 100)
+    }
+    private func subscribeToRunnerEvents(_ runner: AgentRunner) {
+        runnerEventsTask?.cancel()
+        runnerEventsTask = Task { [weak self] in
+            let stream = await runner.events()
+            for await event in stream { guard let self else { break }; await self.handleRunnerEvent(event) }
+        }
+    }
+    private func startAutomationRefreshLoop() {
+        automationPollTask?.cancel()
+        automationPollTask = Task { [weak self] in
+            while !Task.isCancelled { try? await Task.sleep(nanoseconds: 10_000_000_000); guard let self, !Task.isCancelled else { break }; await self.refreshAutomations() }
+        }
+    }
+
+    private func handleRunnerEvent(_ event: AgentRunEvent) async {
+        switch event {
+        case .runStarted(let convID):
+            guard conversations.contains(where: { $0.id == convID }) else { return }
+            if let pending = pendingRunStartsByConversation[convID], pending > 0 {
+                pendingRunStartsByConversation[convID] = pending - 1
+            }
+            runningConversationIDs.insert(convID); streamingTextByConversation[convID] = ""
+            streamingReasoningByConversation[convID] = ""; activeToolCallsByConversation[convID] = []
+            errorMessageByConversation.removeValue(forKey: convID)
+        case .textDelta(let convID, let delta):
+            guard conversations.contains(where: { $0.id == convID }) else { return }
+            streamingTextByConversation[convID, default: ""] += delta
+        case .reasoningDelta(let convID, let delta):
+            guard conversations.contains(where: { $0.id == convID }) else { return }
+            streamingReasoningByConversation[convID, default: ""] += delta
+        case .toolCallStarted(let convID, let call), .toolCallCompleted(let convID, let call):
+            guard conversations.contains(where: { $0.id == convID }) else { return }
+            var list = activeToolCallsByConversation[convID] ?? []
+            if let idx = list.firstIndex(where: { $0.id == call.id }) { list[idx] = call } else { list.append(call) }
+            activeToolCallsByConversation[convID] = list
+        case .compacted(let convID, let res):
+            guard conversations.contains(where: { $0.id == convID }) else { return }
+            compactionBannerByConversation[convID] = "上下文已自动压缩 \(res.compactedCount) 条早期消息（\(res.estimatedTokensBefore) → \(res.estimatedTokensAfter) tokens）"
+            await refreshConversationAndMessages(convID: convID)
+        case .titleUpdated(let convID, let title):
+            if let idx = conversations.firstIndex(where: { $0.id == convID }) { conversations[idx].title = title; conversations[idx].isTitleAutoGenerated = true }
+        case .messageFinalized(let convID, _, let totalUsage):
+            guard conversations.contains(where: { $0.id == convID }) else { return }
+            streamingTextByConversation[convID] = ""; streamingReasoningByConversation[convID] = ""; activeToolCallsByConversation[convID] = []
+            if let idx = conversations.firstIndex(where: { $0.id == convID }) { conversations[idx].totalUsage = totalUsage }
+            await refreshConversationAndMessages(convID: convID)
+        case .runCompleted(let convID):
+            guard conversations.contains(where: { $0.id == convID }) else { return }
+            clearTransientState(for: convID); await refreshConversationAndMessages(convID: convID)
+        case .runCancelled(let convID):
+            guard conversations.contains(where: { $0.id == convID }) else { return }
+            if (pendingRunStartsByConversation[convID] ?? 0) > 0 {
+                streamingTextByConversation[convID] = ""; streamingReasoningByConversation[convID] = ""; activeToolCallsByConversation[convID] = []
+            } else { clearTransientState(for: convID) }
+        case .runFailed(let convID, let errorMessage):
+            guard conversations.contains(where: { $0.id == convID }) else { return }
+            if (pendingRunStartsByConversation[convID] ?? 0) == 0 { clearTransientState(for: convID) }
+            errorMessageByConversation[convID] = errorMessage
+        }
+    }
+
+    private func refreshConversationAndMessages(convID: UUID) async {
+        guard let store else { return }
+        if let updated = try? await store.loadConversation(id: convID) {
+            if let idx = conversations.firstIndex(where: { $0.id == convID }) { conversations[idx] = updated }
+            else { conversations.insert(updated, at: 0) }
+        }
+        if let msgs = try? await store.listMessages(conversationID: convID, includeCompacted: true) { messagesByConversation[convID] = msgs }
+        if let summary = try? await store.totalUsageSummary() { totalUsageSummary = summary }
+    }
+}

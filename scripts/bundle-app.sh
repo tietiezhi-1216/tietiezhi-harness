@@ -39,6 +39,12 @@ cp "${BIN_DIR}/${EXECUTABLE_NAME}" "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NA
 cp "${ROOT_DIR}/Resources/App/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
 cp "${ROOT_DIR}/Resources/App/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
 
+if compgen -G "${BIN_DIR}/*.bundle" >/dev/null; then
+  for bundle in "${BIN_DIR}"/*.bundle; do
+    cp -R "$bundle" "${APP_BUNDLE}/Contents/Resources/"
+  done
+fi
+
 if [[ -n "${APP_VERSION:-}" ]]; then
   /usr/bin/plutil -replace CFBundleShortVersionString -string "$APP_VERSION" "${APP_BUNDLE}/Contents/Info.plist"
 fi

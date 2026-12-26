@@ -24,6 +24,9 @@ jobs:
       - name: Build Swift package
         run: swift build
 
+      - name: Run Swift test suite
+        run: bash scripts/test.sh
+
       - name: Bundle macOS app
         run: bash scripts/bundle-app.sh debug
 
@@ -35,10 +38,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate shell scripts
-        run: bash -n scripts/bundle-app.sh
+        run: bash -n scripts/bundle-app.sh scripts/test.sh
 
       - name: Validate Python agent scripts
-        run: python3 -m py_compile .agents/scripts/worktree.py .agents/scripts/bump_version.py
+        run: python3 -m py_compile .agents/scripts/worktree.py .agents/scripts/bump_version.py .agents/scripts/check_memory.py
+
+      - name: Run directory memory & modularity gate
+        run: python3 .agents/scripts/check_memory.py
 
       - name: Verify AGENTS.md size <= 20480 bytes
         run: test "$(wc -c < AGENTS.md)" -le 20480

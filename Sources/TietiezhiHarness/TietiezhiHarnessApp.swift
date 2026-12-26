@@ -1,11 +1,77 @@
 import SwiftUI
+import TietiezhiHarnessCore
 
 @main
 struct TietiezhiHarnessApp: App {
+    @StateObject private var viewModelHolder = LocalState(AppViewModel())
+
+    private var viewModel: AppViewModel { viewModelHolder.value }
+
+    private var isSmokeMode: Bool {
+        CommandLine.arguments.contains("--smoke-ui")
+    }
+
+    private var isBenchmarkMode: Bool {
+        CommandLine.arguments.contains("--benchmark")
+    }
+
     var body: some Scene {
         WindowGroup("Tietiezhi Harness") {
-            EmptyView()
-                .frame(minWidth: 640, minHeight: 420)
+            MainWorkspaceView(viewModel: viewModel)
+                .frame(minWidth: 960, minHeight: 620)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    viewModel.shutdown()
+                }
+                .task {
+                    if isBenchmarkMode {
+                        if let report = try? await BenchmarkRunner.runAll(),
+                           let data = try? JSONEncoder().encode(report),
+                           let text = String(data: data, encoding: .utf8) {
+                            print(text)
+                        }
+                        NSApplication.shared.terminate(nil)
+                        return
+                    }
+                    await viewModel.bootstrap(isSmokeMode: isSmokeMode)
+                    if isSmokeMode {
+                        try? await Task.sleep(nanoseconds: 500_000_000)
+                        NSApplication.shared.terminate(nil)
+                    }
+                }
+        }
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("新建对话") {
+                    Task { await viewModel.createNewConversation() }
+                }
+                .keyboardShortcut("n", modifiers: .command)
+
+                Button("保存文件") {
+                    viewModel.saveSelectedFileTab()
+                }
+                .keyboardShortcut("s", modifiers: .command)
+                .disabled(viewModel.activeDetailTab != .editor)
+            }
+
+            CommandGroup(after: .toolbar) {
+                Button(viewModel.isTerminalDrawerVisible ? "隐藏终端抽屉" : "显示终端抽屉") {
+                    viewModel.toggleTerminalDrawer()
+                }
+                .keyboardShortcut("j", modifiers: .command)
+
+                Button("内置浏览器") {
+                    if viewModel.activeDetailTab == .browser {
+                        viewModel.activeDetailTab = .chat
+                    } else {
+                        viewModel.activeDetailTab = .browser
+                    }
+                }
+                .keyboardShortcut("b", modifiers: .command)
+            }
+        }
+
+        Settings {
+            SettingsView(viewModel: viewModel)
         }
     }
 }

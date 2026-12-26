@@ -30,5 +30,13 @@
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Tietiezhi Harness 仅在您或 Agent 显式调用日历工具时读写 macOS 日历行程。</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Tietiezhi Harness 仅在您或 Agent 显式调用日历工具时读写 macOS 日历行程。</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Tietiezhi Harness 仅在您或 Agent 显式调用提醒事项工具时读写 macOS 提醒事项。</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>Tietiezhi Harness 仅在您或 Agent 显式调用提醒事项工具时读写 macOS 提醒事项。</string>
 </dict>
 </plist>

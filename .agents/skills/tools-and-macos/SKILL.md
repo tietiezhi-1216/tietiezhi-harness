@@ -1,0 +1,42 @@
+---
+name: tools-and-macos
+description: ToolRegistry 无权限拦截执行、精简工作区与 Shell 工具安全实现、EventKit/UserNotifications 原生协议抽象与 PTYSession 终端架构。
+---
+
+# 工具集、macOS 原生集成与 PTY 终端规范
+
+## 1. 零权限拦截执行原则（`ToolRegistry.swift`）
+
+- **PyHarness 风格无审批弹窗**：`ToolRegistry.execute` 校验工具同时满足 `agent.enabledToolIDs.contains(toolID)` 与全局 `ToolSettingItem.isEnabled` 后**立即执行**，绝不弹出确认窗口或中断等待用户审批。
+- 支持通过 `ToolSettingItem.parameters` 在设置中自定义各工具运行参数，由 `ToolExecutionContext` 注入。
+
+## 2. 精简核心工具集（`WorkspaceTools.swift`）
+
+共 6 个工作区/系统工具：
+1. `read_file`：支持 `start_line` / `end_line`，受 `maxReadBytes`（默认 `262144`）限制，自动拒绝二进制文件。
+2. `write_file`：自动创建父目录并原子写入 UTF-8 文本。
+3. `edit_file`：局部精确替换，支持 `replace_all`，未匹配或非唯一匹配时明确报错。
+4. `list_directory`：默认跳过 `.git`、`.build`、`node_modules`、`.worktrees`，支持 `max_depth`（1...6）与 `include_hidden`。
+5. `search_text`：支持关键字大小写不敏感检索或 `is_regex`，受 `maxResults`（默认 100）限制。
+6. `run_shell`：非交互执行 `/bin/zsh -c`。
+   - **并发与进程组安全**：使用 `posix_spawn` + `POSIX_SPAWN_SETPGROUP` 创建独立进程组，`stdin` 重定向 `/dev/null`，通过 `DispatchSourceRead` + `DispatchSourceProcess` + `DispatchSourceTimer`（超时 `shellTimeoutSeconds`，默认 30s）异步等待退出。超时或任务取消时执行 `killpg(..., SIGKILL)` 清理整组子进程；**禁止**在 Swift 协作线程池调用阻塞的 `Process.waitUntilExit()`。
+
+## 3. macOS 原生系统集成（`MacOSNativeTools.swift`）
+
+参考 `osaurus` 风格，通过协议抽象与 `actor` 隔离将 `EventKit` / `UserNotifications` 安全接入工具系统（共 5 个工具）：
+
+- **协议与测试替身**：
+  - `CalendarServiceProtocol`：`EventKitCalendarService`（生产） / `MockCalendarService`（测试）→ `calendar_list_events`、`calendar_create_event`（参数 `defaultCalendarName`）
+  - `ReminderServiceProtocol`：`EventKitReminderService`（生产） / `MockReminderService`（测试）→ `reminders_list`、`reminders_create`（参数 `defaultReminderList`）
+  - `NotificationServiceProtocol`：`UserNotificationService`（生产） / `MockNotificationService`（测试）→ `schedule_notification`
+- **Swift 6 与 TCC 安全约束**：
+  - 非 `Sendable` 的 `EKEventStore`、`EKEvent`、`EKReminder` 严格封装在 `actor` 内，仅对外返回 `Sendable` DTO（`CalendarEventDTO`、`ReminderItemDTO`、`NotificationScheduleResult`）。
+  - **延迟 TCC 请求**：应用启动与自动化测试绝不主动请求日历/提醒权限，仅在真实工具被调用或用户点击设置页检测按钮时才向系统申请。
+  - **未打包进程防护**：`UserNotificationService` 在调用 `UNUserNotificationCenter.current()` 前必须检查 `Bundle.main.bundleURL.pathExtension.lowercased() == "app"`；若在 `swift test` 或命令行二进制下运行，安全降级返回记录结果而不触发未捕获异常。
+  - `Resources/App/Info.plist` 必须保留 `NSCalendarsFullAccessUsageDescription`、`NSCalendarsUsageDescription`、`NSRemindersFullAccessUsageDescription`、`NSRemindersUsageDescription`。
+
+## 4. 嵌入式原生 PTY 终端（`PTYSession.swift`, `ANSITextParser.swift`）
+
+- `PTYSession` 通过 Darwin `openpty` 创建伪终端，使用 `posix_spawn` + `POSIX_SPAWN_SETSID` 在 `workspacePath` 启动 `/bin/zsh -l`（`TERM=xterm-256color`，`COLORTERM=truecolor`）。
+- **关键 FD 不变式**：`posix_spawn` 返回后父进程**立即关闭 `slaveFD`**，确保子进程退出时 `masterFD` 能够正常收到 EOF 而不会永久挂起。
+- 输出经 `ANSITextParser` 解析 SGR 颜色、加粗、清行/清屏（`\x1b[2J`）及 `\r` 覆盖写，并严格限制滚动缓冲区（默认最多 `4,000` 行 / `50,000` 字符），防止长日志输出导致内存无限增长。
