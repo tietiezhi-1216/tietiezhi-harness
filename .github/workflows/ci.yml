@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS (build & bundle)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Lint Info.plist
+        run: plutil -lint Resources/App/Info.plist
+
+      - name: Build Swift package
+        run: swift build
+
+      - name: Bundle macOS app
+        run: bash scripts/bundle-app.sh debug
+
+  hygiene:
+    name: Repo & Version Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts
+        run: bash -n scripts/bundle-app.sh
+
+      - name: Validate Python agent scripts
+        run: python3 -m py_compile .agents/scripts/worktree.py .agents/scripts/bump_version.py
+
+      - name: Verify AGENTS.md size <= 20480 bytes
+        run: test "$(wc -c < AGENTS.md)" -le 20480
+
+      - name: Verify VERSION, Info.plist, and changelog.json consistency
+        run: |
+          python3 - <<'PY'
+          import json, plistlib, re
+          from pathlib import Path
+
+          ver = Path("VERSION").read_text(encoding="utf-8").strip()
+          assert re.fullmatch(r"0\.1\.\d+", ver), f"VERSION must match 0.1.<n>, got {ver!r}"
+
+          with open("Resources/App/Info.plist", "rb") as f:
+              plist = plistlib.load(f)
+          short_ver = plist.get("CFBundleShortVersionString")
+          build_ver = plist.get("CFBundleVersion")
+          assert short_ver == ver, f"Info.plist CFBundleShortVersionString ({short_ver!r}) != VERSION ({ver!r})"
+          assert isinstance(build_ver, str) and build_ver.isdigit(), f"CFBundleVersion must be numeric string, got {build_ver!r}"
+
+          changelog = json.loads(Path("changelog.json").read_text(encoding="utf-8"))
+          assert isinstance(changelog.get("entries"), list), "changelog.json entries must be a list"
+          assert len(changelog["entries"]) <= changelog.get("max_entries", 100), "changelog.json exceeds max_entries"
+          print(f"OK: version={ver}, build={build_ver}, changelog_entries={len(changelog['entries'])}")
+          PY

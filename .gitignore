@@ -7,6 +7,14 @@ Packages/
 DerivedData/
 xcuserdata/
 
+# Git worktree (APFS COW template & task worktrees)
+/.worktrees
+/.harness-locks
+
+# Python agent scripts cache
+__pycache__/
+*.py[cod]
+
 # App Bundle Output
 dist/
 

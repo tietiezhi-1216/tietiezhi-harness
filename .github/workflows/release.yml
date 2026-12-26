@@ -1,0 +1,132 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v0.1.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional release tag override (defaults to v<VERSION>)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish GitHub Release
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version and tag
+        id: meta
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            EXPECTED="v${VERSION}"
+            if [[ "$TAG" != "$EXPECTED" ]]; then
+              echo "Tag ${TAG} does not match VERSION (${EXPECTED})" >&2
+              exit 1
+            fi
+          else
+            TAG="${{ inputs.tag }}"
+            if [[ -z "$TAG" ]]; then
+              TAG="v${VERSION}"
+            fi
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Import Apple Developer ID certificate (optional)
+        id: signing
+        env:
+          CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.BUILD_CERTIFICATE_PASSWORD }}
+          SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [[ -n "$CERTIFICATE_BASE64" && -n "$CERTIFICATE_PASSWORD" && -n "$SIGNING_IDENTITY" ]]; then
+            KEYCHAIN_PATH="${RUNNER_TEMP}/app-signing.keychain-db"
+            KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+            security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            echo "$CERTIFICATE_BASE64" | base64 --decode > "${RUNNER_TEMP}/cert.p12"
+            security import "${RUNNER_TEMP}/cert.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH" login.keychain-db
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            echo "identity=${SIGNING_IDENTITY}" >> "$GITHUB_OUTPUT"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Apple Developer ID secrets not configured; falling back to ad-hoc signing."
+            echo "identity=-" >> "$GITHUB_OUTPUT"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and bundle release app
+        env:
+          SIGNING_IDENTITY: ${{ steps.signing.outputs.identity }}
+        run: bash scripts/bundle-app.sh release
+
+      - name: Notarize app (optional)
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [[ -n "$APPLE_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; then
+            ditto -c -k --sequesterRsrc --keepParent "dist/Tietiezhi Harness.app" "${RUNNER_TEMP}/notarize.zip"
+            xcrun notarytool submit "${RUNNER_TEMP}/notarize.zip" \
+              --apple-id "$APPLE_ID" \
+              --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" \
+              --wait
+            xcrun stapler staple "dist/Tietiezhi Harness.app"
+          else
+            echo "Notarization secrets not configured; skipping notarytool."
+          fi
+
+      - name: Package release archive and SHA256SUMS
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          ARCHIVE="dist/Tietiezhi-Harness-${TAG}-macOS-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "dist/Tietiezhi Harness.app" "$ARCHIVE"
+          (cd dist && shasum -a 256 "Tietiezhi-Harness-${TAG}-macOS-arm64.zip" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Extract release notes from changelog.json
+        run: |
+          python3 - <<'PY' > dist/RELEASE_NOTES.md
+          import json
+          from pathlib import Path
+
+          ver = Path("VERSION").read_text(encoding="utf-8").strip()
+          data = json.loads(Path("changelog.json").read_text(encoding="utf-8"))
+          match = next((e for e in data.get("entries", []) if e.get("version") == ver), None)
+          if match:
+              print(f"## {match['title']} (`v{ver}`)\n")
+              for cat in match.get("categories", []):
+                  print(f"### {cat['label']}")
+                  for item in cat.get("items", []):
+                      print(f"- {item}")
+                  print()
+          else:
+              print(f"Release `v{ver}` of Tietiezhi Harness.")
+          PY
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Tietiezhi Harness ${{ steps.meta.outputs.tag }}
+          body_path: dist/RELEASE_NOTES.md
+          files: |
+            dist/Tietiezhi-Harness-${{ steps.meta.outputs.tag }}-macOS-arm64.zip
+            dist/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

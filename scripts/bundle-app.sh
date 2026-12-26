@@ -5,6 +5,12 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="Tietiezhi Harness"
 EXECUTABLE_NAME="TietiezhiHarness"
 CONFIG="${1:-debug}"
+SIGNING_IDENTITY="${SIGNING_IDENTITY:--}"
+
+case "$CONFIG" in
+  debug|release) ;;
+  *) echo "Usage: $0 [debug|release]" >&2; exit 1 ;;
+esac
 
 SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
 export SDKROOT
@@ -18,6 +24,10 @@ BUILD_ARGS=(
   -Xlinker -platform_version -Xlinker macos -Xlinker "$MIN_VERSION" -Xlinker "$SDK_VERSION"
 )
 
+if [[ -n "${SWIFT_SCRATCH_PATH:-}" ]]; then
+  BUILD_ARGS+=(--scratch-path "$SWIFT_SCRATCH_PATH")
+fi
+
 swift build "${BUILD_ARGS[@]}" --product "$EXECUTABLE_NAME"
 
 BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
@@ -29,5 +39,17 @@ cp "${BIN_DIR}/${EXECUTABLE_NAME}" "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NA
 cp "${ROOT_DIR}/Resources/App/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
 cp "${ROOT_DIR}/Resources/App/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
 
-codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+if [[ -n "${APP_VERSION:-}" ]]; then
+  /usr/bin/plutil -replace CFBundleShortVersionString -string "$APP_VERSION" "${APP_BUNDLE}/Contents/Info.plist"
+fi
+if [[ -n "${APP_BUILD:-}" ]]; then
+  /usr/bin/plutil -replace CFBundleVersion -string "$APP_BUILD" "${APP_BUNDLE}/Contents/Info.plist"
+fi
+
+if [[ "$SIGNING_IDENTITY" == "-" ]]; then
+  codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+else
+  codesign --force --deep --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$APP_BUNDLE"
+fi
+
 echo "Bundled: ${APP_BUNDLE}"
