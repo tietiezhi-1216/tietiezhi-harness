@@ -1,4 +1,28 @@
 {
   "max_entries": 100,
-  "entries": []
+  "entries": [
+    {
+      "version": "0.1.1",
+      "date": "2026-12-26T18:17:16Z",
+      "title": "原生 macOS 首个可用版本与目录记忆体系",
+      "prs": [
+        {
+          "number": 2,
+          "url": "https://github.com/tietiezhi-1216/tietiezhi-harness/pull/2"
+        }
+      ],
+      "categories": [
+        {
+          "label": "新增",
+          "items": [
+            "原生 SwiftUI 多会话并发对话与 SQLite WAL 持久化、自动标题与上下文压缩",
+            "13 家主流 AI 厂商接入、Thinking 等级映射、矢量 Logo 与 Token/用量仪表",
+            "无权限拦截核心工具、EventKit/UserNotifications 原生系统集成与个人工具设置",
+            "定时自动化调度、项目侧边栏文件浏览/编辑、内置 PTY 终端与 WKWebView 浏览器",
+            "落地 AGENTS.md + .agents/skills 目录记忆体系及 check_memory.py 自动化门禁"
+          ]
+        }
+      ]
+    }
+  ]
 }
