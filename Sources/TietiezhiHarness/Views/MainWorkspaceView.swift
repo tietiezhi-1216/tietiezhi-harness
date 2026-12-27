@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TietiezhiHarnessCore
 
@@ -7,6 +8,7 @@ private final class WorkspaceDialogState: ObservableObject {
     @Published var renameDraft = ""
     @Published var renamingProject: SidebarProject?
     @Published var projectRenameDraft = ""
+    @Published var isCreateProjectSheetPresented = false
     @Published var columnVisibility: NavigationSplitViewVisibility = .all
 }
 
@@ -63,6 +65,9 @@ public struct MainWorkspaceView: View {
                 onRequestRenameProject: { project in
                     dialogState.projectRenameDraft = project.name
                     dialogState.renamingProject = project
+                },
+                onRequestCreateProject: {
+                    dialogState.isCreateProjectSheetPresented = true
                 }
             )
             .environment(\.colorScheme, colorScheme)
@@ -77,7 +82,7 @@ public struct MainWorkspaceView: View {
                         .frame(minHeight: 180, idealHeight: 240, maxHeight: 420)
                 }
             }
-            .background(HarnessTheme.canvasBackground)
+            .background(HarnessTheme.canvasBackground.ignoresSafeArea(.container, edges: .top))
             .navigationTitle(detailTitle)
             .navigationSubtitle(workspaceBasename)
             .toolbar {
@@ -129,6 +134,9 @@ public struct MainWorkspaceView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .containerBackground(HarnessTheme.canvasBackground, for: .window)
+        .background(SeamlessTitlebarBridge())
         .inspector(isPresented: inspectorBinding) {
             RightWorkspacePanelView(viewModel: viewModel)
                 .environment(\.colorScheme, colorScheme)
@@ -157,6 +165,11 @@ public struct MainWorkspaceView: View {
                 )
                 .padding(16)
                 .onTapGesture { viewModel.statusNotice = nil }
+            }
+        }
+        .sheet(isPresented: $dialogState.isCreateProjectSheetPresented) {
+            CreateProjectSheetView(viewModel: viewModel) {
+                dialogState.isCreateProjectSheetPresented = false
             }
         }
         .alert("重命名对话", isPresented: Binding(
@@ -269,5 +282,32 @@ private struct ConversationSearchPopover: View {
         }
         .frame(width: 320, height: 300)
         .background(HarnessTheme.canvasBackground)
+    }
+}
+
+/// Configures native macOS 26 window titlebar transparency without modifying `styleMask`
+/// or traffic-light placement — eliminating the shaded top strip, 1px hairline, and hover darkening.
+private struct SeamlessTitlebarBridge: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        DispatchQueue.main.async { [weak view] in
+            Self.configure(view?.window)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        Self.configure(nsView.window)
+    }
+
+    @MainActor
+    private static func configure(_ window: NSWindow?) {
+        guard let window else { return }
+        if !window.titlebarAppearsTransparent {
+            window.titlebarAppearsTransparent = true
+        }
+        if window.titlebarSeparatorStyle != .none {
+            window.titlebarSeparatorStyle = .none
+        }
     }
 }

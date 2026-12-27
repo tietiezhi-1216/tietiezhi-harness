@@ -74,16 +74,6 @@ struct SidebarProjectRowView: View {
                             .foregroundStyle(.tertiary)
                     }
 
-                    if project.isCollapsed && !projectConversations.isEmpty {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    } else if isHeaderHovered && !projectConversations.isEmpty {
-                        Image(systemName: project.isCollapsed ? "chevron.right" : "chevron.down")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-
                     Spacer(minLength: 4)
                 }
                 .contentShape(Rectangle())
@@ -143,8 +133,7 @@ struct SidebarProjectRowView: View {
     private var projectLeadingIcon: some View {
         switch viewModel.projectDisplayStyle {
         case .antigravityFolder:
-            Image(systemName: project.isMultiFolderWorkspace ? "folder.badge.plus" : "folder")
-                .font(.system(size: 12.5))
+            AnimatedFolderIcon(isOpen: !project.isCollapsed, size: 14.5)
                 .foregroundStyle(isActiveProject ? .primary : .secondary)
 
         case .openCodeLogo:

@@ -12,15 +12,15 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
 - **`AppViewModel.swift`**（`@MainActor`）：
   - 订阅 `AgentRunner.events()` 与 `AutomationScheduler`，按 `conversationID` 隔离流式缓冲。
   - `rightInspectorMode: RightInspectorMode?`（`.files` / `.browser`，初始 `nil`）、`isSearchPopoverPresented`（`⌘K`）、`isTerminalDrawerVisible`（`⌘J`）、`isShowingAutomations` 以及 `isShowingActiveUsage`（仅在当前对话已有消息或正在运行时返回 `true`）。
-- **`Views/MainWorkspaceView.swift`、`Views/WorkspaceSidebarView.swift`、`Views/SidebarProjectRowView.swift`、`Models/SidebarWorkspaceModel.swift` & `AppViewModel+Projects.swift`**：
-  - **原生 `NavigationSplitView` + 统一 `.toolbar`**：右上角工具栏统一对齐放置 `搜索对话 (⌘K)`、`新建对话 (⌘N)`、`右侧项目文件 (⌘E)`、`内置浏览器 (⌘B)`、`交互式终端 (⌘J)`，无拖拽栏阴影遮挡问题。
+- **`Views/MainWorkspaceView.swift`、`Views/WorkspaceSidebarView.swift`、`Views/SidebarProjectRowView.swift`、`Views/CreateProjectSheetView.swift`、`Components/AnimatedFolderIcon.swift`、`Models/SidebarWorkspaceModel.swift` & `AppViewModel+Projects.swift`**：
+  - **原生 `NavigationSplitView` + 无缝透明顶栏**：通过 `.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)` + `.containerBackground(HarnessTheme.canvasBackground, for: .window)` + `SeamlessTitlebarBridge`（仅设置 `titlebarAppearsTransparent = true` 与 `titlebarSeparatorStyle = .none`，不改 `styleMask` 与红绿灯位置）彻底消除顶栏深色条、1px 分割线与 hover 变暗效果；右上角工具栏统一对齐放置 `搜索对话 (⌘K)`、`新建对话 (⌘N)`、`右侧项目文件 (⌘E)`、`内置浏览器 (⌘B)`、`交互式终端 (⌘J)`。
   - **双模式多项目 + 独立对话左侧栏（Liquid Glass + 统一 18px 左对齐栅格）**：
-    - 顶部展示透明章鱼图标 + `Tietiezhi Harness` 应用标题，下方固定仅保留 **`新建对话`** 与 **`定时自动化`** 两项主导航。
-    - **可折叠 `项目` 分区**（右侧内置 **`+`** 添加单文件夹/新建多文件夹工作区菜单，以及 **`slider.horizontal.3`** 自定义边栏菜单：切换风格、手动/最近/名称排序、全部/仅含对话筛选、一键展开/折叠全部与独立对话分区开关）：
-      - **Antigravity 文件夹样式（默认）**：支持单文件夹项目及可拖入多个文件夹的多目录工作区（右侧目录树同步展开全部根目录）；点击项目行可真正折叠/展开其下全部对话。
+    - 左上角红绿灯与侧边栏开关之间的顶栏空位非侵入式展示 `🐙 Tietiezhi` 品牌标识（`allowsHitTesting(false)` 不影响窗口拖拽），主导航紧贴顶部且严格仅保留 **`新建对话`** 与 **`定时自动化`**。
+    - **可折叠 `项目` 分区**（仅收起时显示 `>`，展开时不显示多余向下箭头；右侧提供 **`+`** 直接弹出统一 Antigravity 风格 `创建项目` 弹窗支持添加单个或多个文件夹，以及 **`slider.horizontal.3`** 自定义边栏菜单）：
+      - **Antigravity 文件夹样式（默认）**：项目行无多余箭头，点击项目时通过 `AnimatedFolderIcon` 弹簧动画在「打开文件夹」与「关闭文件夹」间平滑过渡，并支持多目录工作区。
       - **OpenCode 项目图标样式**：自动探测项目本地图标（`ProjectLogoDiscoverer`）或渲染首字母徽章，并在子对话左侧绘制 1px 竖向引导线。
-      - 支持项目行之间 **拖拽排序**（`.onDrag`/`.onDrop`，自动切回手动排序并持久化）及从 Finder 拖入文件夹添加项目或追加到多目录工作区。
-    - **可折叠 `对话` 分区（Antigravity 独立对话）**：不依附于任何本地项目，自动运行于应用隔离虚拟目录（`~/Library/Application Support/TietiezhiHarness/ScratchWorkspace`），右侧提供 **`+`** 一键发起独立对话。
+      - 支持项目行之间 **拖拽排序**（`.onDrag`/`.onDrop`，自动切回手动排序并持久化）及从 Finder 拖入文件夹。
+    - **可折叠 `对话` 分区（Antigravity 独立对话）**：仅收起时显示 `>`，无冗余占位说明文字，运行于应用隔离虚拟目录（`~/Library/Application Support/TietiezhiHarness/ScratchWorkspace`），右侧 **`+`** 一键发起独立对话。
     - 底部仅留无分割线的 `设置` 与就绪凭据状态。
   - **右侧 `.inspector`（`Views/RightWorkspacePanelView.swift`）**：项目目录树（支持多文件夹工作区全部根目录，自动跳过 `.git` 文件/目录、`.build`、`node_modules`、`.worktrees`）与 `FileEditorView` 以及 `BrowserView` 全部收纳于右侧按需展开面板。
 

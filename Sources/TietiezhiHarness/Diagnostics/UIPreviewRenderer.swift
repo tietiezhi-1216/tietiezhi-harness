@@ -74,17 +74,30 @@ enum UIPreviewRenderer {
         viewModel.rightInspectorMode = nil
         viewModel.isTerminalDrawerVisible = false
 
-        // 1. Default Antigravity Folder Style (Dark) + Build mode icon
+        // 1. Default Antigravity Folder Style (Dark) — seamless top bar, open vs closed folder icons, zero project chevrons
         viewModel.projectDisplayStyle = .antigravityFolder
         await render(
             MainWorkspaceView(viewModel: viewModel),
             size: NSSize(width: 1180, height: 740),
             appearance: .darkAqua,
             captureWindowFrame: true,
-            to: dir.appendingPathComponent("01-sidebar-antigravity-dark.png")
+            to: dir.appendingPathComponent("01-antigravity-dark.png")
         )
 
-        // 2. OpenCode Logo Style + Vertical Thread Guide (Dark) + Plan mode icon (verifies fixed-width icon!)
+        // 2. Unified Antigravity-style "创建项目" Modal Sheet (Dark)
+        await render(
+            CreateProjectSheetView(
+                viewModel: viewModel,
+                initialPaths: [primaryRepoPath],
+                onDismiss: {}
+            ),
+            size: NSSize(width: 430, height: 320),
+            appearance: .darkAqua,
+            captureWindowFrame: false,
+            to: dir.appendingPathComponent("02-create-project-sheet-dark.png")
+        )
+
+        // 3. OpenCode Logo Style + Vertical Thread Guide (Dark) + Plan mode icon
         viewModel.projectDisplayStyle = .openCodeLogo
         viewModel.selectedConversationID = conv2.id
         viewModel.selectedProjectID = project2.id
@@ -93,10 +106,10 @@ enum UIPreviewRenderer {
             size: NSSize(width: 1180, height: 740),
             appearance: .darkAqua,
             captureWindowFrame: true,
-            to: dir.appendingPathComponent("02-sidebar-opencode-logo-dark.png")
+            to: dir.appendingPathComponent("03-opencode-logo-dark.png")
         )
 
-        // 3. Light Mode Welcome (Antigravity Folder Style)
+        // 4. Light Mode Welcome (Antigravity Folder Style, seamless top bar)
         viewModel.projectDisplayStyle = .antigravityFolder
         viewModel.selectedConversationID = conv1.id
         viewModel.selectedProjectID = project1.id
@@ -105,59 +118,7 @@ enum UIPreviewRenderer {
             size: NSSize(width: 1180, height: 740),
             appearance: .aqua,
             captureWindowFrame: true,
-            to: dir.appendingPathComponent("04-main-welcome-light.png")
-        )
-
-        // 4. Active Chat + Right-Side Project Directory Tree + In-Composer Context Usage
-        viewModel.messagesByConversation[conv1.id] = [
-            ChatMessage(
-                conversationID: conv1.id,
-                sequence: 1,
-                role: .user,
-                content: "帮我检查一下 Package.swift 的 macOS 26 配置，并给一段 Swift 并发示例。"
-            ),
-            ChatMessage(
-                conversationID: conv1.id,
-                sequence: 2,
-                role: .assistant,
-                content: """
-                ## macOS 26 原生架构概览
-
-                项目已升级至 `swift-tools-version: 6.2` 与 `.macOS(.v26)`，拆分为以下核心模块：
-                - `TietiezhiHarnessCore`：SQLite WAL 持久化、多厂商流式客户端、无审批工具与定时调度
-                - `TietiezhiHarness`：原生 macOS 26 SwiftUI 工作区、右侧项目目录树、`SwiftTerm` 真实交互终端与 `WKWebView` 浏览器
-
-                ```swift
-                public actor HarnessSessionCoordinator {
-                    public func run(conversationID: UUID) async throws {
-                        try await Task.checkCancellation()
-                    }
-                }
-                ```
-                """,
-                reasoningContent: "先读取 Package.swift 确认 target 划分与平台版本，再整理简洁结构说明。",
-                toolCalls: [
-                    ToolCallRecord(
-                        id: "call_demo_1",
-                        name: "read_file",
-                        argumentsJSON: #"{"path":"Package.swift"}"#,
-                        output: "// swift-tools-version: 6.2\nlet package = Package(name: \"TietiezhiHarness\", ...)",
-                        isError: false,
-                        durationMs: 4
-                    ),
-                ],
-                usage: TokenUsage(inputTokens: 1420, outputTokens: 386, reasoningTokens: 112, estimatedCostUSD: 0.0084)
-            ),
-        ]
-        viewModel.selectedFileTabID = nil
-        viewModel.rightInspectorMode = .files
-        await render(
-            MainWorkspaceView(viewModel: viewModel),
-            size: NSSize(width: 1260, height: 760),
-            appearance: .darkAqua,
-            captureWindowFrame: true,
-            settleSeconds: 0.6,
-            to: dir.appendingPathComponent("03-main-chat-right-files-dark.png")
+            to: dir.appendingPathComponent("04-antigravity-light.png")
         )
     }
 
@@ -191,6 +152,8 @@ enum UIPreviewRenderer {
         )
         window.appearance = appearance
         window.toolbarStyle = .unified
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
         window.contentView = host
         window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
         window.orderFront(nil)

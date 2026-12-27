@@ -200,6 +200,36 @@ extension AppViewModel {
         saveSidebarPreferences()
     }
 
+    public func createProject(name: String?, rootPaths: [String]) {
+        let normalized = SidebarProject.normalizePaths(rootPaths)
+        guard let first = normalized.first else { return }
+
+        if normalized.count == 1,
+           name == nil,
+           let existingIdx = sidebarProjects.firstIndex(where: { $0.rootPaths == normalized }) {
+            sidebarProjects[existingIdx].isCollapsed = false
+            selectedProjectID = sidebarProjects[existingIdx].id
+            workspacePath = first
+            isProjectsSectionCollapsed = false
+            saveSidebarPreferences()
+            return
+        }
+
+        let created = SidebarProject(
+            name: name,
+            rootPaths: normalized,
+            isCollapsed: false,
+            sortOrder: sidebarProjects.count
+        )
+        sidebarProjects.append(created)
+        reindexProjectSortOrders()
+        selectedProjectID = created.id
+        workspacePath = created.primaryPath
+        isProjectsSectionCollapsed = false
+        saveSidebarPreferences()
+        statusNotice = "已创建项目「\(created.name)」"
+    }
+
     public func addProjectFromFolderPanel() {
         let panel = NSOpenPanel()
         panel.title = "添加项目文件夹"

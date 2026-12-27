@@ -79,6 +79,7 @@ public struct ChatView: View {
                             .frame(maxWidth: .infinity)
                         }
                         .scrollIndicators(.hidden)
+                        .scrollEdgeEffectStyle(.none, for: .top)
                     }
                 } else {
                     ScrollViewReader { proxy in
@@ -126,6 +127,7 @@ public struct ChatView: View {
                             .padding(.bottom, 12)
                             .frame(maxWidth: .infinity)
                         }
+                        .scrollEdgeEffectStyle(.none, for: .top)
                         .onChange(of: viewModel.activeMessages.count) { _, _ in
                             proxy.scrollTo("chat-bottom", anchor: .bottom)
                         }
