@@ -38,7 +38,7 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
   - 底部 `VSplitView` 抽屉仅在顶边保留 1 条细分割线，标题栏与 `SwiftTerm` `LocalProcessTerminalView` 统一无缝暗色底色；终端选区采用柔和半透明白（`white alpha 0.24`），光标为纯白闪烁竖线（`\u{1B}[5 q`）。
   - 内置浏览器默认打开**零网络内置起始页**（提供 `localhost:3000`/`5173`/`8080` 及常用开发文档一键入口，可在「设置 → 常规」自定义默认主页），不再默认强制加载 GitHub。
 - **`Views/SettingsView.swift`、`Views/SettingsGeneralView.swift`、`Views/SettingsNotificationAndMCPViews.swift`、`Views/SettingsProvidersAndAgentsViews.swift` & `Views/SettingsProjectAndSkillsViews.swift`**：
-  - 对标 Antigravity 的**大号应用内居中设置弹窗**（最大 `960×680`，点击遮罩、`Esc` 或右上角 `✕` 关闭；左侧固定 `224px` 不可折叠栏 + 顶部全圆角 `Capsule` `🔍 搜索设置`，左右区域仅以色块自然过渡、所有设置页面内部彻底移除分割线；同区域按钮统一采用等高 `30pt` 规范样式；右侧采用通透无边距滚动 + 顶部 `24pt` 渐隐过渡 + `maxWidth: 640` 居中内容列）。
+  - 对标 Antigravity 的**大号应用内居中设置弹窗**（最大 `960×680`，点击遮罩、`Esc` 或右上角 `✕` 关闭；左侧固定 `224px` 不可折叠栏 + 顶部微圆角（`8pt`）`🔍 搜索设置`，左右区域仅以色块自然过渡、所有设置页面内部彻底移除分割线；同区域按钮统一采用等高 `30pt` 规范样式；全部 7 个页面共享同一 `SettingsPageTemplate` 模板，标题/单行副标题/右侧按钮像素级对齐且顶部 `24pt` 渐隐滚动）。
   - **偏好设置 + 全局配置 + 项目分层结构**（暂不包含外观与语音）：
     - `偏好设置`：`常规`（自动标题生成与专用「标题生成模型」选择、发送快捷键 `Enter` / `⌘+Enter`、内置浏览器默认主页）、`通知`（智能体完成通知、提示音与音量滑块、跳转 macOS 系统通知设置）。
     - `全局配置`：`供应商`、`智能体`（内置 Osaurus 5 智能体团队 `Build`/`Plan`/`Scout`/`Keeper`/`Courier`，对话选择器文案统一为「智能体」不含「模式」，每个智能体可独立勾选工具集）、`技能`（`~/.tietiezhi/skills/*/SKILL.md`）、`MCP 与工具`（`~/.tietiezhi/mcp.json` + 核心 5 工具 + 网页与研究 + macOS 原生应用工具）。

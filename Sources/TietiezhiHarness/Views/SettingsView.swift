@@ -8,7 +8,7 @@ private final class SettingsModalUIState: ObservableObject {
 }
 
 /// Antigravity-inspired spacious in-app Settings modal:
-/// - Fixed non-collapsible 224px left sidebar with full-capsule "搜索设置" box and pure surface-tone transition (ZERO middle divider).
+/// - Fixed non-collapsible 224px left sidebar with subtle rounded-corner "搜索设置" box and pure surface-tone transition (ZERO middle divider).
 /// - Edge-to-edge scrolling right content area with centered 640px column and soft 24pt top fade gradient.
 /// - Clean hierarchy: 偏好设置 (常规 / 通知) + 全局配置 (供应商 / 智能体 / 技能 / MCP 与工具) + 项目.
 public struct SettingsView: View {
@@ -65,7 +65,7 @@ public struct SettingsView: View {
         HStack(spacing: 0) {
             // Fixed Non-Collapsible Left Sidebar (separated by surface tone only — ZERO divider line)
             VStack(alignment: .leading, spacing: 0) {
-                // Full-pill Capsule Search Bar
+                // Subtle Rounded Search Bar
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11.5))
@@ -84,14 +84,14 @@ public struct SettingsView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(
-                    Capsule(style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(HarnessTheme.canvasBackground.opacity(0.65))
                 )
                 .overlay(
-                    Capsule(style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
                 )
                 .padding(.horizontal, 12)
