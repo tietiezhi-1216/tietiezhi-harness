@@ -28,7 +28,13 @@ public final class SidebarMotionController: ObservableObject {
     private var lastStepTimestamp: TimeInterval?
     nonisolated(unsafe) private var timer: Timer?
 
-    public init() {}
+    public init(initiallyCollapsed: Bool = false) {
+        if initiallyCollapsed {
+            self.displayedWidth = 0
+            self.targetWidth = 0
+            self.isCollapsed = true
+        }
+    }
 
     deinit {
         timer?.invalidate()

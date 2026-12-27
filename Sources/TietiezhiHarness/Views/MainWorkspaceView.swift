@@ -19,10 +19,11 @@ public struct MainWorkspaceView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @StateObject private var dialogState = WorkspaceDialogState()
-    @StateObject private var sidebarMotion = SidebarMotionController()
+    @StateObject private var sidebarMotion: SidebarMotionController
 
-    public init(viewModel: AppViewModel) {
+    public init(viewModel: AppViewModel, initialSidebarCollapsed: Bool = false) {
         self.viewModel = viewModel
+        _sidebarMotion = StateObject(wrappedValue: SidebarMotionController(initiallyCollapsed: initialSidebarCollapsed))
     }
 
     private var inspectorBinding: Binding<Bool> {
@@ -292,7 +293,7 @@ public struct MainWorkspaceView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .padding(.leading, 16 + 106 * reveal)
+        .padding(.leading, 16 + 126 * reveal)
         .allowsHitTesting(false)
     }
 

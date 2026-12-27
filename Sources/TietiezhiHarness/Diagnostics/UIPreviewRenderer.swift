@@ -106,6 +106,15 @@ enum UIPreviewRenderer {
 
         viewModel.rightInspectorMode = nil
 
+        // 2b. Collapsed Sidebar Titlebar Verification
+        await render(
+            MainWorkspaceView(viewModel: viewModel, initialSidebarCollapsed: true),
+            size: NSSize(width: 1120, height: 740),
+            appearance: .darkAqua,
+            captureWindowFrame: true,
+            to: dir.appendingPathComponent("03-collapsed-sidebar-dark.png")
+        )
+
         // 3. Settings Modal — 常规 (Unified SettingsPageTemplate)
         viewModel.selectedSettingsTab = .general
         await render(
