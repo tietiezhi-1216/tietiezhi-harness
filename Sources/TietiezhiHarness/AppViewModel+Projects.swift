@@ -364,10 +364,27 @@ extension AppViewModel {
         }
     }
 
-    // MARK: - Creating Project & Standalone Conversations
+    // MARK: - Lazy Draft Conversations (Persisted to SQLite ONLY on First Sent Message)
 
-    public func createNewConversation(inProjectID projectID: UUID?, switchToChat: Bool = true) async {
-        guard let store else { return }
+    public func makeDraftConversation(workspacePath targetPath: String) -> Conversation {
+        let agent = agents.first { $0.id == AgentProfile.defaultDeveloperID } ?? agents.first
+        let vendor = enabledModelVendors.first ?? (agent?.defaultVendor ?? .openai)
+        let customIDs = providerConfigs.first { $0.vendor == vendor }?.customModelIDs ?? []
+        let models = ModelCatalog.models(for: vendor, customModelIDs: customIDs)
+        let modelID = models.first?.id ?? ModelCatalog.defaultModel(for: vendor).id
+        let thinking = (models.first?.supportsThinking ?? false) ? (agent?.defaultThinkingLevel ?? .medium) : .off
+
+        return Conversation(
+            title: "新对话",
+            workspacePath: targetPath,
+            agentID: agent?.id ?? AgentProfile.defaultDeveloperID,
+            vendor: vendor,
+            modelID: modelID,
+            thinkingLevel: thinking
+        )
+    }
+
+    public func openDraftConversation(inProjectID projectID: UUID?, switchToChat: Bool = true) {
         let targetPath: String
         if let projectID, let project = sidebarProjects.first(where: { $0.id == projectID }), !project.primaryPath.isEmpty {
             targetPath = project.primaryPath
@@ -392,34 +409,30 @@ extension AppViewModel {
             }
         }
 
-        let agent = agents.first { $0.id == AgentProfile.defaultDeveloperID } ?? agents.first
-        let vendor = enabledModelVendors.first ?? (agent?.defaultVendor ?? .openai)
-        let modelID = (vendor == agent?.defaultVendor)
-            ? (agent?.defaultModelID ?? ModelCatalog.defaultModel(for: vendor).id)
-            : ModelCatalog.defaultModel(for: vendor).id
-
-        do {
-            let created = try await store.createConversation(
-                title: "新对话",
-                workspacePath: targetPath,
-                agentID: agent?.id ?? AgentProfile.defaultDeveloperID,
-                vendor: vendor,
-                modelID: modelID,
-                thinkingLevel: agent?.defaultThinkingLevel ?? .medium
-            )
-            conversations.insert(created, at: 0)
-            messagesByConversation[created.id] = []
-            selectedConversationID = created.id
+        // Prevent infinite creation of empty "新对话" drafts for the same workspace!
+        if let existingDraft = draftConversation,
+           selectedConversationID == nil,
+           SidebarProject.standardize(existingDraft.workspacePath) == SidebarProject.standardize(targetPath) {
             if switchToChat {
                 isShowingAutomations = false
                 activeDetailTab = .chat
             }
-        } catch {
-            statusNotice = "新建对话失败：\(error.localizedDescription)"
+            return
+        }
+
+        selectedConversationID = nil
+        draftConversation = makeDraftConversation(workspacePath: targetPath)
+        if switchToChat {
+            isShowingAutomations = false
+            activeDetailTab = .chat
         }
     }
 
+    public func createNewConversation(inProjectID projectID: UUID?, switchToChat: Bool = true) async {
+        openDraftConversation(inProjectID: projectID, switchToChat: switchToChat)
+    }
+
     public func createStandaloneConversation() async {
-        await createNewConversation(inProjectID: nil, switchToChat: true)
+        openDraftConversation(inProjectID: nil, switchToChat: true)
     }
 }

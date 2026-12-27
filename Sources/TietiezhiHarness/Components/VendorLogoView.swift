@@ -55,20 +55,21 @@ public struct VendorLogoView: View {
     }
 
     @MainActor
-    static func menuIcon(for vendor: VendorID, isDark: Bool, pointSize: CGFloat = 15) -> NSImage? {
+    static func menuIcon(for vendor: VendorID, isDark: Bool, pointSize: CGFloat = 16) -> NSImage? {
         guard let source = logoImage(for: vendor, isDark: isDark) else { return nil }
-        let resized = NSImage(size: NSSize(width: pointSize, height: pointSize))
-        resized.lockFocus()
-        NSGraphicsContext.current?.imageInterpolation = .high
-        source.draw(
-            in: NSRect(x: 0, y: 0, width: pointSize, height: pointSize),
-            from: NSRect(origin: .zero, size: source.size),
-            operation: .sourceOver,
-            fraction: 1.0
-        )
-        resized.unlockFocus()
-        resized.isTemplate = false
-        return resized
+        let targetSize = NSSize(width: pointSize, height: pointSize)
+        let image = NSImage(size: targetSize, flipped: false) { dstRect in
+            NSGraphicsContext.current?.imageInterpolation = .high
+            source.draw(
+                in: dstRect,
+                from: NSRect(origin: .zero, size: source.size),
+                operation: .sourceOver,
+                fraction: 1.0
+            )
+            return true
+        }
+        image.isTemplate = false
+        return image
     }
 
     private static func assetName(for vendor: VendorID, isDark: Bool) -> String? {

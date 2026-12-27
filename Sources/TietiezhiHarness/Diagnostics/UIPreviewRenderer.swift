@@ -15,7 +15,6 @@ enum UIPreviewRenderer {
         let secondaryPath = "/Users/tietiezhi/projects/earnly"
         let scratchPath = AppViewModel.scratchWorkspacePath
 
-        // Populate rich sample multi-project + standalone sidebar state strictly in memory (smoke DB)
         let project1 = SidebarProject(
             name: "tietiezhi",
             rootPaths: [primaryRepoPath],
@@ -28,12 +27,6 @@ enum UIPreviewRenderer {
             isCollapsed: false,
             sortOrder: 1
         )
-        let project3 = SidebarProject(
-            name: "workspace-multi",
-            rootPaths: [primaryRepoPath, secondaryPath],
-            isCollapsed: true,
-            sortOrder: 2
-        )
 
         let conv1 = Conversation(
             title: "查看当前目录文件",
@@ -42,15 +35,6 @@ enum UIPreviewRenderer {
             vendor: .openai,
             modelID: "gpt-5.4",
             thinkingLevel: .medium,
-            updatedAt: Date().addingTimeInterval(-3600 * 3)
-        )
-        let conv2 = Conversation(
-            title: "BC 下注拒绝错误分析",
-            workspacePath: secondaryPath,
-            agentID: AgentProfile.plannerID,
-            vendor: .openai,
-            modelID: "gpt-5.4",
-            thinkingLevel: .high,
             updatedAt: Date().addingTimeInterval(-3600 * 3)
         )
         let standaloneConv = Conversation(
@@ -63,63 +47,81 @@ enum UIPreviewRenderer {
             updatedAt: Date().addingTimeInterval(-3600 * 16)
         )
 
-        viewModel.sidebarProjects = [project1, project2, project3]
-        viewModel.conversations = [conv1, conv2, standaloneConv]
+        // 1. Fresh Dark Welcome (left 🔍 beside [◫], zero top-left title, full-width 设置, zero pre-added models -> "选择模型")
+        viewModel.addedVendors = []
+        viewModel.sidebarProjects = [project1, project2]
+        viewModel.conversations = [conv1, standaloneConv]
         viewModel.selectedProjectID = project1.id
-        viewModel.selectedConversationID = conv1.id
+        viewModel.selectedConversationID = nil
+        viewModel.draftConversation = viewModel.makeDraftConversation(workspacePath: primaryRepoPath)
         viewModel.workspacePath = primaryRepoPath
-        viewModel.isProjectsSectionCollapsed = false
-        viewModel.isStandaloneSectionCollapsed = false
-        viewModel.showStandaloneConversationsSection = true
+        viewModel.projectDisplayStyle = .antigravityFolder
         viewModel.rightInspectorMode = nil
         viewModel.isTerminalDrawerVisible = false
 
-        // 1. Default Antigravity Folder Style (Dark) — seamless top bar, open vs closed folder icons, zero project chevrons
-        viewModel.projectDisplayStyle = .antigravityFolder
         await render(
             MainWorkspaceView(viewModel: viewModel),
             size: NSSize(width: 1180, height: 740),
             appearance: .darkAqua,
             captureWindowFrame: true,
-            to: dir.appendingPathComponent("01-antigravity-dark.png")
+            to: dir.appendingPathComponent("01-main-fresh-dark.png")
         )
 
-        // 2. Unified Antigravity-style "创建项目" Modal Sheet (Dark)
+        // 2. Clean 2-column Antigravity/OpenCode Settings (Dark — empty clean state OR with OpenAI added)
+        viewModel.selectedSettingsTab = .providers
         await render(
-            CreateProjectSheetView(
-                viewModel: viewModel,
-                initialPaths: [primaryRepoPath],
-                onDismiss: {}
-            ),
-            size: NSSize(width: 430, height: 320),
-            appearance: .darkAqua,
-            captureWindowFrame: false,
-            to: dir.appendingPathComponent("02-create-project-sheet-dark.png")
-        )
-
-        // 3. OpenCode Logo Style + Vertical Thread Guide (Dark) + Plan mode icon
-        viewModel.projectDisplayStyle = .openCodeLogo
-        viewModel.selectedConversationID = conv2.id
-        viewModel.selectedProjectID = project2.id
-        await render(
-            MainWorkspaceView(viewModel: viewModel),
-            size: NSSize(width: 1180, height: 740),
+            SettingsView(viewModel: viewModel),
+            size: NSSize(width: 820, height: 580),
             appearance: .darkAqua,
             captureWindowFrame: true,
-            to: dir.appendingPathComponent("03-opencode-logo-dark.png")
+            to: dir.appendingPathComponent("03-settings-providers-dark.png")
         )
 
-        // 4. Light Mode Welcome (Antigravity Folder Style, seamless top bar)
-        viewModel.projectDisplayStyle = .antigravityFolder
-        viewModel.selectedConversationID = conv1.id
-        viewModel.selectedProjectID = project1.id
+        // 3. Light Mode Welcome
         await render(
             MainWorkspaceView(viewModel: viewModel),
             size: NSSize(width: 1180, height: 740),
             appearance: .aqua,
             captureWindowFrame: true,
-            to: dir.appendingPathComponent("04-antigravity-light.png")
+            to: dir.appendingPathComponent("04-main-welcome-light.png")
         )
+
+        // 4. Active Chat + Compact Single-Row Right Directory Tree + Sleek Divider-Free Bottom Terminal
+        viewModel.addedVendors = [.openai]
+        viewModel.selectedConversationID = conv1.id
+        viewModel.draftConversation = nil
+        viewModel.messagesByConversation[conv1.id] = [
+            ChatMessage(
+                conversationID: conv1.id,
+                sequence: 1,
+                role: .user,
+                content: "帮我检查一下 Package.swift 的 macOS 26 配置。"
+            ),
+            ChatMessage(
+                conversationID: conv1.id,
+                sequence: 2,
+                role: .assistant,
+                content: """
+                ## macOS 26 原生架构概览
+
+                项目已配置为 `swift-tools-version: 6.2` 与 `.macOS(.v26)`，右侧目录树与底部终端均已无缝整合。
+                """,
+                usage: TokenUsage(inputTokens: 920, outputTokens: 180)
+            ),
+        ]
+        viewModel.selectedFileTabID = nil
+        viewModel.rightInspectorMode = .files
+        viewModel.isTerminalDrawerVisible = true
+
+        await render(
+            MainWorkspaceView(viewModel: viewModel),
+            size: NSSize(width: 1260, height: 760),
+            appearance: .darkAqua,
+            captureWindowFrame: true,
+            settleSeconds: 0.7,
+            to: dir.appendingPathComponent("02-main-chat-right-files-terminal-dark.png")
+        )
+        viewModel.isTerminalDrawerVisible = false
     }
 
     private static func render<V: View>(

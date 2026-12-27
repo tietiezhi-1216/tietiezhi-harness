@@ -88,16 +88,6 @@ public struct MainWorkspaceView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
-                        viewModel.isSearchPopoverPresented.toggle()
-                    } label: {
-                        Label("搜索对话", systemImage: "magnifyingglass")
-                    }
-                    .help("搜索对话 (⌘K)")
-                    .popover(isPresented: $viewModel.isSearchPopoverPresented, arrowEdge: .bottom) {
-                        ConversationSearchPopover(viewModel: viewModel)
-                    }
-
-                    Button {
                         Task { await viewModel.createNewConversation() }
                     } label: {
                         Label("新建对话", systemImage: "square.and.pencil")
@@ -215,7 +205,7 @@ public struct MainWorkspaceView: View {
     }
 }
 
-private struct ConversationSearchPopover: View {
+struct ConversationSearchPopover: View {
     @Bindable var viewModel: AppViewModel
 
     var body: some View {
@@ -287,7 +277,7 @@ private struct ConversationSearchPopover: View {
 
 /// Configures native macOS 26 window titlebar transparency without modifying `styleMask`
 /// or traffic-light placement — eliminating the shaded top strip, 1px hairline, and hover darkening.
-private struct SeamlessTitlebarBridge: NSViewRepresentable {
+struct SeamlessTitlebarBridge: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = NSView(frame: .zero)
         DispatchQueue.main.async { [weak view] in

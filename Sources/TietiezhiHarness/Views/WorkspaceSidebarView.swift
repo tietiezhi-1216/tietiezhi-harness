@@ -6,17 +6,16 @@ import UniformTypeIdentifiers
 @MainActor
 private final class SidebarUIState: ObservableObject {
     @Published var hoveredRowID: String?
-    @Published var draggingProjectID: UUID?
 }
 
 /// Native macOS 26 multi-project & standalone-conversation sidebar:
-/// - Compact `Tietiezhi` brand mark placed in the top-left titlebar gap next to the sidebar toggle.
+/// - Clean top-left titlebar with Search (`🔍`) placed right beside the sidebar toggle (zero cluttering logo/title).
 /// - Pinned primary nav containing strictly ONLY "新建对话" & "定时自动化".
-/// - Collapsible `项目` section supporting BOTH Antigravity Folder style (default, animated open/closed folder)
-///   and OpenCode Project Logo style, with unified "创建项目" modal, drag-and-drop project reordering,
+/// - Collapsible `项目` section supporting BOTH Antigravity Folder style (animated open/closed folder)
+///   and OpenCode Project Logo style, with unified "创建项目" modal, delayed smooth drag reordering,
 ///   Finder folder drops, and customize/sort/filter menu.
-/// - Collapsible `对话` section for standalone conversations (virtual scratch workspace, zero placeholder copy).
-/// - Divider-free borderless bottom Settings footer.
+/// - Collapsible `对话` section for standalone conversations (virtual scratch workspace).
+/// - Clean full-width bottom Settings row (zero green dot / CLI status clutter, zero divider line).
 public struct WorkspaceSidebarView: View {
     @Bindable var viewModel: AppViewModel
     let onOpenSettings: (SettingsTab) -> Void
@@ -25,6 +24,7 @@ public struct WorkspaceSidebarView: View {
     let onRequestCreateProject: () -> Void
 
     @StateObject private var ui = SidebarUIState()
+    @StateObject private var dragCoordinator = ProjectDragCoordinator()
     @StateObject private var customizeAnchor = NativeMenuAnchorBox()
 
     public init(
@@ -39,19 +39,6 @@ public struct WorkspaceSidebarView: View {
         self.onRequestRename = onRequestRename
         self.onRequestRenameProject = onRequestRenameProject
         self.onRequestCreateProject = onRequestCreateProject
-    }
-
-    private var enabledVendorCount: Int {
-        viewModel.enabledModelVendors.count
-    }
-
-    private var activeProviderLabel: String {
-        if let active = viewModel.activeConversation,
-           viewModel.isVendorEnabledInModelPicker(active.vendor),
-           let cred = viewModel.discoveredCredentials[active.vendor] {
-            return cred.sourceKind.displayName
-        }
-        return enabledVendorCount > 0 ? "\(enabledVendorCount) 已就绪" : "未配置"
     }
 
     public var body: some View {
@@ -97,68 +84,58 @@ public struct WorkspaceSidebarView: View {
             .scrollContentBackground(.hidden)
             .scrollEdgeEffectStyle(.none, for: .all)
 
-            // 3. Borderless Settings Footer (ZERO divider line above)
-            HStack(spacing: 8) {
-                Button {
-                    onOpenSettings(.providers)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 18, alignment: .center)
-                        Text("设置")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(.primary)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 7)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(ui.hoveredRowID == "footer-settings" ? HarnessTheme.hoverRowFill : Color.clear)
-                    )
-                    .contentShape(Rectangle())
+            // 3. Full-width Borderless Settings Row (ZERO divider line, ZERO CLI green dot clutter)
+            Button {
+                onOpenSettings(.providers)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18, alignment: .center)
+                    Text("设置")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.primary)
+                    Spacer()
                 }
-                .buttonStyle(.plain)
-                .onHover { hovering in ui.hoveredRowID = hovering ? "footer-settings" : nil }
-                .help("偏好设置 (⌘,)")
-
-                Spacer()
-
-                Button {
-                    onOpenSettings(.providers)
-                } label: {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(enabledVendorCount > 0 ? HarnessTheme.statusSuccess : HarnessTheme.statusWarning)
-                            .frame(width: 6, height: 6)
-                        Text(activeProviderLabel)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                }
-                .buttonStyle(.plain)
-                .help("查看厂商凭据与 API 配置")
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(ui.hoveredRowID == "footer-settings" ? HarnessTheme.hoverRowFill : Color.clear)
+                )
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .onHover { hovering in ui.hoveredRowID = hovering ? "footer-settings" : nil }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
+            .help("偏好设置 (⌘,)")
         }
-        .overlay(alignment: .topLeading) {
-            HStack(spacing: 5) {
-                AppMascotView(size: 15)
-                Text("Tietiezhi")
-                    .font(.system(size: 12.5, weight: .semibold))
+        .overlay(alignment: .topTrailing) {
+            Button {
+                viewModel.isSearchPopoverPresented.toggle()
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(ui.hoveredRowID == "sidebar-search" ? HarnessTheme.hoverRowFill : Color.clear)
+                    )
+                    .contentShape(Rectangle())
             }
-            .padding(.leading, 94)
-            .padding(.trailing, 46)
+            .buttonStyle(.plain)
+            .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-search" : nil }
+            .help("搜索历史对话 (⌘K)")
+            .popover(isPresented: $viewModel.isSearchPopoverPresented, arrowEdge: .bottom) {
+                ConversationSearchPopover(viewModel: viewModel)
+            }
+            .padding(.trailing, 52)
             .frame(height: 52, alignment: .center)
             .ignoresSafeArea(.container, edges: .top)
-            .allowsHitTesting(false)
         }
     }
 
@@ -234,7 +211,7 @@ public struct WorkspaceSidebarView: View {
                         viewModel: viewModel,
                         project: project,
                         hoveredRowID: $ui.hoveredRowID,
-                        draggingProjectID: $ui.draggingProjectID,
+                        dragCoordinator: dragCoordinator,
                         onRequestRenameConversation: onRequestRename,
                         onRequestRenameProject: onRequestRenameProject
                     )

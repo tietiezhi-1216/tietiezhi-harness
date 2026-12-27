@@ -3,13 +3,48 @@ import SwiftUI
 import TietiezhiHarnessCore
 import UniformTypeIdentifiers
 
+@MainActor
+final class ProjectDragCoordinator: ObservableObject {
+    @Published var draggingProjectID: UUID?
+    @Published var dropTargetProjectID: UUID?
+    private var pendingMoveTask: Task<Void, Never>?
+
+    func scheduleMove(draggedID: UUID, targetID: UUID, action: @escaping @MainActor () -> Void) {
+        dropTargetProjectID = targetID
+        pendingMoveTask?.cancel()
+        pendingMoveTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 160_000_000)
+            guard !Task.isCancelled, draggingProjectID == draggedID else { return }
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                action()
+            }
+            dropTargetProjectID = nil
+        }
+    }
+
+    func cancelPendingMove(for targetID: UUID) {
+        if dropTargetProjectID == targetID {
+            dropTargetProjectID = nil
+            pendingMoveTask?.cancel()
+            pendingMoveTask = nil
+        }
+    }
+
+    func finishDrag() {
+        pendingMoveTask?.cancel()
+        pendingMoveTask = nil
+        draggingProjectID = nil
+        dropTargetProjectID = nil
+    }
+}
+
 /// Renders a single collapsible `SidebarProject` row (supporting both Antigravity Folder style
-/// and OpenCode Project Logo + vertical guide style) together with its nested conversations and drag-and-drop.
+/// and OpenCode Project Logo + vertical guide style) together with its nested conversations and delayed smooth drag-and-drop.
 struct SidebarProjectRowView: View {
     @Bindable var viewModel: AppViewModel
     let project: SidebarProject
     @Binding var hoveredRowID: String?
-    @Binding var draggingProjectID: UUID?
+    @ObservedObject var dragCoordinator: ProjectDragCoordinator
     let onRequestRenameConversation: (Conversation) -> Void
     let onRequestRenameProject: (SidebarProject) -> Void
 
@@ -31,14 +66,26 @@ struct SidebarProjectRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            if dragCoordinator.dropTargetProjectID == project.id,
+               dragCoordinator.draggingProjectID != project.id {
+                Rectangle()
+                    .fill(HarnessTheme.mintAccent.opacity(0.85))
+                    .frame(height: 1.5)
+                    .padding(.horizontal, 10)
+                    .transition(.opacity)
+            }
+
             projectHeaderRow
 
             if !project.isCollapsed && !projectConversations.isEmpty {
                 nestedConversationList
             }
         }
+        .opacity(dragCoordinator.draggingProjectID == project.id ? 0.45 : 1.0)
+        .animation(.easeInOut(duration: 0.18), value: dragCoordinator.draggingProjectID)
+        .animation(.easeInOut(duration: 0.14), value: dragCoordinator.dropTargetProjectID)
         .onDrag {
-            draggingProjectID = project.id
+            dragCoordinator.draggingProjectID = project.id
             return NSItemProvider(object: project.id.uuidString as NSString)
         }
         .onDrop(
@@ -46,7 +93,7 @@ struct SidebarProjectRowView: View {
             delegate: ProjectRowDropDelegate(
                 targetProject: project,
                 viewModel: viewModel,
-                draggingProjectID: $draggingProjectID
+                dragCoordinator: dragCoordinator
             )
         )
     }
@@ -292,27 +339,36 @@ struct SidebarConversationRowView: View {
     }
 }
 
-/// Handles both in-sidebar drag reordering of `SidebarProject` rows AND Finder folder drops onto a project.
+/// Handles both smooth delayed drag reordering of `SidebarProject` rows AND Finder folder drops onto a project.
 @MainActor
 struct ProjectRowDropDelegate: DropDelegate {
     let targetProject: SidebarProject
     let viewModel: AppViewModel
-    @Binding var draggingProjectID: UUID?
+    let dragCoordinator: ProjectDragCoordinator
 
     func dropEntered(info: DropInfo) {
-        guard let draggedID = draggingProjectID, draggedID != targetProject.id else { return }
-        withAnimation(.easeInOut(duration: 0.16)) {
+        guard let draggedID = dragCoordinator.draggingProjectID, draggedID != targetProject.id else { return }
+        dragCoordinator.scheduleMove(draggedID: draggedID, targetID: targetProject.id) {
             viewModel.moveProject(draggedID: draggedID, targetID: targetProject.id)
         }
     }
 
+    func dropExited(info: DropInfo) {
+        dragCoordinator.cancelPendingMove(for: targetProject.id)
+    }
+
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: draggingProjectID != nil ? .move : .copy)
+        DropProposal(operation: dragCoordinator.draggingProjectID != nil ? .move : .copy)
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        if draggingProjectID != nil {
-            draggingProjectID = nil
+        if let draggedID = dragCoordinator.draggingProjectID {
+            if draggedID != targetProject.id {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                    viewModel.moveProject(draggedID: draggedID, targetID: targetProject.id)
+                }
+            }
+            dragCoordinator.finishDrag()
             return true
         }
         let providers = info.itemProviders(for: [.fileURL])

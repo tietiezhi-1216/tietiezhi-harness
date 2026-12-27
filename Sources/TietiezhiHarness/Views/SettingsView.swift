@@ -18,7 +18,7 @@ public struct SettingsView: View {
     }
 
     private let navItems: [NavItem] = [
-        NavItem(id: .providers, title: "厂商与凭据", icon: "key.horizontal"),
+        NavItem(id: .providers, title: "供应商与模型", icon: "cpu"),
         NavItem(id: .agents, title: "Agent 与技能", icon: "sparkles"),
         NavItem(id: .tools, title: "工具与 macOS", icon: "wrench.and.screwdriver"),
         NavItem(id: .diagnostics, title: "诊断与性能", icon: "gauge.with.dots.needle.67percent"),
@@ -63,17 +63,8 @@ public struct SettingsView: View {
                 .padding(.top, 10)
 
                 Spacer()
-
-                HStack(spacing: 7) {
-                    AppMascotView(size: 18)
-                    Text("Tietiezhi Harness")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 14)
             }
-            .navigationSplitViewColumnWidth(min: 176, ideal: 188, max: 210)
+            .navigationSplitViewColumnWidth(min: 184, ideal: 196, max: 216)
         } detail: {
             Group {
                 switch viewModel.selectedSettingsTab {
@@ -88,16 +79,18 @@ public struct SettingsView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(HarnessTheme.canvasBackground)
-            .navigationTitle(titleFor(viewModel.selectedSettingsTab))
+            .background(HarnessTheme.canvasBackground.ignoresSafeArea(.container, edges: .top))
         }
         .navigationSplitViewStyle(.balanced)
-        .frame(width: 860, height: 580)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .containerBackground(HarnessTheme.canvasBackground, for: .window)
+        .background(SeamlessTitlebarBridge())
+        .frame(width: 820, height: 580)
     }
 
     private func titleFor(_ tab: SettingsTab) -> String {
         switch tab {
-        case .providers: return "厂商与凭据"
+        case .providers: return "供应商与模型"
         case .agents: return "Agent 与技能"
         case .tools: return "工具与 macOS"
         case .diagnostics: return "诊断与性能"

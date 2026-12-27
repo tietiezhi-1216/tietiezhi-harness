@@ -48,6 +48,7 @@ public struct MacOSIntegrationStatus: Equatable {
 public final class AppViewModel {
     private static let workspaceDefaultsKey = "TietiezhiHarness.ActiveWorkspacePath"
     private static let ollamaEnabledDefaultsKey = "TietiezhiHarness.OllamaExplicitlyEnabled"
+    private static let addedVendorsDefaultsKey = "TietiezhiHarness.AddedVendors.v1"
     private static let maxEditableFileBytes = 1_048_576
 
     public private(set) var store: HarnessStore?
@@ -72,6 +73,9 @@ public final class AppViewModel {
     public var showStandaloneConversationsSection = true
     public var conversations: [Conversation] = []
     public var selectedConversationID: UUID?
+    /// Pure in-memory unsaved draft conversation — never persisted to SQLite or shown in the sidebar
+    /// until the user actually sends the first message.
+    public var draftConversation: Conversation?
     public var messagesByConversation: [UUID: [ChatMessage]] = [:]
 
     // Keyed by conversationID so concurrent streams remain isolated across sidebar switches.
@@ -87,6 +91,8 @@ public final class AppViewModel {
     public var providerConfigs: [ProviderConfig] = VendorID.allCases.map { ProviderConfig(vendor: $0) }
     public var toolSettings: [ToolSettingItem] = ToolSettingItem.builtInDefaults
     public var discoveredCredentials: [VendorID: DiscoveredCredential] = [:]
+    public var addedVendors: Set<VendorID> = []
+    public var syncingModelsVendors: Set<VendorID> = []
     public var isOllamaExplicitlyEnabled: Bool
     public var totalUsageSummary = UsageLedgerSummary()
     public var automationJobs: [AutomationJob] = []
@@ -136,6 +142,9 @@ public final class AppViewModel {
         let valid = FileManager.default.fileExists(atPath: candidate, isDirectory: &isDir) && isDir.boolValue
         self.workspacePath = valid ? candidate : FileManager.default.homeDirectoryForCurrentUser.path
         self.isOllamaExplicitlyEnabled = UserDefaults.standard.bool(forKey: Self.ollamaEnabledDefaultsKey)
+        if let rawList = UserDefaults.standard.stringArray(forKey: Self.addedVendorsDefaultsKey) {
+            self.addedVendors = Set(rawList.compactMap(VendorID.init(rawValue:)))
+        }
         loadSidebarPreferences()
     }
 
@@ -159,8 +168,9 @@ public final class AppViewModel {
             self.store = openedStore; self.agentRunner = runner; self.automationScheduler = scheduler
             try await reloadAllFromStore(); refreshDiscoveredCredentials()
             syncProjectsWithConversations()
-            if conversations.isEmpty { await createNewConversation(switchToChat: false) }
-            else if selectedConversationID == nil { await selectConversation(conversations[0].id) }
+            if selectedConversationID == nil && draftConversation == nil {
+                openDraftConversation(inProjectID: selectedProjectID, switchToChat: false)
+            }
             subscribeToRunnerEvents(runner)
             if !isSmokeMode { await scheduler.start(); startAutomationRefreshLoop() }
             isBootstrapped = true
@@ -169,26 +179,43 @@ public final class AppViewModel {
 
     public func shutdown() { runnerEventsTask?.cancel(); automationPollTask?.cancel(); ptyTask?.cancel(); ptySession?.terminate() }
 
-    public var activeConversation: Conversation? { selectedConversationID.flatMap { id in conversations.first { $0.id == id } } }
+    public var activeConversation: Conversation? {
+        if let id = selectedConversationID, let persisted = conversations.first(where: { $0.id == id }) {
+            return persisted
+        }
+        return draftConversation
+    }
     public var filteredConversations: [Conversation] {
         let q = conversationSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         return q.isEmpty ? conversations : conversations.filter { $0.title.localizedCaseInsensitiveContains(q) }
     }
-    public var activeMessages: [ChatMessage] { selectedConversationID.flatMap { messagesByConversation[$0] } ?? [] }
-    public var activeStreamingText: String { selectedConversationID.flatMap { streamingTextByConversation[$0] } ?? "" }
-    public var activeStreamingReasoning: String { selectedConversationID.flatMap { streamingReasoningByConversation[$0] } ?? "" }
-    public var activeToolCalls: [ToolCallRecord] { selectedConversationID.flatMap { activeToolCallsByConversation[$0] } ?? [] }
-    public var isActiveConversationRunning: Bool { selectedConversationID.map { runningConversationIDs.contains($0) } ?? false }
+    public var activeMessages: [ChatMessage] {
+        guard let id = activeConversation?.id else { return [] }
+        return messagesByConversation[id] ?? []
+    }
+    public var activeStreamingText: String {
+        guard let id = activeConversation?.id else { return "" }
+        return streamingTextByConversation[id] ?? ""
+    }
+    public var activeStreamingReasoning: String {
+        guard let id = activeConversation?.id else { return "" }
+        return streamingReasoningByConversation[id] ?? ""
+    }
+    public var activeToolCalls: [ToolCallRecord] {
+        guard let id = activeConversation?.id else { return [] }
+        return activeToolCallsByConversation[id] ?? []
+    }
+    public var isActiveConversationRunning: Bool {
+        guard let id = activeConversation?.id else { return false }
+        return runningConversationIDs.contains(id)
+    }
     public var isShowingActiveUsage: Bool { !activeMessages.isEmpty || isActiveConversationRunning }
 
     public func isVendorEnabledInModelPicker(_ vendor: VendorID) -> Bool {
+        guard addedVendors.contains(vendor) else { return false }
         let cfg = providerConfigs.first { $0.vendor == vendor }
         guard cfg?.isEnabled ?? true else { return false }
-        if vendor == .ollama {
-            let hasCustomConfig = !(cfg?.customModelIDs.isEmpty ?? true)
-                || (cfg != nil && cfg!.baseURL != VendorID.ollama.defaultBaseURL)
-            return isOllamaExplicitlyEnabled || hasCustomConfig
-        }
+        if vendor == .ollama { return true }
         return discoveredCredentials[vendor] != nil
     }
 
@@ -196,9 +223,68 @@ public final class AppViewModel {
         VendorID.allCases.filter { isVendorEnabledInModelPicker($0) }
     }
 
+    public var sortedAddedVendors: [VendorID] {
+        VendorID.allCases.filter { addedVendors.contains($0) }
+    }
+
+    public func addVendor(_ vendor: VendorID) {
+        addedVendors.insert(vendor)
+        persistAddedVendors()
+        if vendor == .ollama {
+            isOllamaExplicitlyEnabled = true
+            UserDefaults.standard.set(true, forKey: Self.ollamaEnabledDefaultsKey)
+        }
+        var cfg = providerConfigs.first { $0.vendor == vendor } ?? ProviderConfig(vendor: vendor)
+        cfg.isEnabled = true
+        Task { await saveProviderConfig(cfg) }
+    }
+
+    public func removeVendor(_ vendor: VendorID) {
+        addedVendors.remove(vendor)
+        persistAddedVendors()
+        if vendor == .ollama {
+            isOllamaExplicitlyEnabled = false
+            UserDefaults.standard.set(false, forKey: Self.ollamaEnabledDefaultsKey)
+        }
+    }
+
+    private func persistAddedVendors() {
+        let raw = VendorID.allCases.filter { addedVendors.contains($0) }.map(\.rawValue)
+        UserDefaults.standard.set(raw, forKey: Self.addedVendorsDefaultsKey)
+    }
+
+    public func syncLiveModels(for vendor: VendorID) async {
+        guard !syncingModelsVendors.contains(vendor) else { return }
+        syncingModelsVendors.insert(vendor)
+        defer { syncingModelsVendors.remove(vendor) }
+
+        let cfg = providerConfigs.first { $0.vendor == vendor } ?? ProviderConfig(vendor: vendor)
+        let resolved = credentialService.resolveSecret(for: vendor, preference: cfg.authPreference)
+        let baseURL = resolved?.descriptor.baseURLHint ?? cfg.baseURL
+
+        do {
+            let result = try await LiveModelFetcher.fetchModels(
+                vendor: vendor,
+                baseURL: baseURL,
+                secret: resolved?.secret,
+                authMode: resolved?.descriptor.authMode
+            )
+            credentialTestResults[vendor] = result.message
+            if !result.modelIDs.isEmpty {
+                var updated = cfg
+                updated.customModelIDs = Array(result.modelIDs.prefix(40))
+                await saveProviderConfig(updated)
+            }
+        } catch {
+            credentialTestResults[vendor] = "同步模型失败：\(error.localizedDescription)"
+        }
+    }
+
     public func setOllamaEnabled(_ enabled: Bool) {
         isOllamaExplicitlyEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: Self.ollamaEnabledDefaultsKey)
+        if enabled { addedVendors.insert(.ollama) } else { addedVendors.remove(.ollama) }
+        persistAddedVendors()
         var cfg = providerConfigs.first { $0.vendor == .ollama } ?? ProviderConfig(vendor: .ollama)
         cfg.isEnabled = enabled
         Task { await saveProviderConfig(cfg) }
@@ -255,6 +341,7 @@ public final class AppViewModel {
 
     public func selectConversation(_ id: UUID) async {
         selectedConversationID = id
+        draftConversation = nil
         isShowingAutomations = false
         activeDetailTab = .chat
         guard let store else { return }
@@ -298,36 +385,78 @@ public final class AppViewModel {
         conversations.removeAll { $0.id == id }
         if selectedConversationID == id {
             selectedConversationID = conversations.first?.id
-            if let nextID = selectedConversationID { await selectConversation(nextID) }
+            if let nextID = selectedConversationID {
+                await selectConversation(nextID)
+            } else {
+                openDraftConversation(inProjectID: selectedProjectID, switchToChat: true)
+            }
         }
     }
 
     public func updateActiveSelection(
         agentID: UUID? = nil, vendor: VendorID? = nil, modelID: String? = nil, thinkingLevel: ThinkingLevel? = nil
     ) async {
-        guard let id = selectedConversationID, let idx = conversations.firstIndex(where: { $0.id == id }), let store else { return }
-        var conv = conversations[idx]
-        if let agentID { conv.agentID = agentID }
-        if let vendor { conv.vendor = vendor }
-        if let modelID { conv.modelID = modelID }
-        if let thinkingLevel { conv.thinkingLevel = thinkingLevel }
-        conversations[idx] = conv
-        try? await store.updateConversationSelection(id: id, agentID: conv.agentID, vendor: conv.vendor, modelID: conv.modelID, thinkingLevel: conv.thinkingLevel)
+        if let id = selectedConversationID, let idx = conversations.firstIndex(where: { $0.id == id }), let store {
+            var conv = conversations[idx]
+            if let agentID { conv.agentID = agentID }
+            if let vendor { conv.vendor = vendor }
+            if let modelID { conv.modelID = modelID }
+            if let thinkingLevel { conv.thinkingLevel = thinkingLevel }
+            conversations[idx] = conv
+            try? await store.updateConversationSelection(id: id, agentID: conv.agentID, vendor: conv.vendor, modelID: conv.modelID, thinkingLevel: conv.thinkingLevel)
+            return
+        }
+        if var draft = draftConversation {
+            if let agentID { draft.agentID = agentID }
+            if let vendor { draft.vendor = vendor }
+            if let modelID { draft.modelID = modelID }
+            if let thinkingLevel { draft.thinkingLevel = thinkingLevel }
+            draftConversation = draft
+        }
     }
 
     public func sendMessage(_ rawText: String, conversationID explicitID: UUID? = nil) async {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let agentRunner else { return }
-        if selectedConversationID == nil && explicitID == nil { await createNewConversation() }
-        guard let convID = explicitID ?? selectedConversationID else { return }
-        draftByConversation[convID] = ""
-        errorMessageByConversation.removeValue(forKey: convID)
-        compactionBannerByConversation.removeValue(forKey: convID)
-        let seq = (messagesByConversation[convID]?.last?.sequence ?? 0) + 1
-        messagesByConversation[convID, default: []].append(ChatMessage(conversationID: convID, sequence: seq, role: .user, content: text))
-        runningConversationIDs.insert(convID)
-        pendingRunStartsByConversation[convID, default: 0] += 1
-        Task { await agentRunner.sendMessage(conversationID: convID, userText: text) }
+        guard !text.isEmpty, let agentRunner, let store else { return }
+
+        let targetID: UUID
+        if let explicitID, conversations.contains(where: { $0.id == explicitID }) {
+            targetID = explicitID
+        } else if let selectedID = selectedConversationID, conversations.contains(where: { $0.id == selectedID }) {
+            targetID = selectedID
+        } else {
+            // Materialize the draft conversation in SQLite ONLY at the moment the first message is actually sent!
+            let draft = draftConversation ?? makeDraftConversation(workspacePath: workspacePath)
+            let draftKey = draft.id
+            do {
+                let created = try await store.createConversation(
+                    title: "新对话",
+                    workspacePath: draft.workspacePath,
+                    agentID: draft.agentID,
+                    vendor: draft.vendor,
+                    modelID: draft.modelID,
+                    thinkingLevel: draft.thinkingLevel
+                )
+                conversations.insert(created, at: 0)
+                messagesByConversation[created.id] = []
+                draftByConversation.removeValue(forKey: draftKey)
+                selectedConversationID = created.id
+                draftConversation = nil
+                targetID = created.id
+            } catch {
+                statusNotice = "创建对话失败：\(error.localizedDescription)"
+                return
+            }
+        }
+
+        draftByConversation[targetID] = ""
+        errorMessageByConversation.removeValue(forKey: targetID)
+        compactionBannerByConversation.removeValue(forKey: targetID)
+        let seq = (messagesByConversation[targetID]?.last?.sequence ?? 0) + 1
+        messagesByConversation[targetID, default: []].append(ChatMessage(conversationID: targetID, sequence: seq, role: .user, content: text))
+        runningConversationIDs.insert(targetID)
+        pendingRunStartsByConversation[targetID, default: 0] += 1
+        Task { await agentRunner.sendMessage(conversationID: targetID, userText: text) }
     }
 
     public func stopRun(conversationID: UUID) async {
@@ -440,7 +569,13 @@ public final class AppViewModel {
     public func saveAPIKey(_ secret: String, for vendor: VendorID) {
         let trimmed = secret.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        do { try credentialService.keychain.saveSecret(trimmed, for: vendor); refreshDiscoveredCredentials(); credentialTestResults[vendor] = "已保存到应用 Keychain" }
+        do {
+            try credentialService.keychain.saveSecret(trimmed, for: vendor)
+            addedVendors.insert(vendor)
+            persistAddedVendors()
+            refreshDiscoveredCredentials()
+            credentialTestResults[vendor] = "已保存到应用 Keychain"
+        }
         catch { credentialTestResults[vendor] = "保存失败：\(error.localizedDescription)" }
     }
 

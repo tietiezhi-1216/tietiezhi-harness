@@ -5,8 +5,9 @@ private final class RightPanelState: ObservableObject {
     @Published var showingTreeWhenFileOpen = false
 }
 
-/// Right-side inspector hosting the Project Directory Tree + File Editor, or the Built-in Browser.
-/// Placed cleanly on the right side (per mainstream IDE/Harness conventions), keeping the left sidebar distraction-free.
+/// Compact right-side inspector hosting the Project Directory Tree + File Editor, or the Built-in Browser.
+/// Integrates its compact folder title right into the top 52px band alongside the toolbar pill
+/// (eliminating the wasted double header row).
 public struct RightWorkspacePanelView: View {
     @Bindable var viewModel: AppViewModel
     @StateObject private var panelState = RightPanelState()
@@ -39,7 +40,7 @@ public struct RightWorkspacePanelView: View {
                 }
             }
         }
-        .background(HarnessTheme.canvasBackground)
+        .background(HarnessTheme.canvasBackground.ignoresSafeArea(.container, edges: .top))
     }
 
     private var filesInspectorContent: some View {
@@ -48,61 +49,6 @@ public struct RightWorkspacePanelView: View {
             let showSideBySide = hasOpenFile && geo.size.width >= 540
 
             VStack(spacing: 0) {
-                // Minimal borderless header
-                HStack(spacing: 8) {
-                    if hasOpenFile && !showSideBySide {
-                        Button {
-                            panelState.showingTreeWhenFileOpen.toggle()
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: panelState.showingTreeWhenFileOpen ? "doc.text" : "list.bullet.indent")
-                                    .font(.system(size: 11.5))
-                                Text(panelState.showingTreeWhenFileOpen ? "文件" : "目录树")
-                                    .font(.system(size: 12, weight: .medium))
-                            }
-                        }
-                        .buttonStyle(HarnessGhostButtonStyle())
-                    } else {
-                        Image(systemName: "folder")
-                            .font(.system(size: 12))
-                            .foregroundStyle(HarnessTheme.secondaryText)
-                        Text(workspaceName)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(HarnessTheme.primaryText)
-                            .lineLimit(1)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        if let project = viewModel.activeProject, !viewModel.isActiveConversationStandalone {
-                            viewModel.addFolderToProject(project.id)
-                        } else {
-                            viewModel.chooseWorkspaceFolder()
-                        }
-                    } label: {
-                        Image(systemName: "folder.badge.plus")
-                            .font(.system(size: 12))
-                            .foregroundStyle(HarnessTheme.secondaryText)
-                    }
-                    .buttonStyle(HarnessGhostButtonStyle())
-                    .help(viewModel.activeProject != nil ? "向当前工作区添加文件夹" : "切换项目目录")
-
-                    Button {
-                        viewModel.closeRightInspector()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(HarnessTheme.secondaryText)
-                    }
-                    .buttonStyle(HarnessGhostButtonStyle())
-                    .help("收起右侧面板 (⌘E)")
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 38)
-
-                Divider().overlay(HarnessTheme.hairlineBorder)
-
                 if showSideBySide {
                     HStack(spacing: 0) {
                         directoryTreeScroll
@@ -115,6 +61,54 @@ public struct RightWorkspacePanelView: View {
                 } else {
                     directoryTreeScroll
                 }
+            }
+            // Single-row compact title embedded into the existing top 52px titlebar band (zero second row!)
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 6) {
+                    if hasOpenFile && !showSideBySide {
+                        Button {
+                            panelState.showingTreeWhenFileOpen.toggle()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: panelState.showingTreeWhenFileOpen ? "doc.text" : "list.bullet.indent")
+                                    .font(.system(size: 11.5))
+                                Text(panelState.showingTreeWhenFileOpen ? "文件" : "目录树")
+                                    .font(.system(size: 12, weight: .medium))
+                            }
+                            .foregroundStyle(HarnessTheme.primaryText)
+                        }
+                        .buttonStyle(HarnessGhostButtonStyle())
+                    } else {
+                        Image(systemName: "folder")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(HarnessTheme.secondaryText)
+                        Text(workspaceName)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(HarnessTheme.primaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+
+                    Button {
+                        if let project = viewModel.activeProject, !viewModel.isActiveConversationStandalone {
+                            viewModel.addFolderToProject(project.id)
+                        } else {
+                            viewModel.chooseWorkspaceFolder()
+                        }
+                    } label: {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(HarnessTheme.secondaryText)
+                    }
+                    .buttonStyle(HarnessGhostButtonStyle())
+                    .help(viewModel.activeProject != nil ? "向当前工作区添加文件夹" : "切换项目目录")
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, 174)
+                .frame(height: 52, alignment: .center)
+                .ignoresSafeArea(.container, edges: .top)
             }
         }
         .onChange(of: viewModel.selectedFileTabID) { _, newValue in
@@ -155,7 +149,8 @@ public struct RightWorkspacePanelView: View {
                     }
                 }
             }
-            .padding(.vertical, 8)
+            .padding(.top, 4)
+            .padding(.bottom, 10)
             .padding(.horizontal, 6)
         }
         .scrollIndicators(.hidden)

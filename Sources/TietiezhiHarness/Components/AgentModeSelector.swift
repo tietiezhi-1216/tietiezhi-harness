@@ -54,8 +54,8 @@ public struct AgentModeSelector: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 7)
@@ -114,9 +114,6 @@ public struct AgentModeSelector: View {
         }
         menu.addItem(manageItem)
 
-        let point = NSPoint(x: 0, y: anchorView.isFlipped ? anchorView.bounds.height + 4 : -4)
-        _ = withExtendedLifetime(dispatcher) {
-            menu.popUp(positioning: nil, at: point, in: anchorView)
-        }
+        popUpMenuAboveAnchor(menu, anchorView: anchorView, dispatcher: dispatcher)
     }
 }

@@ -39,10 +39,26 @@ final class MenuActionDispatcher: NSObject {
     }
 }
 
-/// Native macOS 26 cascading model selector:
-/// - Renders ONLY configured/enabled vendors (`viewModel.enabledModelVendors`).
+/// Pops an `NSMenu` cleanly UPWARD above the anchor control (into the open chat canvas).
+@MainActor
+func popUpMenuAboveAnchor(_ menu: NSMenu, anchorView: NSView, dispatcher: MenuActionDispatcher) {
+    menu.update()
+    let menuHeight = max(36, menu.size.height)
+    let point: NSPoint
+    if anchorView.isFlipped {
+        point = NSPoint(x: 0, y: -menuHeight - 6)
+    } else {
+        point = NSPoint(x: 0, y: anchorView.bounds.height + menuHeight + 6)
+    }
+    _ = withExtendedLifetime(dispatcher) {
+        menu.popUp(positioning: nil, at: point, in: anchorView)
+    }
+}
+
+/// Native macOS 26 upward-opening cascading model selector:
+/// - Renders ONLY explicitly added & enabled vendors (`viewModel.enabledModelVendors`).
+/// - Displays crisp 16×16 official `lobe-icons` logos beside every model row.
 /// - Hovering any reasoning-capable model natively opens a right-side cascading submenu for Thinking Levels.
-/// - Zero scrollbars, authentic Liquid Glass menu chrome, and official `lobe-icons` brand marks.
 public struct ModelSelectorPopover: View {
     public let viewModel: AppViewModel
     public let conversation: Conversation
@@ -61,6 +77,14 @@ public struct ModelSelectorPopover: View {
         self.onOpenSettings = onOpenSettings
     }
 
+    private var hasEnabledVendors: Bool {
+        !viewModel.enabledModelVendors.isEmpty
+    }
+
+    private var isCurrentVendorEnabled: Bool {
+        viewModel.isVendorEnabledInModelPicker(conversation.vendor)
+    }
+
     private var currentModel: ModelDescriptor {
         viewModel.modelDescriptor(for: conversation)
     }
@@ -70,21 +94,33 @@ public struct ModelSelectorPopover: View {
             presentCascadingMenu()
         } label: {
             HStack(spacing: 6) {
-                VendorLogoView(vendor: conversation.vendor, size: 15)
+                if hasEnabledVendors && isCurrentVendorEnabled {
+                    VendorLogoView(vendor: conversation.vendor, size: 15)
 
-                Text(currentModel.displayName)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    Text(currentModel.displayName)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
 
-                if currentModel.supportsThinking && conversation.thinkingLevel != .off {
-                    Text(conversation.thinkingLevel.displayName)
-                        .font(.system(size: 11.5))
+                    if currentModel.supportsThinking && conversation.thinkingLevel != .off {
+                        Text(conversation.thinkingLevel.displayName)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Image(systemName: "cpu")
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
+                        .frame(width: 15, height: 15)
+
+                    Text("选择模型")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
 
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 7)
@@ -98,7 +134,7 @@ public struct ModelSelectorPopover: View {
         .buttonStyle(.plain)
         .onHover { hovering in anchor.isHovered = hovering }
         .background(NativeMenuAnchorView(box: anchor))
-        .help("选择已开启的厂商模型（悬停支持思考的模型可在右侧选择思考等级）")
+        .help("选择已添加供应商的模型（悬停支持思考的模型可在右侧选择思考等级）")
     }
 
     private func presentCascadingMenu() {
@@ -107,13 +143,14 @@ public struct ModelSelectorPopover: View {
         let dispatcher = MenuActionDispatcher()
         let menu = NSMenu(title: "选择模型")
         menu.autoenablesItems = false
+        menu.showsStateColumn = true
         menu.appearance = anchorView.effectiveAppearance
 
         let isDark = colorScheme == .dark
         let vendors = viewModel.enabledModelVendors
 
         if vendors.isEmpty {
-            let emptyItem = NSMenuItem(title: "尚未添加任何模型厂商 API", action: nil, keyEquivalent: "")
+            let emptyItem = NSMenuItem(title: "尚未添加任何模型供应商", action: nil, keyEquivalent: "")
             emptyItem.isEnabled = false
             menu.addItem(emptyItem)
         } else {
@@ -127,12 +164,11 @@ public struct ModelSelectorPopover: View {
 
                 let customIDs = viewModel.providerConfigs.first { $0.vendor == vendor }?.customModelIDs ?? []
                 let models = ModelCatalog.models(for: vendor, customModelIDs: customIDs)
-                let icon = VendorLogoView.menuIcon(for: vendor, isDark: isDark, pointSize: 15)
+                let icon = VendorLogoView.menuIcon(for: vendor, isDark: isDark, pointSize: 16)
 
                 for model in models {
-                    let isSelected = conversation.vendor == vendor && conversation.modelID == model.id
-                    let title = model.displayName
-                    let item = NSMenuItem(title: title, action: #selector(MenuActionDispatcher.invoke(_:)), keyEquivalent: "")
+                    let isSelected = isCurrentVendorEnabled && conversation.vendor == vendor && conversation.modelID == model.id
+                    let item = NSMenuItem(title: model.displayName, action: #selector(MenuActionDispatcher.invoke(_:)), keyEquivalent: "")
                     item.target = dispatcher
                     item.image = icon
                     item.state = isSelected ? .on : .off
@@ -150,7 +186,6 @@ public struct ModelSelectorPopover: View {
                         }
                     }
 
-                    // Hovering a reasoning-capable model expands its Thinking Levels in a native right-side submenu
                     if model.supportsThinking {
                         let submenu = NSMenu(title: model.displayName)
                         submenu.autoenablesItems = false
@@ -186,7 +221,7 @@ public struct ModelSelectorPopover: View {
 
         menu.addItem(.separator())
         let manageItem = NSMenuItem(
-            title: "配置厂商与 API…",
+            title: vendors.isEmpty ? "添加模型供应商…" : "管理供应商与模型…",
             action: #selector(MenuActionDispatcher.invoke(_:)),
             keyEquivalent: ""
         )
@@ -197,9 +232,6 @@ public struct ModelSelectorPopover: View {
         }
         menu.addItem(manageItem)
 
-        let point = NSPoint(x: 0, y: anchorView.isFlipped ? anchorView.bounds.height + 4 : -4)
-        _ = withExtendedLifetime(dispatcher) {
-            menu.popUp(positioning: nil, at: point, in: anchorView)
-        }
+        popUpMenuAboveAnchor(menu, anchorView: anchorView, dispatcher: dispatcher)
     }
 }

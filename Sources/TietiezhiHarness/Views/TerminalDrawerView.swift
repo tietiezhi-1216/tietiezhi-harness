@@ -3,11 +3,13 @@ import SwiftTerm
 import SwiftUI
 
 /// Real interactive VT100/xterm-256color native macOS terminal backed by SwiftTerm's `LocalProcessTerminalView`.
-/// Click directly into the terminal canvas and type naturally (Tab completion, arrows, Ctrl+C/D/L, vim, ANSI colors).
+/// Uses a single subtle top divider and a unified seamless dark canvas (no double header borders).
 public struct TerminalDrawerView: View {
     @Bindable var viewModel: AppViewModel
     @StateObject private var isRunning = LocalState(true)
     @StateObject private var clearToken = LocalState(UUID())
+
+    private static let terminalSurface = Color(nsColor: NSColor(srgbRed: 0.063, green: 0.067, blue: 0.078, alpha: 1.0))
 
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
@@ -17,18 +19,15 @@ public struct TerminalDrawerView: View {
         VStack(spacing: 0) {
             Divider().overlay(HarnessTheme.hairlineBorder)
 
+            // Seamless header melting directly into the terminal canvas (zero bottom divider line!)
             HStack(spacing: 8) {
-                Circle()
-                    .fill(isRunning.value ? HarnessTheme.statusSuccess : HarnessTheme.statusWarning)
-                    .frame(width: 6, height: 6)
-
-                Text("终端")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.primary)
+                Text("zsh")
+                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(HarnessTheme.secondaryText)
 
                 Text(URL(fileURLWithPath: viewModel.workspacePath).lastPathComponent)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(HarnessTheme.tertiaryText)
                     .lineLimit(1)
 
                 Spacer()
@@ -37,7 +36,8 @@ public struct TerminalDrawerView: View {
                     clearToken.value = UUID()
                 } label: {
                     Image(systemName: "trash")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(HarnessTheme.tertiaryText)
                 }
                 .buttonStyle(HarnessGhostButtonStyle())
                 .help("清屏")
@@ -47,7 +47,8 @@ public struct TerminalDrawerView: View {
                     viewModel.restartTerminal()
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(HarnessTheme.tertiaryText)
                 }
                 .buttonStyle(HarnessGhostButtonStyle())
                 .help("重启 Shell")
@@ -58,16 +59,15 @@ public struct TerminalDrawerView: View {
                     }
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(HarnessTheme.tertiaryText)
                 }
                 .buttonStyle(HarnessGhostButtonStyle())
                 .help("隐藏终端 (⌘J)")
             }
             .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(HarnessTheme.canvasBackground)
-
-            Divider().overlay(HarnessTheme.hairlineBorder)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
 
             InteractiveSwiftTermView(
                 workspacePath: viewModel.workspacePath,
@@ -78,8 +78,10 @@ public struct TerminalDrawerView: View {
                 }
             )
             .id("\(viewModel.workspacePath)-\(viewModel.terminalRestartToken.uuidString)")
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
         }
-        .background(HarnessTheme.codeBlockBackground)
+        .background(Self.terminalSurface)
     }
 }
 
@@ -94,10 +96,14 @@ private struct InteractiveSwiftTermView: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> LocalProcessTerminalView {
-        let terminalView = LocalProcessTerminalView(frame: .zero)
+        let terminalView = LocalProcessTerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 220))
+        terminalView.autoresizingMask = [.width, .height]
         terminalView.processDelegate = context.coordinator
         terminalView.font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
-        terminalView.nativeBackgroundColor = NSColor(srgbRed: 0.055, green: 0.059, blue: 0.075, alpha: 1.0)
+        let bgColor = NSColor(srgbRed: 0.063, green: 0.067, blue: 0.078, alpha: 1.0)
+        terminalView.wantsLayer = true
+        terminalView.layer?.backgroundColor = bgColor.cgColor
+        terminalView.nativeBackgroundColor = bgColor
         terminalView.nativeForegroundColor = NSColor(srgbRed: 0.90, green: 0.92, blue: 0.95, alpha: 1.0)
         terminalView.caretColor = NSColor(srgbRed: 0.31, green: 0.80, blue: 0.77, alpha: 1.0)
 
@@ -118,6 +124,7 @@ private struct InteractiveSwiftTermView: NSViewRepresentable {
         context.coordinator.lastClearToken = clearToken
 
         DispatchQueue.main.async {
+            terminalView.nativeBackgroundColor = bgColor
             terminalView.window?.makeFirstResponder(terminalView)
         }
         return terminalView
@@ -126,7 +133,7 @@ private struct InteractiveSwiftTermView: NSViewRepresentable {
     func updateNSView(_ nsView: LocalProcessTerminalView, context: Context) {
         if context.coordinator.lastClearToken != clearToken {
             context.coordinator.lastClearToken = clearToken
-            nsView.send(txt: "\u{0C}") // Ctrl+L clear screen
+            nsView.send(txt: "\u{0C}")
         }
     }
 
