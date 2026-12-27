@@ -20,7 +20,6 @@ private final class SidebarUIState: ObservableObject {
 /// - Clean full-width bottom Settings row (zero green dot / CLI status clutter, zero divider line).
 public struct WorkspaceSidebarView: View {
     @Bindable var viewModel: AppViewModel
-    @ObservedObject var sidebarMotion: SidebarMotionController
     let onOpenSettings: (SettingsTab) -> Void
     let onRequestRename: (Conversation) -> Void
     let onRequestRenameProject: (SidebarProject) -> Void
@@ -33,7 +32,6 @@ public struct WorkspaceSidebarView: View {
 
     public init(
         viewModel: AppViewModel,
-        sidebarMotion: SidebarMotionController = SidebarMotionController(),
         onOpenSettings: @escaping (SettingsTab) -> Void,
         onRequestRename: @escaping (Conversation) -> Void,
         onRequestRenameProject: @escaping (SidebarProject) -> Void = { _ in },
@@ -41,7 +39,6 @@ public struct WorkspaceSidebarView: View {
         onToggleSidebar: @escaping () -> Void = {}
     ) {
         self.viewModel = viewModel
-        self.sidebarMotion = sidebarMotion
         self.onOpenSettings = onOpenSettings
         self.onRequestRename = onRequestRename
         self.onRequestRenameProject = onRequestRenameProject
@@ -51,6 +48,50 @@ public struct WorkspaceSidebarView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
+            // 0. Top 52pt titlebar row (clears traffic lights on left; houses [🔍  ◫] on right)
+            HStack(spacing: 4) {
+                Spacer(minLength: 78)
+
+                Button {
+                    viewModel.isSearchPopoverPresented.toggle()
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14.5, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(ui.hoveredRowID == "sidebar-search" ? HarnessTheme.hoverRowFill : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-search" : nil }
+                .help("搜索历史对话 (⌘K)")
+                .popover(isPresented: $viewModel.isSearchPopoverPresented, arrowEdge: .bottom) {
+                    ConversationSearchPopover(viewModel: viewModel)
+                }
+
+                Button {
+                    onToggleSidebar()
+                } label: {
+                    Image(systemName: "sidebar.leading")
+                        .font(.system(size: 14.5, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(ui.hoveredRowID == "sidebar-toggle" ? HarnessTheme.hoverRowFill : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-toggle" : nil }
+                .help("隐藏或显示边栏")
+            }
+            .padding(.trailing, 10)
+            .frame(height: 52, alignment: .center)
+
             // 1. Pinned Primary Nav — strictly ONLY "新建对话" & "定时自动化"
             VStack(spacing: 2) {
                 sidebarNavRow(
@@ -120,51 +161,6 @@ public struct WorkspaceSidebarView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .help("偏好设置 (⌘,)")
-        }
-        .opacity(sidebarMotion.effectiveContentOpacity)
-        .offset(x: sidebarMotion.effectiveContentOffsetX)
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: 4) {
-                Button {
-                    viewModel.isSearchPopoverPresented.toggle()
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 14.5, weight: .regular))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(ui.hoveredRowID == "sidebar-search" ? HarnessTheme.hoverRowFill : Color.clear)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-search" : nil }
-                .help("搜索历史对话 (⌘K)")
-                .popover(isPresented: $viewModel.isSearchPopoverPresented, arrowEdge: .bottom) {
-                    ConversationSearchPopover(viewModel: viewModel)
-                }
-
-                Button {
-                    onToggleSidebar()
-                } label: {
-                    Image(systemName: "sidebar.leading")
-                        .font(.system(size: 14.5, weight: .regular))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(ui.hoveredRowID == "sidebar-toggle" ? HarnessTheme.hoverRowFill : Color.clear)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-toggle" : nil }
-                .help("隐藏或显示边栏")
-            }
-            .padding(.trailing, 10)
-            .frame(height: 52, alignment: .center)
-            .ignoresSafeArea(.container, edges: .top)
         }
     }
 

@@ -9,7 +9,7 @@ private final class WorkspaceDialogState: ObservableObject {
     @Published var renamingProject: SidebarProject?
     @Published var projectRenameDraft = ""
     @Published var isCreateProjectSheetPresented = false
-    @Published var columnVisibility: NavigationSplitViewVisibility = .all
+    @Published var isRestoreButtonHovered = false
 }
 
 /// Native macOS 26/27 root window using `NavigationSplitView` + `.toolbar` + `.inspector`.
@@ -69,47 +69,50 @@ public struct MainWorkspaceView: View {
     }
 
     public var body: some View {
-        NavigationSplitView(columnVisibility: $dialogState.columnVisibility) {
-            WorkspaceSidebarView(
-                viewModel: viewModel,
-                sidebarMotion: sidebarMotion,
-                onOpenSettings: { tab in
-                    viewModel.openSettings(tab)
-                },
-                onRequestRename: { conv in
-                    dialogState.renameDraft = conv.title
-                    dialogState.renamingConversation = conv
-                },
-                onRequestRenameProject: { project in
-                    dialogState.projectRenameDraft = project.name
-                    dialogState.renamingProject = project
-                },
-                onRequestCreateProject: {
-                    dialogState.isCreateProjectSheetPresented = true
-                },
-                onToggleSidebar: {
-                    let shouldCollapse = dialogState.columnVisibility != .detailOnly
-                    sidebarMotion.setCollapsed(shouldCollapse) { vis in
-                        withAnimation(.spring(response: 0.40, dampingFraction: 0.88)) {
-                            dialogState.columnVisibility = vis
+        HStack(spacing: 0) {
+            if sidebarMotion.displayedWidth > 0.5 {
+                WorkspaceSidebarView(
+                    viewModel: viewModel,
+                    onOpenSettings: { tab in
+                        viewModel.openSettings(tab)
+                    },
+                    onRequestRename: { conv in
+                        dialogState.renameDraft = conv.title
+                        dialogState.renamingConversation = conv
+                    },
+                    onRequestRenameProject: { project in
+                        dialogState.projectRenameDraft = project.name
+                        dialogState.renamingProject = project
+                    },
+                    onRequestCreateProject: {
+                        dialogState.isCreateProjectSheetPresented = true
+                    },
+                    onToggleSidebar: {
+                        sidebarMotion.setCollapsed(true)
+                    }
+                )
+                .frame(width: sidebarMotion.innerLayoutWidth, alignment: .trailing)
+                .opacity(sidebarMotion.contentOpacity)
+                .frame(width: sidebarMotion.displayedWidth, alignment: .trailing)
+                .clipped()
+                .background(SidebarMaterialBackground())
+                .ignoresSafeArea(.container, edges: .top)
+                .environment(\.colorScheme, colorScheme)
+
+                Rectangle()
+                    .fill(HarnessTheme.hairlineBorder)
+                    .frame(width: 1)
+                    .ignoresSafeArea(.container, edges: .top)
+                    .overlay {
+                        if !sidebarMotion.isCollapsed {
+                            SidebarResizeHandle(motion: sidebarMotion)
+                                .frame(width: 9)
+                                .ignoresSafeArea(.container, edges: .top)
                         }
                     }
-                }
-            )
-            .overlay(alignment: .trailing) {
-                SidebarResizeHandle(motion: sidebarMotion) { vis in
-                    withAnimation(.spring(response: 0.40, dampingFraction: 0.88)) {
-                        dialogState.columnVisibility = vis
-                    }
-                }
-                .frame(width: 10)
-                .offset(x: 4)
-                .ignoresSafeArea(.container, edges: .top)
+                    .zIndex(10)
             }
-            .environment(\.colorScheme, colorScheme)
-            .toolbar(removing: .sidebarToggle)
-            .navigationSplitViewColumnWidth(min: 220, ideal: 244, max: 300)
-        } detail: {
+
             VSplitView {
                 primaryStage
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -119,64 +122,52 @@ public struct MainWorkspaceView: View {
                         .frame(minHeight: 180, idealHeight: 240, maxHeight: 420)
                 }
             }
-            .frame(minWidth: 380)
+            .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
             .background(HarnessTheme.canvasBackground.ignoresSafeArea(.container, edges: .top))
-            .navigationTitle(detailTitle)
-            .navigationSubtitle(workspaceBasename)
-            .toolbar {
-                if dialogState.columnVisibility == .detailOnly {
-                    ToolbarItem(placement: .navigation) {
-                        Button {
-                            sidebarMotion.setCollapsed(false) { vis in
-                                withAnimation(.spring(response: 0.40, dampingFraction: 0.88)) {
-                                    dialogState.columnVisibility = vis
-                                }
-                            }
-                        } label: {
-                            Label("显示边栏", systemImage: "sidebar.leading")
-                        }
-                        .help("显示边栏")
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button {
-                        Task { await viewModel.createNewConversation() }
-                    } label: {
-                        Label("新建对话", systemImage: "square.and.pencil")
-                    }
-                    .help("新建对话 (⌘N)")
-
-                    Button {
-                        viewModel.toggleRightInspector(.files)
-                    } label: {
-                        Label("项目文件", systemImage: "sidebar.right")
-                    }
-                    .help("展开/收起右侧项目目录树与编辑器 (⌘E)")
-
-                    Button {
-                        viewModel.toggleRightInspector(.browser)
-                    } label: {
-                        Label("内置浏览器", systemImage: "globe")
-                    }
-                    .help("内置浏览器 (⌘B)")
-
-                    Button {
-                        viewModel.toggleTerminalDrawer()
-                    } label: {
-                        Label("终端", systemImage: "terminal")
-                    }
-                    .help("显示/隐藏交互式终端 (⌘J)")
-                }
-                .sharedBackgroundVisibility(.hidden)
+            .overlay(alignment: .topLeading) {
+                detailTitlebarHeader
+                    .frame(height: 52, alignment: .center)
+                    .ignoresSafeArea(.container, edges: .top)
             }
         }
-        .navigationSplitViewStyle(.balanced)
         .coordinateSpace(name: "workspace-root")
+        .toolbar {
+            ToolbarSpacer(.flexible)
+
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    Task { await viewModel.createNewConversation() }
+                } label: {
+                    Label("新建对话", systemImage: "square.and.pencil")
+                }
+                .help("新建对话 (⌘N)")
+
+                Button {
+                    viewModel.toggleRightInspector(.files)
+                } label: {
+                    Label("项目文件", systemImage: "sidebar.right")
+                }
+                .help("展开/收起右侧项目目录树与编辑器 (⌘E)")
+
+                Button {
+                    viewModel.toggleRightInspector(.browser)
+                } label: {
+                    Label("内置浏览器", systemImage: "globe")
+                }
+                .help("内置浏览器 (⌘B)")
+
+                Button {
+                    viewModel.toggleTerminalDrawer()
+                } label: {
+                    Label("终端", systemImage: "terminal")
+                }
+                .help("显示/隐藏交互式终端 (⌘J)")
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .containerBackground(HarnessTheme.canvasBackground, for: .window)
-        .background(SeamlessTitlebarBridge(sidebarMotion: sidebarMotion))
+        .background(SeamlessTitlebarBridge())
         .onDisappear { sidebarMotion.stopAllTimers() }
         .inspector(isPresented: inspectorBinding) {
             RightWorkspacePanelView(viewModel: viewModel)
@@ -276,6 +267,44 @@ public struct MainWorkspaceView: View {
         }
     }
 
+    private var detailTitlebarHeader: some View {
+        let reveal = sidebarMotion.collapsedRevealProgress
+        return HStack(spacing: 10) {
+            if reveal > 0.02 {
+                Button {
+                    sidebarMotion.setCollapsed(false)
+                } label: {
+                    Image(systemName: "sidebar.leading")
+                        .font(.system(size: 14.5, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(dialogState.isRestoreButtonHovered ? HarnessTheme.hoverRowFill : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in dialogState.isRestoreButtonHovered = hovering }
+                .opacity(Double(reveal))
+                .allowsHitTesting(sidebarMotion.isCollapsed)
+                .help("显示边栏")
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(detailTitle)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(workspaceBasename)
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.leading, 16 + 68 * reveal)
+    }
+
     @ViewBuilder
     private var primaryStage: some View {
         if viewModel.isShowingAutomations {
@@ -361,29 +390,29 @@ struct ConversationSearchPopover: View {
 /// Configures native macOS 26 window titlebar transparency without modifying `styleMask`
 /// or traffic-light placement — eliminating the shaded top strip, 1px hairline, and hover darkening.
 struct SeamlessTitlebarBridge: NSViewRepresentable {
-    let sidebarMotion: SidebarMotionController
-
     func makeNSView(context: Context) -> NSView {
         let view = NSView(frame: .zero)
-        DispatchQueue.main.async { [weak view, weak sidebarMotion] in
-            Self.configure(view?.window, sidebarMotion: sidebarMotion)
+        DispatchQueue.main.async { [weak view] in
+            Self.configure(view?.window)
         }
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        Self.configure(nsView.window, sidebarMotion: sidebarMotion)
+        Self.configure(nsView.window)
     }
 
     @MainActor
-    private static func configure(_ window: NSWindow?, sidebarMotion: SidebarMotionController?) {
+    private static func configure(_ window: NSWindow?) {
         guard let window else { return }
+        if window.titleVisibility != .hidden {
+            window.titleVisibility = .hidden
+        }
         if !window.titlebarAppearsTransparent {
             window.titlebarAppearsTransparent = true
         }
         if window.titlebarSeparatorStyle != .none {
             window.titlebarSeparatorStyle = .none
         }
-        sidebarMotion?.attach(to: window)
     }
 }

@@ -2,265 +2,177 @@ import AppKit
 import QuartzCore
 import SwiftUI
 
-/// Drives weighted, slightly delayed sidebar drag-resizing and smooth animated
-/// collapse/expand transitions on macOS 26's native `NavigationSplitView`.
+/// Pure SwiftUI 120Hz sidebar motion engine:
+/// - Weighted, slightly delayed drag-resizing (`displayedWidth` trails cursor with exponential damping).
+/// - Elastic resistance when dragging left past `minWidth`, smoothly collapsing past threshold.
+/// - Critically-damped 2nd-order spring animation for BOTH full collapse (`244 -> 0`) and full expand (`0 -> 244`).
+/// - Zero AppKit `NSSplitView`/`NSSplitViewController` manipulation (completely crash-free).
+/// - Automatically stops its 120Hz timer when settled (0% idle CPU).
 @MainActor
 public final class SidebarMotionController: ObservableObject {
     public let minWidth: CGFloat = 220
-    public let maxWidth: CGFloat = 300
-    public let collapseTriggerWidth: CGFloat = 140
+    public let maxWidth: CGFloat = 320
+    public let defaultWidth: CGFloat = 244
+    public let collapseTriggerWidth: CGFloat = 135
     public let collapseReleaseWidth: CGFloat = 175
 
     @Published public var displayedWidth: CGFloat = 244
+    @Published public var isCollapsed = false
     @Published public var isDraggingDivider = false
-    @Published public var collapseDragProgress: CGFloat = 0
-    @Published public var sidebarContentOpacity: Double = 1
-    @Published public var sidebarContentOffsetX: CGFloat = 0
+    public private(set) var lastExpandedWidth: CGFloat = 244
 
-    private weak var splitView: NSSplitView?
-    private weak var splitViewController: NSSplitViewController?
     private var targetWidth: CGFloat = 244
-    private var lastExpandedWidth: CGFloat = 244
+    private var widthVelocity: CGFloat = 0
     private var lastRawDragWidth: CGFloat = 244
     private var collapseCommittedDuringDrag = false
-    nonisolated(unsafe) private var smoothingTimer: Timer?
+    private var lastStepTimestamp: TimeInterval?
+    nonisolated(unsafe) private var timer: Timer?
 
     public init() {}
 
     deinit {
-        smoothingTimer?.invalidate()
+        timer?.invalidate()
     }
 
-    public var effectiveContentOpacity: Double {
-        max(0, min(1, sidebarContentOpacity * (1.0 - 0.35 * Double(collapseDragProgress))))
+    /// Keeps inner sidebar layout full-width while sliding out/in during collapse/expand so labels never squish.
+    public var innerLayoutWidth: CGFloat {
+        max(minWidth, displayedWidth > minWidth ? displayedWidth : lastExpandedWidth)
     }
 
-    public var effectiveContentOffsetX: CGFloat {
-        sidebarContentOffsetX - 10.0 * collapseDragProgress
+    public var contentOpacity: Double {
+        min(1.0, max(0.0, Double(displayedWidth / minWidth)))
     }
 
-    public func attach(to window: NSWindow?) {
-        guard let rootView = window?.contentView else { return }
-        if let found = Self.findVerticalSplitView(in: rootView) {
-            splitView = found
-            splitViewController = found.delegate as? NSSplitViewController
-            if let leading = found.arrangedSubviews.first, leading.frame.width >= minWidth {
-                let width = min(maxWidth, leading.frame.width)
-                if !isDraggingDivider && smoothingTimer == nil {
-                    displayedWidth = width
-                    targetWidth = width
-                    lastExpandedWidth = width
-                }
-            }
-        }
+    /// `0` when sidebar is open; smoothly approaches `1` as sidebar slides closed so collapsed restore button
+    /// fades in and detail title shifts cleanly past the traffic lights.
+    public var collapsedRevealProgress: CGFloat {
+        min(1.0, max(0.0, 1.0 - (displayedWidth / 120.0)))
     }
 
-    public func currentSidebarWidth() -> CGFloat {
-        if let leading = splitView?.arrangedSubviews.first, leading.frame.width > 1 {
-            return leading.frame.width
-        }
-        return displayedWidth
-    }
-
-    public func beginResizeDrag(initialWidth: CGFloat) {
-        let clamped = max(minWidth, min(maxWidth, initialWidth))
-        displayedWidth = clamped
-        targetWidth = clamped
-        lastRawDragWidth = clamped
+    public func beginResizeDrag() {
         collapseCommittedDuringDrag = false
         isDraggingDivider = true
-        startSmoothingIfNeeded()
+        widthVelocity = 0
+        targetWidth = displayedWidth
+        lastRawDragWidth = displayedWidth
+        startTimerIfNeeded()
     }
 
-    public func updateResizeDrag(
-        rawWidth: CGFloat,
-        onSyncVisibility: @escaping @MainActor (NavigationSplitViewVisibility) -> Void
-    ) {
+    public func updateResizeDrag(rawWidth: CGFloat) {
         guard isDraggingDivider, !collapseCommittedDuringDrag else { return }
         lastRawDragWidth = rawWidth
 
         if rawWidth < minWidth {
-            targetWidth = minWidth
-            let progress = min(1, max(0, (minWidth - rawWidth) / (minWidth - collapseTriggerWidth)))
-            collapseDragProgress = progress
+            // Elastic resistance below minWidth before committing collapse
+            targetWidth = max(192, minWidth - (minWidth - rawWidth) * 0.28)
             if rawWidth <= collapseTriggerWidth {
                 collapseCommittedDuringDrag = true
-                isDraggingDivider = false
-                stopSmoothingTimer()
-                setCollapsed(true, onSyncVisibility: onSyncVisibility)
+                setCollapsed(true)
                 return
             }
         } else {
-            if collapseDragProgress != 0 {
-                withAnimation(.easeOut(duration: 0.14)) {
-                    collapseDragProgress = 0
-                }
-            }
-            targetWidth = min(maxWidth, rawWidth)
-            lastExpandedWidth = targetWidth
+            let clamped = min(maxWidth, rawWidth)
+            targetWidth = clamped
+            lastExpandedWidth = clamped
         }
-        startSmoothingIfNeeded()
+        startTimerIfNeeded()
     }
 
-    public func endResizeDrag(
-        onSyncVisibility: @escaping @MainActor (NavigationSplitViewVisibility) -> Void
-    ) {
+    public func endResizeDrag() {
         guard !collapseCommittedDuringDrag else {
             collapseCommittedDuringDrag = false
             return
         }
         isDraggingDivider = false
         if lastRawDragWidth < collapseReleaseWidth {
-            stopSmoothingTimer()
-            setCollapsed(true, onSyncVisibility: onSyncVisibility)
+            setCollapsed(true)
         } else {
-            if collapseDragProgress != 0 {
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
-                    collapseDragProgress = 0
-                }
-            }
-            startSmoothingIfNeeded()
+            targetWidth = max(minWidth, min(maxWidth, lastExpandedWidth))
+            startTimerIfNeeded()
         }
     }
 
-    public func setCollapsed(
-        _ collapsed: Bool,
-        onSyncVisibility: @escaping @MainActor (NavigationSplitViewVisibility) -> Void
-    ) {
-        stopSmoothingTimer()
-
-        if collapsed {
-            let current = currentSidebarWidth()
-            if current >= minWidth {
-                lastExpandedWidth = min(maxWidth, current)
-            }
-            withAnimation(.easeOut(duration: 0.22)) {
-                sidebarContentOpacity = 0
-                sidebarContentOffsetX = -18
-                collapseDragProgress = 0
-            }
-        } else {
-            var instant = Transaction()
-            instant.disablesAnimations = true
-            withTransaction(instant) {
-                sidebarContentOpacity = 0
-                sidebarContentOffsetX = -16
-                collapseDragProgress = 0
-            }
+    public func setCollapsed(_ collapsed: Bool) {
+        isDraggingDivider = false
+        if collapsed, displayedWidth >= minWidth {
+            lastExpandedWidth = min(maxWidth, displayedWidth)
         }
+        isCollapsed = collapsed
+        targetWidth = collapsed ? 0 : max(minWidth, min(maxWidth, lastExpandedWidth))
+        startTimerIfNeeded()
+    }
 
-        guard let controller = splitViewController,
-              let sidebarItem = controller.splitViewItems.first else {
-            withAnimation(.spring(response: 0.40, dampingFraction: 0.88)) {
-                onSyncVisibility(collapsed ? .detailOnly : .all)
-                if !collapsed {
-                    sidebarContentOpacity = 1
-                    sidebarContentOffsetX = 0
-                }
-            }
-            return
-        }
-
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = collapsed ? 0.36 : 0.38
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            context.allowsImplicitAnimation = true
-            sidebarItem.animator().isCollapsed = collapsed
-        }, completionHandler: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if collapsed {
-                    onSyncVisibility(.detailOnly)
-                } else {
-                    let restoreWidth = max(self.minWidth, min(self.maxWidth, self.lastExpandedWidth))
-                    self.displayedWidth = restoreWidth
-                    self.targetWidth = restoreWidth
-                    self.splitView?.setPosition(restoreWidth, ofDividerAt: 0)
-                    onSyncVisibility(.all)
-                }
-            }
-        })
-
-        if !collapsed {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
-                    self?.sidebarContentOpacity = 1
-                    self?.sidebarContentOffsetX = 0
-                }
-            }
-        }
+    public func toggleCollapsed() {
+        setCollapsed(!isCollapsed)
     }
 
     public func stopAllTimers() {
-        stopSmoothingTimer()
+        timer?.invalidate()
+        timer = nil
+        lastStepTimestamp = nil
     }
 
-    private func startSmoothingIfNeeded() {
-        guard smoothingTimer == nil else { return }
-        let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
+    private func startTimerIfNeeded() {
+        guard timer == nil else { return }
+        lastStepTimestamp = CACurrentMediaTime()
+        let t = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.stepSmoothing()
+                self?.stepMotion()
             }
         }
-        RunLoop.main.add(timer, forMode: .common)
-        smoothingTimer = timer
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
     }
 
-    private func stopSmoothingTimer() {
-        smoothingTimer?.invalidate()
-        smoothingTimer = nil
-    }
+    private func stepMotion() {
+        let now = CACurrentMediaTime()
+        let rawDt = lastStepTimestamp.map { now - $0 } ?? (1.0 / 120.0)
+        lastStepTimestamp = now
+        let dt = CGFloat(min(max(rawDt, 1.0 / 240.0), 1.0 / 30.0))
 
-    private func stepSmoothing() {
-        let delta = targetWidth - displayedWidth
-        if !isDraggingDivider && abs(delta) < 0.25 {
-            displayedWidth = targetWidth
-            splitView?.setPosition(displayedWidth, ofDividerAt: 0)
-            stopSmoothingTimer()
+        if isDraggingDivider {
+            // Smooth frame-rate-independent exponential drag lag ("不跟手、带柔和延迟")
+            let alpha = 1.0 - pow(1.0 - 0.14, dt * 120.0)
+            let previous = displayedWidth
+            displayedWidth += (targetWidth - displayedWidth) * alpha
+            widthVelocity = (displayedWidth - previous) / max(dt, 0.001)
             return
         }
-        displayedWidth += delta * 0.16
-        splitView?.setPosition(displayedWidth, ofDividerAt: 0)
-    }
 
-    private static func findVerticalSplitView(in root: NSView) -> NSSplitView? {
-        var queue: [NSView] = [root]
-        var index = 0
-        while index < queue.count {
-            let current = queue[index]
-            index += 1
-            if let split = current as? NSSplitView, split.isVertical, split.arrangedSubviews.count >= 2 {
-                return split
-            }
-            queue.append(contentsOf: current.subviews)
+        // Critically/gently damped 2nd-order spring for silky collapse & expand
+        let stiffness: CGFloat = 170
+        let damping: CGFloat = 25
+        let displacement = displayedWidth - targetWidth
+        let force = -stiffness * displacement - damping * widthVelocity
+        widthVelocity += force * dt
+        displayedWidth = max(0, displayedWidth + widthVelocity * dt)
+
+        if abs(displayedWidth - targetWidth) < 0.15 && abs(widthVelocity) < 0.5 {
+            displayedWidth = targetWidth
+            widthVelocity = 0
+            stopAllTimers()
         }
-        return nil
     }
 }
 
-/// Transparent edge drag handle layered along the sidebar's trailing edge so pointer
-/// drags drive `SidebarMotionController`'s weighted inertial smoothing instead of raw 1:1 snaps.
+/// Transparent divider drag handle strictly centered on the 1px seam between sidebar and detail
+/// (never overlapping the sidebar `[◫]` button).
 struct SidebarResizeHandle: NSViewRepresentable {
     @ObservedObject var motion: SidebarMotionController
-    let onSyncVisibility: @MainActor (NavigationSplitViewVisibility) -> Void
 
     func makeNSView(context: Context) -> SidebarResizeHandleNSView {
         let view = SidebarResizeHandleNSView()
         view.motion = motion
-        view.onSyncVisibility = onSyncVisibility
         return view
     }
 
     func updateNSView(_ nsView: SidebarResizeHandleNSView, context: Context) {
         nsView.motion = motion
-        nsView.onSyncVisibility = onSyncVisibility
     }
 }
 
 final class SidebarResizeHandleNSView: NSView {
     weak var motion: SidebarMotionController?
-    var onSyncVisibility: (@MainActor (NavigationSplitViewVisibility) -> Void)?
-
     private var dragStartWindowX: CGFloat = 0
     private var dragStartWidth: CGFloat = 244
 
@@ -274,63 +186,50 @@ final class SidebarResizeHandleNSView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         guard let motion else { return }
-        motion.attach(to: window)
         dragStartWindowX = event.locationInWindow.x
-        dragStartWidth = motion.currentSidebarWidth()
-        motion.beginResizeDrag(initialWidth: dragStartWidth)
+        dragStartWidth = motion.displayedWidth
+        motion.beginResizeDrag()
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let motion, let onSyncVisibility else { return }
+        guard let motion else { return }
         let rawWidth = dragStartWidth + (event.locationInWindow.x - dragStartWindowX)
-        motion.updateResizeDrag(rawWidth: rawWidth, onSyncVisibility: onSyncVisibility)
+        motion.updateResizeDrag(rawWidth: rawWidth)
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let motion, let onSyncVisibility else { return }
-        motion.endResizeDrag(onSyncVisibility: onSyncVisibility)
+        motion?.endResizeDrag()
     }
 }
 
-/// 120Hz critically/gently damped 2nd-order spring integrator for detail-pane recentering.
-/// Absorbs sudden horizontal center shifts (sidebar drag / collapse / expand / inspector toggle)
-/// and glides logo, title, workspace selector, composer, and chat messages with staggered inertia.
-@MainActor
-public final class CenterInertiaState: ObservableObject {
-    private struct SpringChannel {
-        var value: CGFloat = 0
-        var velocity: CGFloat = 0
-        let stiffness: CGFloat
-        let damping: CGFloat
-
-        mutating func addImpulse(_ delta: CGFloat) {
-            value = max(-240, min(240, value + delta))
-        }
-
-        mutating func step(dt: CGFloat) -> Bool {
-            let force = -stiffness * value - damping * velocity
-            velocity += force * dt
-            value += velocity * dt
-            if abs(value) < 0.08 && abs(velocity) < 0.4 {
-                value = 0
-                velocity = 0
-                return false
-            }
-            return true
-        }
+/// Native macOS 26 behind-window sidebar vibrancy matching authentic Tahoe translucency.
+struct SidebarMaterialBackground: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
     }
 
-    @Published public var logoOffset: CGFloat = 0
-    @Published public var titleOffset: CGFloat = 0
-    @Published public var metaOffset: CGFloat = 0
-    @Published public var composerOffset: CGFloat = 0
-    @Published public var messagesOffset: CGFloat = 0
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        if nsView.material != .sidebar {
+            nsView.material = .sidebar
+        }
+    }
+}
 
-    private var logo = SpringChannel(stiffness: 115, damping: 21)
-    private var title = SpringChannel(stiffness: 145, damping: 24)
-    private var meta = SpringChannel(stiffness: 175, damping: 26)
-    private var composer = SpringChannel(stiffness: 200, damping: 28)
-    private var messages = SpringChannel(stiffness: 170, damping: 26)
+/// Single unified 120Hz damped-spring inertia channel for the right detail canvas.
+/// Keeps logo, greeting text, workspace selector, composer, and messages locked together
+/// as ONE cohesive unit that glides smoothly with gentle lag when the sidebar resizes or toggles.
+@MainActor
+public final class CenterInertiaState: ObservableObject {
+    @Published public var contentOffset: CGFloat = 0
+
+    private var value: CGFloat = 0
+    private var velocity: CGFloat = 0
+    private let stiffness: CGFloat = 135
+    private let damping: CGFloat = 23
 
     private var lastMidX: CGFloat?
     private var lastStepTimestamp: TimeInterval?
@@ -351,13 +250,8 @@ public final class CenterInertiaState: ObservableObject {
         let jump = previous - newMidX
         guard abs(jump) > 0.5 else { return }
         let clamped = max(-220, min(220, jump))
-
-        logo.addImpulse(clamped)
-        title.addImpulse(clamped)
-        meta.addImpulse(clamped)
-        composer.addImpulse(clamped)
-        messages.addImpulse(clamped)
-        publishOffsets()
+        value = max(-240, min(240, value + clamped))
+        contentOffset = value
         startPhysicsIfNeeded()
     }
 
@@ -370,13 +264,13 @@ public final class CenterInertiaState: ObservableObject {
     private func startPhysicsIfNeeded() {
         guard physicsTimer == nil else { return }
         lastStepTimestamp = CACurrentMediaTime()
-        let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
+        let t = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.stepPhysics()
             }
         }
-        RunLoop.main.add(timer, forMode: .common)
-        physicsTimer = timer
+        RunLoop.main.add(t, forMode: .common)
+        physicsTimer = t
     }
 
     private func stepPhysics() {
@@ -385,24 +279,17 @@ public final class CenterInertiaState: ObservableObject {
         lastStepTimestamp = now
         let dt = CGFloat(min(max(rawDt, 1.0 / 240.0), 1.0 / 30.0))
 
-        let logoActive = logo.step(dt: dt)
-        let titleActive = title.step(dt: dt)
-        let metaActive = meta.step(dt: dt)
-        let composerActive = composer.step(dt: dt)
-        let messagesActive = messages.step(dt: dt)
-        let active = logoActive || titleActive || metaActive || composerActive || messagesActive
+        let force = -stiffness * value - damping * velocity
+        velocity += force * dt
+        value += velocity * dt
 
-        publishOffsets()
-        if !active {
+        if abs(value) < 0.08 && abs(velocity) < 0.4 {
+            value = 0
+            velocity = 0
+            contentOffset = 0
             stop()
+            return
         }
-    }
-
-    private func publishOffsets() {
-        logoOffset = logo.value
-        titleOffset = title.value
-        metaOffset = meta.value
-        composerOffset = composer.value
-        messagesOffset = messages.value
+        contentOffset = value
     }
 }

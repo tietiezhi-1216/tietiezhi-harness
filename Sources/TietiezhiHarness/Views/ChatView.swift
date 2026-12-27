@@ -53,12 +53,10 @@ public struct ChatView: View {
                                 Spacer(minLength: 40)
 
                                 AppMascotView(size: 64)
-                                    .offset(x: inertia.logoOffset)
 
                                 Text("今天想构建什么？")
                                     .font(.system(size: 24, weight: .medium))
                                     .foregroundStyle(.primary)
-                                    .offset(x: inertia.titleOffset)
 
                                 Button {
                                     viewModel.chooseWorkspaceFolder()
@@ -80,7 +78,6 @@ public struct ChatView: View {
                                 }
                                 .buttonStyle(HarnessGhostButtonStyle())
                                 .help("切换当前项目目录：\(viewModel.workspacePath)")
-                                .offset(x: inertia.metaOffset)
 
                                 Spacer(minLength: 40)
                             }
@@ -134,7 +131,6 @@ public struct ChatView: View {
                             .padding(.horizontal, 28)
                             .padding(.top, 22)
                             .padding(.bottom, 12)
-                            .offset(x: inertia.messagesOffset)
                             .frame(maxWidth: .infinity)
                         }
                         .scrollEdgeEffectStyle(.none, for: .top)
@@ -153,24 +149,24 @@ public struct ChatView: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 6)
                     .padding(.bottom, 18)
-                    .offset(x: inertia.composerOffset)
                     .frame(maxWidth: .infinity)
             }
+            .offset(x: inertia.contentOffset)
+            .clipped()
             .background(HarnessTheme.canvasBackground)
         } else {
             VStack(spacing: 14) {
                 AppMascotView(size: 60)
-                    .offset(x: inertia.logoOffset)
                 Text("暂无选中的对话")
                     .font(.system(size: 15, weight: .medium))
-                    .offset(x: inertia.titleOffset)
                 Button("新建对话") {
                     Task { await viewModel.createNewConversation() }
                 }
                 .buttonStyle(HarnessPrimaryButtonStyle())
-                .offset(x: inertia.metaOffset)
             }
+            .offset(x: inertia.contentOffset)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
             .background(HarnessTheme.canvasBackground)
         }
         }
