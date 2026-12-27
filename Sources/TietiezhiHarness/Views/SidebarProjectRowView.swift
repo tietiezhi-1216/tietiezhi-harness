@@ -200,11 +200,12 @@ struct SidebarProjectRowView: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 5.5)
+        .frame(height: 30)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(isHeaderHovered ? HarnessTheme.hoverRowFill : Color.clear)
         )
+        .contentShape(Rectangle())
         .onHover { hovering in
             if hovering {
                 hoveredRowID = headerRowID

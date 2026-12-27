@@ -19,12 +19,12 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
     - **左右顶栏按钮样式完全统一（无框普通按钮）**：左侧栏移除系统独立圆形折叠按钮（注意：`.toolbar(removing: .sidebarToggle)` 必须放在 `.navigationSplitViewColumnWidth(min: 220, ideal: 244, max: 290)` **之前**，否则 macOS 26 `NavigationSplitView` 会丢失列宽约束并把侧边栏挤窄至 ~145pt，且禁止向侧边栏直接添加 `.toolbar { ToolbarItemGroup }` 以免触发 `>>` 溢出），改由 `WorkspaceSidebarView` 顶栏右侧统一渲染 `28×28` 无框普通按钮组 **`[🔍  ◫]`**（`14.5pt` `.secondary`、圆角 `7pt` hover 高亮）；右侧详情顶栏 `ToolbarItemGroup(placement: .primaryAction)`（`新建对话 (⌘N)`、`右侧项目文件 (⌘E)`、`内置浏览器 (⌘B)`、`交互式终端 (⌘J)`）与侧栏折叠态恢复按钮 `ToolbarItem(placement: .navigation)` 均通过 `.sharedBackgroundVisibility(.hidden)` 移除 Liquid Glass 胶囊底框，实现左右完全一致的极简无框图标按钮体验。
   - **双模式多项目 + 独立对话左侧栏（Liquid Glass + 统一 18px 左对齐栅格）**：
     - 顶栏右侧统一并排放置无框 **`🔍` 搜索对话（`⌘K`）** 与 **`◫` 隐藏/显示边栏**（无冗余品牌 Logo/Title）；主导航紧贴顶部且严格仅保留 **`新建对话`** 与 **`定时自动化`**。
-    - **可折叠 `项目` 分区**（仅收起时显示 `>`，展开时不显示多余向下箭头；右侧提供 **`+`** 弹出统一 `创建项目` 弹窗，以及 **`slider.horizontal.3`** 自定义边栏菜单）：
+    - **可折叠 `项目` 分区**：折叠态常显 `>`，展开态默认隐藏箭头、鼠标悬停分区标题行时平滑浮现 `⌄`（单 `chevron.right` `0°`/`90°` 旋转）；右侧操作按钮采用「**创建新项目**（`folder.badge.plus`，与新建对话 `+` 明确区分）」+「自定义边栏（`slider.horizontal.3`）」，平时隐藏、悬停分区标题行时平滑浮现（启用非默认筛选时自定义图标常显），且分区标题行固定高度 `26pt`：
       - **Antigravity 文件夹样式（默认）**：项目行无多余箭头，点击项目时通过 `AnimatedFolderIcon` 弹簧动画开合文件夹，并支持多目录工作区。
       - **OpenCode 项目图标样式**：自动探测项目本地图标（`ProjectLogoDiscoverer`）或渲染首字母徽章，并在子对话左侧绘制 1px 竖向引导线。
-      - **拖拽隔离与对话移动（`SidebarProjectRowView.swift`、`SidebarConversationRowView.swift`）**：项目 `.onDrag` 严格绑定于项目标题行（160ms 防抖延迟 + 弹簧过渡），对话行拥有独立 `.onDrag`（支持将单条对话跨项目或拖至独立「对话」分区并持久化至 SQLite，绝不连带拖拽整个项目）；同时支持从 Finder 拖入文件夹。
+      - **拖拽隔离与对话移动（`SidebarProjectRowView.swift`、`SidebarConversationRowView.swift`）**：项目行与对话行均采用严格固定高度 **`30pt`**（`.frame(height: 30)`），确保悬停切出快捷按钮时零上下跳动；项目 `.onDrag` 严格绑定于项目标题行（160ms 防抖延迟 + 弹簧过渡），对话行拥有独立 `.onDrag`（支持将单条对话跨项目或拖至独立「对话」分区并持久化至 SQLite，绝不连带拖拽整个项目）；同时支持从 Finder 拖入文件夹。
       - **紧凑选中高亮与悬停快捷操作**：对话缩进置于选中高亮胶囊外侧（无过宽左前缀）；悬停对话显示「归档」与「`⋮` 更多」（重命名、固定对话/项目、`复制 >` 子菜单、归档、删除）；悬停项目显示「`⋮` 更多」（固定项目、复制名称/路径、重命名、项目设置、在「访达」中显示、删除项目）与「`+` 新建对话」；支持自定义边栏切换「显示已归档对话」。
-    - **可折叠 `对话` 分区（Antigravity 独立对话）**：仅收起时显示 `>`，无冗余占位说明文字，运行于应用隔离虚拟目录（`~/Library/Application Support/TietiezhiHarness/ScratchWorkspace`）。
+    - **可折叠 `对话` 分区（Antigravity 独立对话）**：与 `项目` 分区行为完全一致（固定高度 `26pt`、折叠态常显 `>`、展开态悬停显示 `⌄`、右侧 `+` 新建独立对话按钮平时隐藏并在悬停标题行时平滑浮现），无冗余占位说明文字，运行于应用隔离虚拟目录（`~/Library/Application Support/TietiezhiHarness/ScratchWorkspace`）。
     - 底部为**通透整行**全宽 `设置` 入口（移除旧版 `● Codex CLI` 绿灯状态与分割线）。
   - **单行稳定右侧 `.inspector`（`Views/RightWorkspacePanelView.swift`、`Views/FileEditorView.swift`、`Components/CodeEditorTextView.swift`、`Components/SyntaxHighlighter.swift`）**：
     - 移除 `GeometryReader` 宽度阈值切换与 `.ignoresSafeArea` 叠加层，禁用 inspector/终端切换隐式动画，并使用不透明原生 AppKit `CodeEditorTextView`（`NSTextView`），彻底消除 macOS 26 `.inspector` 双重重影与抖动；内置 `SyntaxHighlighter` 支持 JSON、Swift、TS/JS、Python、Shell、YAML、Markdown、XML/HTML 实时语法高亮。

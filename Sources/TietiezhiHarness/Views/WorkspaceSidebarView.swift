@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 @MainActor
 private final class SidebarUIState: ObservableObject {
     @Published var hoveredRowID: String?
+    @Published var isProjectsHeaderHovered = false
+    @Published var isStandaloneHeaderHovered = false
 }
 
 /// Native macOS 26 multi-project & standalone-conversation sidebar:
@@ -164,7 +166,8 @@ public struct WorkspaceSidebarView: View {
     // MARK: - Collapsible `项目` Section
 
     private var projectsSection: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        let showCustomize = ui.isProjectsHeaderHovered || viewModel.projectFilter != .all
+        return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 Button {
                     withAnimation(.easeInOut(duration: 0.16)) {
@@ -175,11 +178,13 @@ public struct WorkspaceSidebarView: View {
                         Text("项目")
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
-                        if viewModel.isProjectsSectionCollapsed {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 8.5, weight: .semibold))
-                                .foregroundStyle(.tertiary)
-                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                            .rotationEffect(.degrees(viewModel.isProjectsSectionCollapsed ? 0 : 90))
+                            .opacity(viewModel.isProjectsSectionCollapsed || ui.isProjectsHeaderHovered ? 1 : 0)
+                            .animation(.easeInOut(duration: 0.14), value: viewModel.isProjectsSectionCollapsed)
+                            .animation(.easeInOut(duration: 0.14), value: ui.isProjectsHeaderHovered)
                     }
                     .padding(.vertical, 3)
                     .contentShape(Rectangle())
@@ -190,39 +195,48 @@ public struct WorkspaceSidebarView: View {
                 Spacer()
 
                 Button(action: onRequestCreateProject) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "folder.badge.plus")
+                        .font(.system(size: 12.5, weight: .regular))
+                        .foregroundStyle(ui.hoveredRowID == "projects-add" ? .primary : .secondary)
                         .frame(width: 22, height: 22)
                         .background(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            Circle()
                                 .fill(ui.hoveredRowID == "projects-add" ? HarnessTheme.hoverRowFill : Color.clear)
                         )
-                        .contentShape(Rectangle())
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .onHover { hovering in ui.hoveredRowID = hovering ? "projects-add" : nil }
-                .help("创建项目")
+                .opacity(ui.isProjectsHeaderHovered ? 1 : 0)
+                .allowsHitTesting(ui.isProjectsHeaderHovered)
+                .animation(.easeInOut(duration: 0.14), value: ui.isProjectsHeaderHovered)
+                .help("创建新项目")
 
                 Button {
                     presentCustomizeSidebarMenu()
                 } label: {
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(viewModel.projectFilter != .all ? HarnessTheme.mintAccent : .secondary)
+                        .foregroundStyle(viewModel.projectFilter != .all ? HarnessTheme.mintAccent : (customizeAnchor.isHovered ? .primary : .secondary))
                         .frame(width: 22, height: 22)
                         .background(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            Circle()
                                 .fill(customizeAnchor.isHovered ? HarnessTheme.hoverRowFill : Color.clear)
                         )
-                        .contentShape(Rectangle())
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .onHover { hovering in customizeAnchor.isHovered = hovering }
                 .background(NativeMenuAnchorView(box: customizeAnchor))
+                .opacity(showCustomize ? 1 : 0)
+                .allowsHitTesting(showCustomize)
+                .animation(.easeInOut(duration: 0.14), value: showCustomize)
                 .help("自定义边栏：切换样式、排序、筛选与折叠")
             }
             .padding(.horizontal, 8)
+            .frame(height: 26)
+            .contentShape(Rectangle())
+            .onHover { hovering in ui.isProjectsHeaderHovered = hovering }
             .onDrop(of: [.fileURL], isTargeted: nil) { providers in
                 handleFolderDropToAddProject(providers)
             }
@@ -257,11 +271,13 @@ public struct WorkspaceSidebarView: View {
                         Text("对话")
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
-                        if viewModel.isStandaloneSectionCollapsed {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 8.5, weight: .semibold))
-                                .foregroundStyle(.tertiary)
-                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                            .rotationEffect(.degrees(viewModel.isStandaloneSectionCollapsed ? 0 : 90))
+                            .opacity(viewModel.isStandaloneSectionCollapsed || ui.isStandaloneHeaderHovered ? 1 : 0)
+                            .animation(.easeInOut(duration: 0.14), value: viewModel.isStandaloneSectionCollapsed)
+                            .animation(.easeInOut(duration: 0.14), value: ui.isStandaloneHeaderHovered)
                     }
                     .padding(.vertical, 3)
                     .contentShape(Rectangle())
@@ -276,19 +292,25 @@ public struct WorkspaceSidebarView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ui.hoveredRowID == "standalone-add" ? .primary : .secondary)
                         .frame(width: 22, height: 22)
                         .background(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            Circle()
                                 .fill(ui.hoveredRowID == "standalone-add" ? HarnessTheme.hoverRowFill : Color.clear)
                         )
-                        .contentShape(Rectangle())
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .onHover { hovering in ui.hoveredRowID = hovering ? "standalone-add" : nil }
+                .opacity(ui.isStandaloneHeaderHovered ? 1 : 0)
+                .allowsHitTesting(ui.isStandaloneHeaderHovered)
+                .animation(.easeInOut(duration: 0.14), value: ui.isStandaloneHeaderHovered)
                 .help("新建独立对话")
             }
             .padding(.horizontal, 8)
+            .frame(height: 26)
+            .contentShape(Rectangle())
+            .onHover { hovering in ui.isStandaloneHeaderHovered = hovering }
 
             if !viewModel.isStandaloneSectionCollapsed && !viewModel.standaloneConversations.isEmpty {
                 VStack(spacing: 1) {

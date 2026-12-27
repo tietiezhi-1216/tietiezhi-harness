@@ -135,7 +135,7 @@ struct SidebarConversationRowView: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .frame(height: 30)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(
@@ -146,6 +146,7 @@ struct SidebarConversationRowView: View {
         )
         .padding(.leading, indented ? 14 : 0)
         .opacity(isDraggingThis ? 0.45 : 1.0)
+        .contentShape(Rectangle())
         .onHover { hovering in
             if hovering {
                 hoveredRowID = rowID
