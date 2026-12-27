@@ -9,6 +9,9 @@ private final class WorkspaceDialogState: ObservableObject {
     @Published var renamingProject: SidebarProject?
     @Published var projectRenameDraft = ""
     @Published var isCreateProjectSheetPresented = false
+    @Published var windowWidth: CGFloat = 1260
+    @Published var rightTreeWidth: CGFloat = 280
+    @Published var rightWideWidth: CGFloat = 480
 }
 
 /// Native macOS 26/27 root window using `NavigationSplitView` + `.toolbar` + `.inspector`.
@@ -24,19 +27,6 @@ public struct MainWorkspaceView: View {
     public init(viewModel: AppViewModel, initialSidebarCollapsed: Bool = false) {
         self.viewModel = viewModel
         _sidebarMotion = StateObject(wrappedValue: SidebarMotionController(initiallyCollapsed: initialSidebarCollapsed))
-    }
-
-    private var inspectorBinding: Binding<Bool> {
-        Binding(
-            get: { viewModel.rightInspectorMode != nil },
-            set: { isPresented in
-                if !isPresented {
-                    viewModel.closeRightInspector()
-                } else if viewModel.rightInspectorMode == nil {
-                    viewModel.rightInspectorMode = .files
-                }
-            }
-        )
     }
 
     private var detailTitle: String {
@@ -56,16 +46,16 @@ public struct MainWorkspaceView: View {
             && !viewModel.openFileTabs.isEmpty
     }
 
-    private var inspectorMinWidth: CGFloat {
-        (isEditingFileInInspector || viewModel.rightInspectorMode == .browser) ? 380 : 230
+    private var isWideRightPanel: Bool {
+        isEditingFileInInspector || viewModel.rightInspectorMode == .browser
     }
 
-    private var inspectorIdealWidth: CGFloat {
-        (isEditingFileInInspector || viewModel.rightInspectorMode == .browser) ? 480 : 260
-    }
-
-    private var inspectorMaxWidth: CGFloat {
-        (isEditingFileInInspector || viewModel.rightInspectorMode == .browser) ? 680 : 420
+    private var effectiveRightPanelWidth: CGFloat {
+        let minW: CGFloat = isWideRightPanel ? 380 : 260
+        let maxByWindow = max(minW, dialogState.windowWidth - sidebarMotion.displayedWidth - 380)
+        let maxW = min(isWideRightPanel ? 720 : 440, maxByWindow)
+        let preferred = isWideRightPanel ? dialogState.rightWideWidth : dialogState.rightTreeWidth
+        return min(maxW, max(minW, preferred))
     }
 
     public var body: some View {
@@ -129,6 +119,44 @@ public struct MainWorkspaceView: View {
                     .frame(height: 52, alignment: .center)
                     .ignoresSafeArea(.container, edges: .top)
             }
+
+            if viewModel.rightInspectorMode != nil {
+                Rectangle()
+                    .fill(HarnessTheme.hairlineBorder)
+                    .frame(width: 1)
+                    .ignoresSafeArea(.container, edges: .top)
+                    .overlay {
+                        RightPanelResizeHandle(
+                            currentWidth: { effectiveRightPanelWidth },
+                            onUpdateWidth: { newWidth in
+                                let minW: CGFloat = isWideRightPanel ? 380 : 260
+                                let maxByWindow = max(minW, dialogState.windowWidth - sidebarMotion.displayedWidth - 380)
+                                let maxW = min(isWideRightPanel ? 720 : 440, maxByWindow)
+                                let clamped = min(maxW, max(minW, newWidth))
+                                if isWideRightPanel {
+                                    dialogState.rightWideWidth = clamped
+                                } else {
+                                    dialogState.rightTreeWidth = clamped
+                                }
+                            }
+                        )
+                        .frame(width: 9)
+                        .ignoresSafeArea(.container, edges: .top)
+                    }
+                    .zIndex(10)
+
+                RightWorkspacePanelView(viewModel: viewModel)
+                    .frame(width: effectiveRightPanelWidth)
+                    .frame(maxHeight: .infinity)
+                    .clipped()
+                    .ignoresSafeArea(.container, edges: .top)
+                    .environment(\.colorScheme, colorScheme)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { _, newWidth in
+            dialogState.windowWidth = newWidth
         }
         .coordinateSpace(name: "workspace-root")
         .navigationTitle("")
@@ -183,15 +211,6 @@ public struct MainWorkspaceView: View {
         .containerBackground(HarnessTheme.canvasBackground, for: .window)
         .background(SeamlessTitlebarBridge())
         .onDisappear { sidebarMotion.stopAllTimers() }
-        .inspector(isPresented: inspectorBinding) {
-            RightWorkspacePanelView(viewModel: viewModel)
-                .environment(\.colorScheme, colorScheme)
-                .inspectorColumnWidth(
-                    min: inspectorMinWidth,
-                    ideal: inspectorIdealWidth,
-                    max: inspectorMaxWidth
-                )
-        }
         .overlay {
             if viewModel.isSettingsPresented {
                 GeometryReader { geo in

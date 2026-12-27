@@ -109,18 +109,10 @@ public struct BrowserView: View {
                     .buttonStyle(HarnessGhostButtonStyle())
                     .help("将当前网页标题、URL 与选中文本发送到对话输入框")
                 }
-
-                if let onClose {
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                    .buttonStyle(HarnessGhostButtonStyle())
-                    .help("关闭内置浏览器")
-                }
             }
-            .padding(.horizontal, 8)
-            .frame(height: 40)
+            .padding(.leading, 10)
+            .padding(.trailing, 158)
+            .frame(height: 52, alignment: .center)
 
             if hasActiveURL && viewModel.browserIsLoading {
                 ProgressView(value: viewModel.browserProgress)

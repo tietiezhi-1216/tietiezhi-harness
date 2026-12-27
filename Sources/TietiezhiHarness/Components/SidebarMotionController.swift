@@ -208,6 +208,49 @@ final class SidebarResizeHandleNSView: NSView {
     }
 }
 
+/// Transparent divider drag handle for the right workspace panel (Files/Editor or Built-in Browser).
+struct RightPanelResizeHandle: NSViewRepresentable {
+    let currentWidth: @MainActor () -> CGFloat
+    let onUpdateWidth: @MainActor (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> RightPanelResizeHandleNSView {
+        let view = RightPanelResizeHandleNSView()
+        view.currentWidth = currentWidth
+        view.onUpdateWidth = onUpdateWidth
+        return view
+    }
+
+    func updateNSView(_ nsView: RightPanelResizeHandleNSView, context: Context) {
+        nsView.currentWidth = currentWidth
+        nsView.onUpdateWidth = onUpdateWidth
+    }
+}
+
+final class RightPanelResizeHandleNSView: NSView {
+    var currentWidth: (@MainActor () -> CGFloat)?
+    var onUpdateWidth: (@MainActor (CGFloat) -> Void)?
+    private var dragStartWindowX: CGFloat = 0
+    private var dragStartWidth: CGFloat = 480
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .resizeLeftRight)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        dragStartWindowX = event.locationInWindow.x
+        dragStartWidth = currentWidth?() ?? 480
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let delta = dragStartWindowX - event.locationInWindow.x
+        onUpdateWidth?(dragStartWidth + delta)
+    }
+}
+
 /// Native macOS 26 behind-window sidebar vibrancy matching authentic Tahoe translucency.
 struct SidebarMaterialBackground: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {

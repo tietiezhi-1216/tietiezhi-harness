@@ -50,11 +50,11 @@ public struct RightWorkspacePanelView: View {
         let hasOpenFile = viewModel.selectedFileTabID != nil && !viewModel.openFileTabs.isEmpty
 
         return VStack(spacing: 0) {
-            // Compact solid header bar (no overlapping ignoresSafeArea overlay!)
+            // Unified 52pt titlebar header row (eliminates dead top space; cleanly clears right toolbar buttons)
             HStack(spacing: 6) {
                 MaterialFolderIcon(isOpen: true, size: 14, folderName: workspaceName, useSemanticColor: true)
                 Text(workspaceName)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(HarnessTheme.primaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -67,7 +67,7 @@ public struct RightWorkspacePanelView: View {
                     }
                 } label: {
                     Image(systemName: "folder.badge.plus")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 12))
                         .foregroundStyle(HarnessTheme.secondaryText)
                 }
                 .buttonStyle(HarnessGhostButtonStyle())
@@ -80,7 +80,7 @@ public struct RightWorkspacePanelView: View {
                         panelState.isFileTreeVisibleWhenEditing.toggle()
                     } label: {
                         Image(systemName: "sidebar.right")
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 12))
                             .foregroundStyle(
                                 panelState.isFileTreeVisibleWhenEditing
                                     ? HarnessTheme.mintAccent
@@ -91,8 +91,9 @@ public struct RightWorkspacePanelView: View {
                     .help(panelState.isFileTreeVisibleWhenEditing ? "隐藏右侧目录树" : "显示右侧目录树")
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
+            .padding(.leading, 12)
+            .padding(.trailing, 158)
+            .frame(height: 52, alignment: .center)
             .background(HarnessTheme.canvasBackground)
 
             // Reversed layout: File Editor on LEFT, File Tree on RIGHT

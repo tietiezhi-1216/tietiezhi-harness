@@ -30,8 +30,10 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
       - **紧凑选中高亮与悬停快捷操作**：对话缩进置于选中高亮胶囊外侧（无过宽左前缀）；悬停对话显示「归档」与「`⋮` 更多」（重命名、固定对话/项目、`复制 >` 子菜单、归档、删除）；悬停项目显示「`⋮` 更多」（固定项目、复制名称/路径、重命名、项目设置、在「访达」中显示、删除项目）与「`+` 新建对话」；支持自定义边栏切换「显示已归档对话」。
     - **可折叠 `对话` 分区（Antigravity 独立对话）**：与 `项目` 分区行为完全一致（固定高度 `26pt`、折叠态常显 `>`、展开态悬停显示 `⌄`、右侧 `+` 新建独立对话按钮平时隐藏并在悬停标题行时平滑浮现），无冗余占位说明文字，运行于应用隔离虚拟目录（`~/Library/Application Support/TietiezhiHarness/ScratchWorkspace`）。
     - 底部为**通透整行**全宽 `设置` 入口（移除旧版 `● Codex CLI` 绿灯状态与分割线）。
-  - **单行稳定右侧 `.inspector`（`Views/RightWorkspacePanelView.swift`、`Views/FileEditorView.swift`、`Components/CodeEditorTextView.swift`、`Components/SyntaxHighlighter.swift`）**：
-    - 移除 `GeometryReader` 宽度阈值切换与 `.ignoresSafeArea` 叠加层，禁用 inspector/终端切换隐式动画，并使用不透明原生 AppKit `CodeEditorTextView`（`NSTextView`），彻底消除 macOS 26 `.inspector` 双重重影与抖动；内置 `SyntaxHighlighter` 支持 JSON、Swift、TS/JS、Python、Shell、YAML、Markdown、XML/HTML 实时语法高亮。
+  - **单行稳定右侧三栏面板（`Views/RightWorkspacePanelView.swift`、`Views/FileEditorView.swift`、`Components/CodeEditorTextView.swift`、`Components/SyntaxHighlighter.swift`）**：
+    - 彻底移除 macOS 26 `.inspector`（避免其 `NSScrollPocket` 在 `.ignoresSafeArea(.container, edges: .top)` 下把 `ScrollView` 误渲染为纯白底块及双重重影），将 `RightWorkspacePanelView` 作为纯 SwiftUI `HStack` 第三栏挂载，通过 `1px` 分割线 + `RightPanelResizeHandle` 拖拽调宽，并动态保底中栏 `≥ 380pt`。
+    - 配合不透明原生 AppKit `CodeEditorTextView`（`NSTextView`），内置 `SyntaxHighlighter` 支持 JSON、Swift、TS/JS、Python、Shell、YAML、Markdown、XML/HTML 实时语法高亮。
+    - **顶栏单行融合（消除顶部 52pt 空窗）**：右侧栏延伸至顶栏（`.ignoresSafeArea(.container, edges: .top)`），文件/编辑器模式（`📁 项目名` + `folder.badge.plus` + 目录树开关）与内置浏览器模式（`< > 🏠 地址栏`）的头部行均直接嵌入 `52pt` 顶栏行内并右侧预留 `158pt` 避让 `[📝  ◫  🌐  >_]` 按钮组，全应用顶栏呈单一平整基线。
     - **反向布局（文件在左、目录树在右）**：打开文件后左侧展示高亮编辑器、右侧展示可折叠的 Material Icons 语义配色目录树（`Components/MaterialFolderIcon.swift` 复刻官方 Google Material Icons `folder`/`folder_open` SVG 路径，全局所有文件夹图标统一采用）。
 
 ## 2. 关键视图与组件
