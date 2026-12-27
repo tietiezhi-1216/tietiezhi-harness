@@ -439,6 +439,7 @@ struct AgentsSettingsPane: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             // Profile Fields (zero divider lines — clean flat cards)
             SettingsFlatRow {
@@ -454,6 +455,7 @@ struct AgentsSettingsPane: View {
                             .lineSpacing(3.5)
                             .scrollContentBackground(.hidden)
                             .padding(8)
+                            .frame(maxWidth: .infinity)
                             .frame(height: 106)
                             .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 8))
                     }
@@ -466,8 +468,10 @@ struct AgentsSettingsPane: View {
                             Slider(value: $state.draftAgent.compactionThresholdRatio, in: 0.30...0.90, step: 0.05)
                                 .tint(HarnessTheme.mintAccent)
                         }
+                        .frame(maxWidth: .infinity)
                         Stepper("最大工具轮次：\(state.draftAgent.maxToolIterations)", value: $state.draftAgent.maxToolIterations, in: 1...30)
                             .font(.system(size: 12))
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                 }
             }

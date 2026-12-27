@@ -23,32 +23,38 @@ struct SettingsPageTemplate<Actions: View, Content: View>: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(title)
-                            .font(.system(size: 19, weight: .semibold))
-                        Text(subtitle)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    Spacer(minLength: 8)
-                    actions
-                }
+        GeometryReader { geo in
+            let horizontalPadding: CGFloat = 44
+            let contentWidth = max(320, min(620, geo.size.width - horizontalPadding * 2))
 
-                content
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title)
+                                .font(.system(size: 19, weight: .semibold))
+                                .lineLimit(1)
+                            Text(subtitle)
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        Spacer(minLength: 8)
+                        actions
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    content
+                }
+                .frame(width: contentWidth, alignment: .leading)
+                .padding(.top, 38)
+                .padding(.bottom, 36)
+                .frame(width: geo.size.width, alignment: .center)
             }
-            .frame(maxWidth: 620, alignment: .leading)
-            .padding(.horizontal, 44)
-            .padding(.top, 38)
-            .padding(.bottom, 36)
-            .frame(maxWidth: .infinity, alignment: .center)
+            .scrollIndicators(.hidden)
+            .scrollEdgeEffectStyle(.none, for: .all)
         }
-        .scrollIndicators(.hidden)
-        .scrollEdgeEffectStyle(.none, for: .all)
     }
 }
 
@@ -304,6 +310,7 @@ struct MCPAndToolsSettingsPane: View {
                                 Text("点击右上角「添加 MCP」接入本地 stdio 命令或远程 HTTP/SSE 服务，或直接编辑 mcp.json。")
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer()
                         }
@@ -364,6 +371,8 @@ struct MCPAndToolsSettingsPane: View {
                     Text("工作区文件读写 / 精准编辑 / 搜索 / Shell")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
 
                 VStack(spacing: 6) {
@@ -386,6 +395,8 @@ struct MCPAndToolsSettingsPane: View {
                     Text("网页与研究工具（Osaurus Fetch / Scout · \(webTools.count)）")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
             }
 
@@ -402,6 +413,8 @@ struct MCPAndToolsSettingsPane: View {
                     Text("macOS 原生应用工具（日历、提醒、备忘录、邮件与目录 · \(macOSTools.count)）")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
             }
         }
@@ -521,12 +534,13 @@ struct MCPAndToolsSettingsPane: View {
                 }
 
                 if !item.parameters.isEmpty {
-                    HStack(spacing: 14) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], alignment: .leading, spacing: 8) {
                         ForEach(item.parameters.keys.sorted(), id: \.self) { key in
                             HStack(spacing: 6) {
                                 Text(key)
                                     .font(.system(size: 11, design: .monospaced))
                                     .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                                 TextField(key, text: Binding(
                                     get: { item.parameters[key] ?? "" },
                                     set: { newVal in
@@ -539,7 +553,7 @@ struct MCPAndToolsSettingsPane: View {
                                 .font(.system(size: 11.5, design: .monospaced))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .frame(width: 118)
+                                .frame(width: 108)
                                 .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 6))
                             }
                         }
