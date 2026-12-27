@@ -44,8 +44,10 @@ public struct AgentModeSelector: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: symbolName(for: activeAgent))
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
+                    .imageScale(.medium)
                     .foregroundStyle(HarnessTheme.mintAccent)
+                    .frame(width: 15, height: 15, alignment: .center)
 
                 Text(activeAgent.name)
                     .font(.system(size: 12.5, weight: .medium))

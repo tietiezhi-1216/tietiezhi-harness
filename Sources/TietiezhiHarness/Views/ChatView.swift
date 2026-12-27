@@ -60,9 +60,9 @@ public struct ChatView: View {
                                     viewModel.chooseWorkspaceFolder()
                                 } label: {
                                     HStack(spacing: 5) {
-                                        Image(systemName: "folder")
+                                        Image(systemName: viewModel.isActiveConversationStandalone ? "bubble.left.and.bubble.right" : "folder")
                                             .font(.system(size: 11.5))
-                                        Text(URL(fileURLWithPath: viewModel.workspacePath).lastPathComponent)
+                                        Text(viewModel.activeWorkspaceDisplayName)
                                             .font(.system(size: 12.5))
                                         Image(systemName: "chevron.down")
                                             .font(.system(size: 9, weight: .semibold))

@@ -16,7 +16,16 @@ public struct RightWorkspacePanelView: View {
     }
 
     private var workspaceName: String {
-        URL(fileURLWithPath: viewModel.workspacePath).lastPathComponent
+        viewModel.activeWorkspaceDisplayName
+    }
+
+    private var inspectorRootPaths: [String] {
+        if !viewModel.isActiveConversationStandalone,
+           let project = viewModel.activeProject,
+           !project.rootPaths.isEmpty {
+            return project.rootPaths
+        }
+        return [viewModel.workspacePath]
     }
 
     public var body: some View {
@@ -66,14 +75,18 @@ public struct RightWorkspacePanelView: View {
                     Spacer()
 
                     Button {
-                        viewModel.chooseWorkspaceFolder()
+                        if let project = viewModel.activeProject, !viewModel.isActiveConversationStandalone {
+                            viewModel.addFolderToProject(project.id)
+                        } else {
+                            viewModel.chooseWorkspaceFolder()
+                        }
                     } label: {
                         Image(systemName: "folder.badge.plus")
                             .font(.system(size: 12))
                             .foregroundStyle(HarnessTheme.secondaryText)
                     }
                     .buttonStyle(HarnessGhostButtonStyle())
-                    .help("切换项目目录")
+                    .help(viewModel.activeProject != nil ? "向当前工作区添加文件夹" : "切换项目目录")
 
                     Button {
                         viewModel.closeRightInspector()
@@ -113,12 +126,34 @@ public struct RightWorkspacePanelView: View {
 
     private var directoryTreeScroll: some View {
         ScrollView {
-            FileBrowserSidebarView(
-                workspacePath: viewModel.workspacePath,
-                selectedPath: viewModel.openFileTabs.first(where: { $0.id == viewModel.selectedFileTabID })?.path
-            ) { filePath in
-                panelState.showingTreeWhenFileOpen = false
-                viewModel.openFile(at: filePath)
+            let roots = inspectorRootPaths
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(roots, id: \.self) { rootPath in
+                    VStack(alignment: .leading, spacing: 2) {
+                        if roots.count > 1 {
+                            HStack(spacing: 6) {
+                                Image(systemName: "folder.fill")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(HarnessTheme.secondaryText)
+                                Text(URL(fileURLWithPath: rootPath).lastPathComponent)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(HarnessTheme.secondaryText)
+                                    .lineLimit(1)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.top, 4)
+                        }
+
+                        FileBrowserSidebarView(
+                            workspacePath: rootPath,
+                            selectedPath: viewModel.openFileTabs.first(where: { $0.id == viewModel.selectedFileTabID })?.path
+                        ) { filePath in
+                            panelState.showingTreeWhenFileOpen = false
+                            viewModel.openFile(at: filePath)
+                        }
+                    }
+                }
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 6)

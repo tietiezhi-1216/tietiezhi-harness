@@ -1,0 +1,395 @@
+import AppKit
+import Foundation
+import TietiezhiHarnessCore
+
+/// Multi-project workspace, Antigravity/OpenCode display mode, drag-and-drop ordering,
+/// and virtual-scratch standalone conversation management for `AppViewModel`.
+extension AppViewModel {
+    private static let sidebarPreferencesKey = "TietiezhiHarness.SidebarPreferences.v1"
+
+    /// Dedicated virtual workspace folder for Antigravity-style standalone conversations
+    /// not attached to any specific project folder.
+    public static var scratchWorkspacePath: String {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+        let dir = appSupport
+            .appendingPathComponent("TietiezhiHarness", isDirectory: true)
+            .appendingPathComponent("ScratchWorkspace", isDirectory: true)
+        return SidebarProject.standardize(dir.path)
+    }
+
+    private static func ensureScratchWorkspaceDirectory() {
+        try? FileManager.default.createDirectory(
+            at: URL(fileURLWithPath: scratchWorkspacePath, isDirectory: true),
+            withIntermediateDirectories: true
+        )
+    }
+
+    // MARK: - Persistence & Sync
+
+    public func loadSidebarPreferences() {
+        guard let data = UserDefaults.standard.data(forKey: Self.sidebarPreferencesKey),
+              let snap = try? JSONDecoder().decode(SidebarPreferencesSnapshot.self, from: data) else {
+            return
+        }
+        sidebarProjects = snap.projects
+        projectDisplayStyle = snap.displayStyle
+        projectSortOrder = snap.sortOrder
+        projectFilter = snap.filter
+        isProjectsSectionCollapsed = snap.isProjectsSectionCollapsed
+        isStandaloneSectionCollapsed = snap.isStandaloneSectionCollapsed
+        showStandaloneConversationsSection = snap.showStandaloneSection
+    }
+
+    public func saveSidebarPreferences() {
+        let snap = SidebarPreferencesSnapshot(
+            projects: sidebarProjects,
+            displayStyle: projectDisplayStyle,
+            sortOrder: projectSortOrder,
+            filter: projectFilter,
+            isProjectsSectionCollapsed: isProjectsSectionCollapsed,
+            isStandaloneSectionCollapsed: isStandaloneSectionCollapsed,
+            showStandaloneSection: showStandaloneConversationsSection
+        )
+        if let data = try? JSONEncoder().encode(snap) {
+            UserDefaults.standard.set(data, forKey: Self.sidebarPreferencesKey)
+        }
+    }
+
+    /// Ensures the active workspace and every non-scratch historical conversation belongs to a `SidebarProject`.
+    public func syncProjectsWithConversations() {
+        let scratch = Self.scratchWorkspacePath
+        var mutated = false
+
+        let normalizedActive = SidebarProject.standardize(workspacePath)
+        if normalizedActive != scratch && !sidebarProjects.contains(where: { $0.owns(workspacePath: normalizedActive) }) {
+            sidebarProjects.append(SidebarProject(rootPaths: [normalizedActive], sortOrder: sidebarProjects.count))
+            mutated = true
+        }
+
+        for conv in conversations {
+            let path = SidebarProject.standardize(conv.workspacePath)
+            guard path != scratch else { continue }
+            if !sidebarProjects.contains(where: { $0.owns(workspacePath: path) }) {
+                sidebarProjects.append(SidebarProject(rootPaths: [path], sortOrder: sidebarProjects.count))
+                mutated = true
+            }
+        }
+
+        if selectedProjectID == nil, normalizedActive != scratch {
+            selectedProjectID = sidebarProjects.first(where: { $0.owns(workspacePath: normalizedActive) })?.id
+        }
+        if mutated {
+            reindexProjectSortOrders()
+            saveSidebarPreferences()
+        }
+    }
+
+    // MARK: - Queries & Grouping
+
+    public var activeProject: SidebarProject? {
+        if let id = selectedProjectID, let match = sidebarProjects.first(where: { $0.id == id }) {
+            return match
+        }
+        let normalized = SidebarProject.standardize(workspacePath)
+        guard normalized != Self.scratchWorkspacePath else { return nil }
+        return sidebarProjects.first(where: { $0.owns(workspacePath: normalized) })
+    }
+
+    public var isActiveConversationStandalone: Bool {
+        guard let conv = activeConversation else {
+            return SidebarProject.standardize(workspacePath) == Self.scratchWorkspacePath
+        }
+        let path = SidebarProject.standardize(conv.workspacePath)
+        return path == Self.scratchWorkspacePath || !sidebarProjects.contains(where: { $0.owns(workspacePath: path) })
+    }
+
+    public var activeWorkspaceDisplayName: String {
+        if isActiveConversationStandalone {
+            return "独立对话"
+        }
+        if let project = activeProject {
+            return project.isMultiFolderWorkspace ? "\(project.name) (\(project.rootPaths.count))" : project.name
+        }
+        return URL(fileURLWithPath: workspacePath).lastPathComponent
+    }
+
+    public func conversations(for project: SidebarProject) -> [Conversation] {
+        conversations.filter { project.owns(workspacePath: $0.workspacePath) }
+    }
+
+    public var standaloneConversations: [Conversation] {
+        let scratch = Self.scratchWorkspacePath
+        return conversations.filter { conv in
+            let path = SidebarProject.standardize(conv.workspacePath)
+            if path == scratch { return true }
+            return !sidebarProjects.contains(where: { $0.owns(workspacePath: path) })
+        }
+    }
+
+    public var displayedSidebarProjects: [SidebarProject] {
+        let filtered: [SidebarProject]
+        switch projectFilter {
+        case .all:
+            filtered = sidebarProjects
+        case .withConversations:
+            filtered = sidebarProjects.filter { !conversations(for: $0).isEmpty }
+        }
+
+        switch projectSortOrder {
+        case .manual:
+            return filtered.sorted { lhs, rhs in
+                if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+        case .recentActivity:
+            return filtered.sorted { lhs, rhs in
+                let lDate = conversations(for: lhs).first?.updatedAt ?? .distantPast
+                let rDate = conversations(for: rhs).first?.updatedAt ?? .distantPast
+                if lDate != rDate { return lDate > rDate }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+        case .nameAscending:
+            return filtered.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+    }
+
+    // MARK: - Project & Section Actions
+
+    public func setProjectDisplayStyle(_ style: SidebarProjectDisplayStyle) {
+        projectDisplayStyle = style
+        saveSidebarPreferences()
+    }
+
+    public func setProjectSortOrder(_ order: SidebarProjectSortOrder) {
+        projectSortOrder = order
+        saveSidebarPreferences()
+    }
+
+    public func setProjectFilter(_ filter: SidebarProjectFilter) {
+        projectFilter = filter
+        saveSidebarPreferences()
+    }
+
+    public func toggleProjectsSectionCollapsed() {
+        isProjectsSectionCollapsed.toggle()
+        saveSidebarPreferences()
+    }
+
+    public func toggleStandaloneSectionCollapsed() {
+        isStandaloneSectionCollapsed.toggle()
+        saveSidebarPreferences()
+    }
+
+    public func toggleShowStandaloneSection() {
+        showStandaloneConversationsSection.toggle()
+        saveSidebarPreferences()
+    }
+
+    public func toggleProjectCollapsed(_ projectID: UUID) {
+        guard let idx = sidebarProjects.firstIndex(where: { $0.id == projectID }) else { return }
+        sidebarProjects[idx].isCollapsed.toggle()
+        saveSidebarPreferences()
+    }
+
+    public func setAllProjectsCollapsed(_ collapsed: Bool) {
+        for idx in sidebarProjects.indices {
+            sidebarProjects[idx].isCollapsed = collapsed
+        }
+        isProjectsSectionCollapsed = false
+        saveSidebarPreferences()
+    }
+
+    public func addProjectFromFolderPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "添加项目文件夹"
+        panel.prompt = "添加项目"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = URL(fileURLWithPath: workspacePath)
+        if panel.runModal() == .OK, let url = panel.url {
+            addOrAttachFolder(path: url.path, toProjectID: nil)
+        }
+    }
+
+    public func createMultiFolderWorkspaceFromPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "新建多文件夹工作区（可按住 ⌘ 多选文件夹）"
+        panel.prompt = "创建工作区"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = URL(fileURLWithPath: workspacePath)
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+
+        let paths = SidebarProject.normalizePaths(panel.urls.map(\.path))
+        guard let first = paths.first else { return }
+        let name: String
+        if paths.count == 1 {
+            name = URL(fileURLWithPath: first).lastPathComponent
+        } else {
+            let base = URL(fileURLWithPath: first).lastPathComponent
+            name = "\(base) 工作区"
+        }
+        let project = SidebarProject(name: name, rootPaths: paths, isCollapsed: false, sortOrder: sidebarProjects.count)
+        sidebarProjects.append(project)
+        reindexProjectSortOrders()
+        selectedProjectID = project.id
+        workspacePath = project.primaryPath
+        isProjectsSectionCollapsed = false
+        saveSidebarPreferences()
+        statusNotice = "已创建工作区「\(project.name)」（\(paths.count) 个目录）"
+    }
+
+    public func addFolderToProject(_ projectID: UUID) {
+        guard let project = sidebarProjects.first(where: { $0.id == projectID }) else { return }
+        let panel = NSOpenPanel()
+        panel.title = "向「\(project.name)」添加文件夹"
+        panel.prompt = "添加到工作区"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = URL(fileURLWithPath: project.primaryPath.isEmpty ? workspacePath : project.primaryPath)
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            addOrAttachFolder(path: url.path, toProjectID: projectID)
+        }
+    }
+
+    public func addOrAttachFolder(path: String, toProjectID targetProjectID: UUID? = nil) {
+        let clean = SidebarProject.standardize(path)
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: clean, isDirectory: &isDir), isDir.boolValue else { return }
+
+        if let targetProjectID, let idx = sidebarProjects.firstIndex(where: { $0.id == targetProjectID }) {
+            if !sidebarProjects[idx].owns(workspacePath: clean) {
+                sidebarProjects[idx].rootPaths.append(clean)
+                sidebarProjects[idx].isCollapsed = false
+                saveSidebarPreferences()
+                statusNotice = "已将「\(URL(fileURLWithPath: clean).lastPathComponent)」加入「\(sidebarProjects[idx].name)」"
+            }
+            selectedProjectID = targetProjectID
+            workspacePath = clean
+            return
+        }
+
+        if let existingIdx = sidebarProjects.firstIndex(where: { $0.owns(workspacePath: clean) }) {
+            sidebarProjects[existingIdx].isCollapsed = false
+            selectedProjectID = sidebarProjects[existingIdx].id
+            workspacePath = clean
+            isProjectsSectionCollapsed = false
+            saveSidebarPreferences()
+            return
+        }
+
+        let created = SidebarProject(rootPaths: [clean], isCollapsed: false, sortOrder: sidebarProjects.count)
+        sidebarProjects.append(created)
+        reindexProjectSortOrders()
+        selectedProjectID = created.id
+        workspacePath = clean
+        isProjectsSectionCollapsed = false
+        saveSidebarPreferences()
+        statusNotice = "已添加项目「\(created.name)」"
+    }
+
+    public func renameProject(_ projectID: UUID, name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let idx = sidebarProjects.firstIndex(where: { $0.id == projectID }) else { return }
+        sidebarProjects[idx].name = trimmed
+        saveSidebarPreferences()
+    }
+
+    public func removeProject(_ projectID: UUID) {
+        sidebarProjects.removeAll { $0.id == projectID }
+        reindexProjectSortOrders()
+        if selectedProjectID == projectID {
+            selectedProjectID = sidebarProjects.first?.id
+            if let next = sidebarProjects.first {
+                workspacePath = next.primaryPath
+            }
+        }
+        saveSidebarPreferences()
+    }
+
+    public func moveProject(draggedID: UUID, targetID: UUID) {
+        guard draggedID != targetID,
+              let fromIdx = sidebarProjects.firstIndex(where: { $0.id == draggedID }),
+              let toIdx = sidebarProjects.firstIndex(where: { $0.id == targetID }) else {
+            return
+        }
+        let item = sidebarProjects.remove(at: fromIdx)
+        sidebarProjects.insert(item, at: toIdx)
+        projectSortOrder = .manual
+        reindexProjectSortOrders()
+        saveSidebarPreferences()
+    }
+
+    private func reindexProjectSortOrders() {
+        for idx in sidebarProjects.indices {
+            sidebarProjects[idx].sortOrder = idx
+        }
+    }
+
+    // MARK: - Creating Project & Standalone Conversations
+
+    public func createNewConversation(inProjectID projectID: UUID?, switchToChat: Bool = true) async {
+        guard let store else { return }
+        let targetPath: String
+        if let projectID, let project = sidebarProjects.first(where: { $0.id == projectID }), !project.primaryPath.isEmpty {
+            targetPath = project.primaryPath
+            selectedProjectID = project.id
+            workspacePath = project.primaryPath
+            if let idx = sidebarProjects.firstIndex(where: { $0.id == project.id }), sidebarProjects[idx].isCollapsed {
+                sidebarProjects[idx].isCollapsed = false
+                saveSidebarPreferences()
+            }
+            if isProjectsSectionCollapsed {
+                isProjectsSectionCollapsed = false
+                saveSidebarPreferences()
+            }
+        } else {
+            Self.ensureScratchWorkspaceDirectory()
+            targetPath = Self.scratchWorkspacePath
+            selectedProjectID = nil
+            workspacePath = targetPath
+            if isStandaloneSectionCollapsed {
+                isStandaloneSectionCollapsed = false
+                saveSidebarPreferences()
+            }
+        }
+
+        let agent = agents.first { $0.id == AgentProfile.defaultDeveloperID } ?? agents.first
+        let vendor = enabledModelVendors.first ?? (agent?.defaultVendor ?? .openai)
+        let modelID = (vendor == agent?.defaultVendor)
+            ? (agent?.defaultModelID ?? ModelCatalog.defaultModel(for: vendor).id)
+            : ModelCatalog.defaultModel(for: vendor).id
+
+        do {
+            let created = try await store.createConversation(
+                title: "新对话",
+                workspacePath: targetPath,
+                agentID: agent?.id ?? AgentProfile.defaultDeveloperID,
+                vendor: vendor,
+                modelID: modelID,
+                thinkingLevel: agent?.defaultThinkingLevel ?? .medium
+            )
+            conversations.insert(created, at: 0)
+            messagesByConversation[created.id] = []
+            selectedConversationID = created.id
+            if switchToChat {
+                isShowingAutomations = false
+                activeDetailTab = .chat
+            }
+        } catch {
+            statusNotice = "新建对话失败：\(error.localizedDescription)"
+        }
+    }
+
+    public func createStandaloneConversation() async {
+        await createNewConversation(inProjectID: nil, switchToChat: true)
+    }
+}

@@ -1,35 +1,42 @@
+import AppKit
 import SwiftUI
 import TietiezhiHarnessCore
+import UniformTypeIdentifiers
 
 @MainActor
 private final class SidebarUIState: ObservableObject {
     @Published var hoveredRowID: String?
+    @Published var draggingProjectID: UUID?
 }
 
-/// Minimal native macOS 26 left sidebar:
-/// - Top-left app brand title (`Tietiezhi Harness` + transparent octopus mascot).
-/// - Unified 18px icon-column alignment grid across title, primary nav, workspace folder header, conversations, and Settings.
-/// - Primary nav strictly contains ONLY "新建对话" and "定时自动化".
-/// - Zero bottom divider line (floating cleanly like Antigravity / OpenCode).
+/// Native macOS 26 multi-project & standalone-conversation sidebar:
+/// - Top-left brand title (`Tietiezhi Harness` + transparent octopus mascot) on a unified 18px left grid.
+/// - Pinned primary nav containing strictly ONLY "新建对话" & "定时自动化".
+/// - Collapsible `项目` section supporting BOTH Antigravity Folder style (default, multi-folder workspaces)
+///   and OpenCode Project Logo style (local project icons + vertical thread guide), with per-project collapse,
+///   drag-and-drop project reordering, Finder folder drops, `+` add/create menu, and customize/sort/filter menu.
+/// - Collapsible `对话` section for standalone conversations backed by a virtual scratch workspace (Antigravity style).
+/// - Divider-free borderless bottom Settings footer.
 public struct WorkspaceSidebarView: View {
     @Bindable var viewModel: AppViewModel
     let onOpenSettings: (SettingsTab) -> Void
     let onRequestRename: (Conversation) -> Void
+    let onRequestRenameProject: (SidebarProject) -> Void
 
     @StateObject private var ui = SidebarUIState()
+    @StateObject private var addProjectAnchor = NativeMenuAnchorBox()
+    @StateObject private var customizeAnchor = NativeMenuAnchorBox()
 
     public init(
         viewModel: AppViewModel,
         onOpenSettings: @escaping (SettingsTab) -> Void,
-        onRequestRename: @escaping (Conversation) -> Void
+        onRequestRename: @escaping (Conversation) -> Void,
+        onRequestRenameProject: @escaping (SidebarProject) -> Void = { _ in }
     ) {
         self.viewModel = viewModel
         self.onOpenSettings = onOpenSettings
         self.onRequestRename = onRequestRename
-    }
-
-    private var workspaceName: String {
-        URL(fileURLWithPath: viewModel.workspacePath).lastPathComponent
+        self.onRequestRenameProject = onRequestRenameProject
     }
 
     private var enabledVendorCount: Int {
@@ -83,55 +90,25 @@ public struct WorkspaceSidebarView: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.bottom, 12)
+            .padding(.bottom, 14)
 
-            // 2. Workspace Directory Header + Conversations (same 18px leading icon column)
+            // 2. Scrollable Collapsible `项目` + `对话` Sections
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    Button {
-                        viewModel.chooseWorkspaceFolder()
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "folder")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 18, alignment: .center)
-                            Text(workspaceName)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer(minLength: 4)
-                            if ui.hoveredRowID == "workspace-header" {
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5.5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(ui.hoveredRowID == "workspace-header" ? HarnessTheme.hoverRowFill : Color.clear)
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { hovering in ui.hoveredRowID = hovering ? "workspace-header" : nil }
-                    .help("点击切换当前工作区目录：\(viewModel.workspacePath)")
+                VStack(alignment: .leading, spacing: 14) {
+                    projectsSection
 
-                    ForEach(viewModel.conversations) { conv in
-                        conversationRow(conv)
+                    if viewModel.showStandaloneConversationsSection {
+                        standaloneSection
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.bottom, 12)
+                .padding(.bottom, 14)
             }
             .scrollIndicators(.hidden)
             .scrollContentBackground(.hidden)
             .scrollEdgeEffectStyle(.none, for: .all)
 
-            // 3. Borderless Settings Footer (ZERO divider line above, unified 18px left icon grid)
+            // 3. Borderless Settings Footer (ZERO divider line above)
             HStack(spacing: 8) {
                 Button {
                     onOpenSettings(.providers)
@@ -182,6 +159,346 @@ public struct WorkspaceSidebarView: View {
         }
     }
 
+    // MARK: - Collapsible `项目` Section
+
+    private var projectsSection: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        viewModel.toggleProjectsSectionCollapsed()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("项目")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        if viewModel.isProjectsSectionCollapsed || ui.hoveredRowID == "section-projects" {
+                            Image(systemName: viewModel.isProjectsSectionCollapsed ? "chevron.right" : "chevron.down")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .padding(.vertical, 3)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("折叠或展开项目列表")
+
+                Spacer()
+
+                Button {
+                    presentAddProjectMenu()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(addProjectAnchor.isHovered ? HarnessTheme.hoverRowFill : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in addProjectAnchor.isHovered = hovering }
+                .background(NativeMenuAnchorView(box: addProjectAnchor))
+                .help("添加项目文件夹或创建多文件夹工作区")
+
+                Button {
+                    presentCustomizeSidebarMenu()
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(viewModel.projectFilter != .all ? HarnessTheme.mintAccent : .secondary)
+                        .frame(width: 22, height: 22)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(customizeAnchor.isHovered ? HarnessTheme.hoverRowFill : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in customizeAnchor.isHovered = hovering }
+                .background(NativeMenuAnchorView(box: customizeAnchor))
+                .help("自定义边栏：切换样式、排序、筛选与折叠")
+            }
+            .padding(.horizontal, 8)
+            .onHover { hovering in ui.hoveredRowID = hovering ? "section-projects" : nil }
+            .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+                handleFolderDropToAddProject(providers)
+            }
+
+            if !viewModel.isProjectsSectionCollapsed {
+                if viewModel.displayedSidebarProjects.isEmpty {
+                    Button {
+                        viewModel.addProjectFromFolderPanel()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "folder.badge.plus")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 18, alignment: .center)
+                            Text(viewModel.projectFilter == .withConversations ? "暂无包含对话的项目" : "点击添加项目文件夹…")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.tertiary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    ForEach(viewModel.displayedSidebarProjects) { project in
+                        SidebarProjectRowView(
+                            viewModel: viewModel,
+                            project: project,
+                            hoveredRowID: $ui.hoveredRowID,
+                            draggingProjectID: $ui.draggingProjectID,
+                            onRequestRenameConversation: onRequestRename,
+                            onRequestRenameProject: onRequestRenameProject
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Collapsible `对话` Section (Antigravity Standalone Conversations)
+
+    private var standaloneSection: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        viewModel.toggleStandaloneSectionCollapsed()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("对话")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        if viewModel.isStandaloneSectionCollapsed || ui.hoveredRowID == "section-standalone" {
+                            Image(systemName: viewModel.isStandaloneSectionCollapsed ? "chevron.right" : "chevron.down")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .padding(.vertical, 3)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("折叠或展开独立对话（使用虚拟工作区）")
+
+                Spacer()
+
+                Button {
+                    Task { await viewModel.createStandaloneConversation() }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(ui.hoveredRowID == "standalone-add" ? HarnessTheme.hoverRowFill : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in ui.hoveredRowID = hovering ? "standalone-add" : nil }
+                .help("新建独立对话（不绑定本地项目，运行于独立虚拟目录）")
+            }
+            .padding(.horizontal, 8)
+            .onHover { hovering in ui.hoveredRowID = hovering ? "section-standalone" : nil }
+
+            if !viewModel.isStandaloneSectionCollapsed {
+                if viewModel.standaloneConversations.isEmpty {
+                    Text("点击右侧 + 开始独立对话")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                } else {
+                    VStack(spacing: 1) {
+                        ForEach(viewModel.standaloneConversations) { conv in
+                            SidebarConversationRowView(
+                                viewModel: viewModel,
+                                conversation: conv,
+                                indented: false,
+                                showVendorLogo: false,
+                                hoveredRowID: $ui.hoveredRowID,
+                                onRequestRename: onRequestRename
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Native macOS 26 Sidebar Action Menus
+
+    private func presentAddProjectMenu() {
+        guard let anchorView = addProjectAnchor.anchorView else { return }
+        let dispatcher = MenuActionDispatcher()
+        let menu = NSMenu(title: "添加项目")
+        menu.autoenablesItems = false
+        menu.appearance = anchorView.effectiveAppearance
+
+        let addSingle = NSMenuItem(
+            title: "添加项目文件夹…",
+            action: #selector(MenuActionDispatcher.invoke(_:)),
+            keyEquivalent: ""
+        )
+        addSingle.target = dispatcher
+        addSingle.image = NSImage(systemSymbolName: "folder.badge.plus", accessibilityDescription: nil)
+        addSingle.representedObject = MenuClosureAction {
+            viewModel.addProjectFromFolderPanel()
+        }
+        menu.addItem(addSingle)
+
+        let addMulti = NSMenuItem(
+            title: "新建多文件夹工作区…",
+            action: #selector(MenuActionDispatcher.invoke(_:)),
+            keyEquivalent: ""
+        )
+        addMulti.target = dispatcher
+        addMulti.image = NSImage(systemSymbolName: "rectangle.stack.badge.plus", accessibilityDescription: nil)
+        addMulti.representedObject = MenuClosureAction {
+            viewModel.createMultiFolderWorkspaceFromPanel()
+        }
+        menu.addItem(addMulti)
+
+        let point = NSPoint(x: 0, y: anchorView.isFlipped ? anchorView.bounds.height + 4 : -4)
+        _ = withExtendedLifetime(dispatcher) {
+            menu.popUp(positioning: nil, at: point, in: anchorView)
+        }
+    }
+
+    private func presentCustomizeSidebarMenu() {
+        guard let anchorView = customizeAnchor.anchorView else { return }
+        let dispatcher = MenuActionDispatcher()
+        let menu = NSMenu(title: "自定义边栏")
+        menu.autoenablesItems = false
+        menu.appearance = anchorView.effectiveAppearance
+
+        menu.addItem(.sectionHeader(title: "项目展示样式"))
+        for style in SidebarProjectDisplayStyle.allCases {
+            let item = NSMenuItem(
+                title: style.displayName,
+                action: #selector(MenuActionDispatcher.invoke(_:)),
+                keyEquivalent: ""
+            )
+            item.target = dispatcher
+            item.state = viewModel.projectDisplayStyle == style ? .on : .off
+            item.representedObject = MenuClosureAction {
+                withAnimation(.easeInOut(duration: 0.14)) {
+                    viewModel.setProjectDisplayStyle(style)
+                }
+            }
+            menu.addItem(item)
+        }
+
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: "项目排序"))
+        for order in SidebarProjectSortOrder.allCases {
+            let item = NSMenuItem(
+                title: order.displayName,
+                action: #selector(MenuActionDispatcher.invoke(_:)),
+                keyEquivalent: ""
+            )
+            item.target = dispatcher
+            item.state = viewModel.projectSortOrder == order ? .on : .off
+            item.representedObject = MenuClosureAction {
+                withAnimation(.easeInOut(duration: 0.14)) {
+                    viewModel.setProjectSortOrder(order)
+                }
+            }
+            menu.addItem(item)
+        }
+
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: "筛选与折叠"))
+        for filter in SidebarProjectFilter.allCases {
+            let item = NSMenuItem(
+                title: filter.displayName,
+                action: #selector(MenuActionDispatcher.invoke(_:)),
+                keyEquivalent: ""
+            )
+            item.target = dispatcher
+            item.state = viewModel.projectFilter == filter ? .on : .off
+            item.representedObject = MenuClosureAction {
+                viewModel.setProjectFilter(filter)
+            }
+            menu.addItem(item)
+        }
+
+        let expandAll = NSMenuItem(
+            title: "展开全部项目",
+            action: #selector(MenuActionDispatcher.invoke(_:)),
+            keyEquivalent: ""
+        )
+        expandAll.target = dispatcher
+        expandAll.representedObject = MenuClosureAction {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                viewModel.setAllProjectsCollapsed(false)
+            }
+        }
+        menu.addItem(expandAll)
+
+        let collapseAll = NSMenuItem(
+            title: "折叠全部项目",
+            action: #selector(MenuActionDispatcher.invoke(_:)),
+            keyEquivalent: ""
+        )
+        collapseAll.target = dispatcher
+        collapseAll.representedObject = MenuClosureAction {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                viewModel.setAllProjectsCollapsed(true)
+            }
+        }
+        menu.addItem(collapseAll)
+
+        menu.addItem(.separator())
+        let toggleStandalone = NSMenuItem(
+            title: "显示独立「对话」分区",
+            action: #selector(MenuActionDispatcher.invoke(_:)),
+            keyEquivalent: ""
+        )
+        toggleStandalone.target = dispatcher
+        toggleStandalone.state = viewModel.showStandaloneConversationsSection ? .on : .off
+        toggleStandalone.representedObject = MenuClosureAction {
+            viewModel.toggleShowStandaloneSection()
+        }
+        menu.addItem(toggleStandalone)
+
+        let point = NSPoint(x: 0, y: anchorView.isFlipped ? anchorView.bounds.height + 4 : -4)
+        _ = withExtendedLifetime(dispatcher) {
+            menu.popUp(positioning: nil, at: point, in: anchorView)
+        }
+    }
+
+    private func handleFolderDropToAddProject(_ providers: [NSItemProvider]) -> Bool {
+        guard !providers.isEmpty else { return false }
+        for provider in providers {
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                let url: URL?
+                if let data = item as? Data {
+                    url = URL(dataRepresentation: data, relativeTo: nil)
+                } else {
+                    url = item as? URL
+                }
+                guard let path = url?.path else { return }
+                Task { @MainActor in
+                    viewModel.addOrAttachFolder(path: path, toProjectID: nil)
+                }
+            }
+        }
+        return true
+    }
+
     private func sidebarNavRow(
         id: String,
         icon: String,
@@ -220,68 +537,5 @@ public struct WorkspaceSidebarView: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering in ui.hoveredRowID = hovering ? id : nil }
-    }
-
-    private func conversationRow(_ conv: Conversation) -> some View {
-        let isSelected = !viewModel.isShowingAutomations && viewModel.selectedConversationID == conv.id
-        let isRunning = viewModel.runningConversationIDs.contains(conv.id)
-        let rowID = "conv-\(conv.id.uuidString)"
-
-        return Button {
-            Task { await viewModel.selectConversation(conv.id) }
-        } label: {
-            HStack(spacing: 8) {
-                Group {
-                    if isRunning {
-                        ProgressView()
-                            .scaleEffect(0.42)
-                    } else {
-                        VendorLogoView(vendor: conv.vendor, size: 14)
-                    }
-                }
-                .frame(width: 18, height: 14, alignment: .center)
-
-                Text(conv.title)
-                    .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
-                    .foregroundStyle(isSelected ? .primary : .secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-
-                Spacer(minLength: 4)
-
-                Text(relativeTime(conv.updatedAt))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize()
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6.5)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(
-                        isSelected
-                            ? HarnessTheme.selectedRowFill
-                            : (ui.hoveredRowID == rowID ? HarnessTheme.hoverRowFill : Color.clear)
-                    )
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in ui.hoveredRowID = hovering ? rowID : nil }
-        .contextMenu {
-            Button("重命名") { onRequestRename(conv) }
-            Divider()
-            Button("删除对话", role: .destructive) {
-                Task { await viewModel.deleteConversation(id: conv.id) }
-            }
-        }
-    }
-
-    private func relativeTime(_ date: Date) -> String {
-        let sec = Int(Date().timeIntervalSince(date))
-        if sec < 60 { return "刚刚" }
-        if sec < 3600 { return "\(sec / 60)m" }
-        if sec < 86_400 { return "\(sec / 3600)h" }
-        return "\(sec / 86_400)d"
     }
 }

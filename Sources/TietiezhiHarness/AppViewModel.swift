@@ -62,6 +62,14 @@ public final class AppViewModel {
     public let notificationService = UserNotificationService()
 
     public var workspacePath: String
+    public var sidebarProjects: [SidebarProject] = []
+    public var selectedProjectID: UUID?
+    public var projectDisplayStyle: SidebarProjectDisplayStyle = .antigravityFolder
+    public var projectSortOrder: SidebarProjectSortOrder = .manual
+    public var projectFilter: SidebarProjectFilter = .all
+    public var isProjectsSectionCollapsed = false
+    public var isStandaloneSectionCollapsed = false
+    public var showStandaloneConversationsSection = true
     public var conversations: [Conversation] = []
     public var selectedConversationID: UUID?
     public var messagesByConversation: [UUID: [ChatMessage]] = [:]
@@ -128,6 +136,7 @@ public final class AppViewModel {
         let valid = FileManager.default.fileExists(atPath: candidate, isDirectory: &isDir) && isDir.boolValue
         self.workspacePath = valid ? candidate : FileManager.default.homeDirectoryForCurrentUser.path
         self.isOllamaExplicitlyEnabled = UserDefaults.standard.bool(forKey: Self.ollamaEnabledDefaultsKey)
+        loadSidebarPreferences()
     }
 
     public func bootstrap(isSmokeMode: Bool = false) async {
@@ -149,6 +158,7 @@ public final class AppViewModel {
             let scheduler = AutomationScheduler(store: openedStore, agentRunner: runner, pollIntervalSeconds: 15.0)
             self.store = openedStore; self.agentRunner = runner; self.automationScheduler = scheduler
             try await reloadAllFromStore(); refreshDiscoveredCredentials()
+            syncProjectsWithConversations()
             if conversations.isEmpty { await createNewConversation(switchToChat: false) }
             else if selectedConversationID == nil { await selectConversation(conversations[0].id) }
             subscribeToRunnerEvents(runner)
@@ -224,29 +234,23 @@ public final class AppViewModel {
     }
 
     public func setWorkspacePath(_ newPath: String) {
-        workspacePath = newPath
-        UserDefaults.standard.set(newPath, forKey: Self.workspaceDefaultsKey)
+        let normalized = SidebarProject.standardize(newPath)
+        workspacePath = normalized
+        if normalized != Self.scratchWorkspacePath {
+            UserDefaults.standard.set(normalized, forKey: Self.workspaceDefaultsKey)
+            if let existing = sidebarProjects.first(where: { $0.owns(workspacePath: normalized) }) {
+                selectedProjectID = existing.id
+            } else {
+                addOrAttachFolder(path: normalized, toProjectID: nil)
+            }
+        } else {
+            selectedProjectID = nil
+        }
         if isTerminalDrawerVisible { restartTerminal() }
     }
 
     public func createNewConversation(switchToChat: Bool = true) async {
-        guard let store else { return }
-        let agent = agents.first { $0.id == AgentProfile.defaultDeveloperID } ?? agents.first
-        let vendor = agent?.defaultVendor ?? .openai
-        do {
-            let created = try await store.createConversation(
-                title: "新对话", workspacePath: workspacePath,
-                agentID: agent?.id ?? AgentProfile.defaultDeveloperID, vendor: vendor,
-                modelID: agent?.defaultModelID ?? ModelCatalog.defaultModel(for: vendor).id,
-                thinkingLevel: agent?.defaultThinkingLevel ?? .medium
-            )
-            conversations.insert(created, at: 0); messagesByConversation[created.id] = []
-            selectedConversationID = created.id
-            if switchToChat {
-                isShowingAutomations = false
-                activeDetailTab = .chat
-            }
-        } catch { statusNotice = "新建对话失败：\(error.localizedDescription)" }
+        await createNewConversation(inProjectID: selectedProjectID, switchToChat: switchToChat)
     }
 
     public func selectConversation(_ id: UUID) async {
@@ -257,6 +261,18 @@ public final class AppViewModel {
         if !conversations.contains(where: { $0.id == id }),
            let loadedConv = try? await store.loadConversation(id: id) {
             conversations.insert(loadedConv, at: 0)
+        }
+        if let conv = conversations.first(where: { $0.id == id }) {
+            let convPath = SidebarProject.standardize(conv.workspacePath)
+            if convPath == Self.scratchWorkspacePath {
+                selectedProjectID = nil
+                workspacePath = Self.scratchWorkspacePath
+            } else {
+                workspacePath = convPath
+                if let match = sidebarProjects.first(where: { $0.owns(workspacePath: convPath) }) {
+                    selectedProjectID = match.id
+                }
+            }
         }
         if messagesByConversation[id] == nil,
            let loadedMsgs = try? await store.listMessages(conversationID: id, includeCompacted: true) {

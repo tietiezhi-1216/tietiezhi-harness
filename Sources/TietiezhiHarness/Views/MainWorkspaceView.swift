@@ -5,6 +5,8 @@ import TietiezhiHarnessCore
 private final class WorkspaceDialogState: ObservableObject {
     @Published var renamingConversation: Conversation?
     @Published var renameDraft = ""
+    @Published var renamingProject: SidebarProject?
+    @Published var projectRenameDraft = ""
     @Published var columnVisibility: NavigationSplitViewVisibility = .all
 }
 
@@ -43,7 +45,7 @@ public struct MainWorkspaceView: View {
     }
 
     private var workspaceBasename: String {
-        URL(fileURLWithPath: viewModel.workspacePath).lastPathComponent
+        viewModel.activeWorkspaceDisplayName
     }
 
     public var body: some View {
@@ -57,6 +59,10 @@ public struct MainWorkspaceView: View {
                 onRequestRename: { conv in
                     dialogState.renameDraft = conv.title
                     dialogState.renamingConversation = conv
+                },
+                onRequestRenameProject: { project in
+                    dialogState.projectRenameDraft = project.name
+                    dialogState.renamingProject = project
                 }
             )
             .environment(\.colorScheme, colorScheme)
@@ -164,6 +170,20 @@ public struct MainWorkspaceView: View {
                     let title = dialogState.renameDraft
                     dialogState.renamingConversation = nil
                     Task { await viewModel.renameConversation(id: target.id, title: title) }
+                }
+            }
+        }
+        .alert("重命名项目", isPresented: Binding(
+            get: { dialogState.renamingProject != nil },
+            set: { if !$0 { dialogState.renamingProject = nil } }
+        )) {
+            TextField("新项目名称", text: $dialogState.projectRenameDraft)
+            Button("取消", role: .cancel) { dialogState.renamingProject = nil }
+            Button("保存") {
+                if let target = dialogState.renamingProject {
+                    let name = dialogState.projectRenameDraft
+                    dialogState.renamingProject = nil
+                    viewModel.renameProject(target.id, name: name)
                 }
             }
         }
