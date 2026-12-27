@@ -49,6 +49,24 @@ public struct MainWorkspaceView: View {
         viewModel.activeWorkspaceDisplayName
     }
 
+    private var isEditingFileInInspector: Bool {
+        viewModel.rightInspectorMode == .files
+            && viewModel.selectedFileTabID != nil
+            && !viewModel.openFileTabs.isEmpty
+    }
+
+    private var inspectorMinWidth: CGFloat {
+        (isEditingFileInInspector || viewModel.rightInspectorMode == .browser) ? 380 : 230
+    }
+
+    private var inspectorIdealWidth: CGFloat {
+        (isEditingFileInInspector || viewModel.rightInspectorMode == .browser) ? 480 : 260
+    }
+
+    private var inspectorMaxWidth: CGFloat {
+        (isEditingFileInInspector || viewModel.rightInspectorMode == .browser) ? 680 : 420
+    }
+
     public var body: some View {
         NavigationSplitView(columnVisibility: $dialogState.columnVisibility) {
             WorkspaceSidebarView(
@@ -69,7 +87,7 @@ public struct MainWorkspaceView: View {
                 }
             )
             .environment(\.colorScheme, colorScheme)
-            .navigationSplitViewColumnWidth(min: 220, ideal: 248, max: 300)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 244, max: 290)
         } detail: {
             VSplitView {
                 primaryStage
@@ -80,6 +98,7 @@ public struct MainWorkspaceView: View {
                         .frame(minHeight: 180, idealHeight: 240, maxHeight: 420)
                 }
             }
+            .frame(minWidth: 380)
             .background(HarnessTheme.canvasBackground.ignoresSafeArea(.container, edges: .top))
             .navigationTitle(detailTitle)
             .navigationSubtitle(workspaceBasename)
@@ -122,7 +141,11 @@ public struct MainWorkspaceView: View {
         .inspector(isPresented: inspectorBinding) {
             RightWorkspacePanelView(viewModel: viewModel)
                 .environment(\.colorScheme, colorScheme)
-                .inspectorColumnWidth(min: 300, ideal: 560, max: 860)
+                .inspectorColumnWidth(
+                    min: inspectorMinWidth,
+                    ideal: inspectorIdealWidth,
+                    max: inspectorMaxWidth
+                )
         }
         .overlay {
             if viewModel.isSettingsPresented {

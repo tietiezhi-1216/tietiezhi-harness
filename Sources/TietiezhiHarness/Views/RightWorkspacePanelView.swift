@@ -99,20 +99,25 @@ public struct RightWorkspacePanelView: View {
             if hasOpenFile {
                 HStack(spacing: 0) {
                     FileEditorView(viewModel: viewModel)
-                        .frame(minWidth: 240, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: 180, maxWidth: .infinity, maxHeight: .infinity)
+                        .layoutPriority(1)
 
                     if panelState.isFileTreeVisibleWhenEditing {
                         directoryTreeScroll
-                            .frame(width: 210)
+                            .frame(width: 186)
                             .background(HarnessTheme.subtleSurface.opacity(0.45))
+                            .clipped()
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
             } else {
                 directoryTreeScroll
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
     }
 
     private var directoryTreeScroll: some View {

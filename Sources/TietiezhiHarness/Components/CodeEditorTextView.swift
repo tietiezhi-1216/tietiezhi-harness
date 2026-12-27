@@ -15,7 +15,7 @@ struct CodeEditorTextView: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSScrollView()
+        let scrollView = CodeEditorScrollView()
         scrollView.borderType = .noBorder
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
@@ -23,6 +23,8 @@ struct CodeEditorTextView: NSViewRepresentable {
         scrollView.scrollerStyle = .overlay
         scrollView.drawsBackground = true
         scrollView.backgroundColor = editorBackgroundColor(isDark: isDark)
+        scrollView.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        scrollView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let textView = HighlightedNSTextView()
         textView.delegate = context.coordinator
@@ -43,7 +45,7 @@ struct CodeEditorTextView: NSViewRepresentable {
         textView.autoresizingMask = [.width]
         textView.textContainerInset = NSSize(width: 12, height: 12)
         textView.textContainer?.widthTracksTextView = true
-        textView.textContainer?.containerSize = NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude)
+        textView.textContainer?.containerSize = NSSize(width: 240, height: CGFloat.greatestFiniteMagnitude)
 
         textView.string = text
         scrollView.documentView = textView
@@ -140,5 +142,28 @@ final class HighlightedNSTextView: NSTextView {
             return true
         }
         return super.performKeyEquivalent(with: event)
+    }
+}
+
+/// Subclass preventing AppKit's `NSScrollView` from reporting a wide content-driven intrinsic width
+/// to SwiftUI's `.inspector` layout pass, and keeping `NSTextContainer` width locked to visible bounds.
+private final class CodeEditorScrollView: NSScrollView {
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
+    }
+
+    override func layout() {
+        super.layout()
+        guard let textView = documentView as? NSTextView else { return }
+        let visibleWidth = max(80, contentSize.width)
+        if abs(textView.frame.width - visibleWidth) >= 0.5 {
+            var f = textView.frame
+            f.size.width = visibleWidth
+            textView.frame = f
+        }
+        let containerWidth = max(60, visibleWidth - textView.textContainerInset.width * 2)
+        if let container = textView.textContainer, abs(container.containerSize.width - containerWidth) >= 0.5 {
+            container.containerSize = NSSize(width: containerWidth, height: .greatestFiniteMagnitude)
+        }
     }
 }

@@ -59,20 +59,37 @@ enum UIPreviewRenderer {
         viewModel.projectDisplayStyle = .antigravityFolder
         viewModel.isSettingsPresented = false
 
-        // 1. Main Workspace — JSON Syntax Highlighted Editor (LEFT) + Material Folder Tree (RIGHT) + White-Cursor Terminal
-        let sampleJSONPath = "\(primaryRepoPath)/changelog.json"
-        if FileManager.default.fileExists(atPath: sampleJSONPath) {
-            viewModel.openFile(at: sampleJSONPath)
+        // 1. Compact Window Stress Test (1120x740) — Long-line JSON Editor (LEFT) + Full Material Tree (RIGHT) + Full Sidebar + Chat
+        let longJSONContent = """
+        {
+          "projects": {
+            "/Users/tietiezhi/Library/Application Support/TietiezhiHarness/scratch-workspaces/1ebc1099-d6c8-465c-9bed-2282ac435e83/scratch-2026-12-27": {
+              "allowedTools": ["read_file", "write_file", "edit_file", "search_text", "run_shell"],
+              "hasTrustDialogAccepted": true,
+              "hasClaudeMdExternalIncludesApproved": false,
+              "grantLeadsTo": "/Users/tietiezhi/projects/tietiezhi",
+              "maxTokens": 128000
+            },
+            "/Users/tietiezhi/projects/earnly": {
+              "allowedTools": [],
+              "hasTrustDialogAccepted": true,
+              "mcpServers": ["github", "filesystem"]
+            }
+          }
         }
+        """
+        let sampleTab = OpenFileTab(path: "\(primaryRepoPath)/sample-config.json", content: longJSONContent)
+        viewModel.openFileTabs = [sampleTab]
+        viewModel.selectedFileTabID = sampleTab.id
         viewModel.rightInspectorMode = .files
-        viewModel.isTerminalDrawerVisible = true
+        viewModel.isTerminalDrawerVisible = false
         await render(
             MainWorkspaceView(viewModel: viewModel),
-            size: NSSize(width: 1320, height: 800),
+            size: NSSize(width: 1120, height: 740),
             appearance: .darkAqua,
             captureWindowFrame: true,
-            settleSeconds: 0.7,
-            to: dir.appendingPathComponent("01-workspace-editor-left-tree-right-terminal-dark.png")
+            settleSeconds: 0.6,
+            to: dir.appendingPathComponent("01-compact-1120-editor-left-tree-right-dark.png")
         )
 
         // 2. Main Workspace — Built-in Browser Start Page (Zero forced GitHub load!)

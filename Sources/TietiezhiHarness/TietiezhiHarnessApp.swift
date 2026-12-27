@@ -38,7 +38,7 @@ struct TietiezhiHarnessApp: App {
     var body: some Scene {
         WindowGroup("Tietiezhi Harness") {
             MainWorkspaceView(viewModel: viewModel)
-                .frame(minWidth: 960, minHeight: 620)
+                .frame(minWidth: 1040, minHeight: 620)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     viewModel.shutdown()
                 }
@@ -65,7 +65,7 @@ struct TietiezhiHarnessApp: App {
                     }
                 }
         }
-        .defaultSize(width: 1180, height: 760)
+        .defaultSize(width: 1260, height: 780)
         .commands {
             CommandGroup(replacing: .appSettings) {
                 Button("设置…") {

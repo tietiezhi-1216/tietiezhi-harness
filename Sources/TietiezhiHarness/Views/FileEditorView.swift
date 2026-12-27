@@ -114,7 +114,8 @@ public struct FileEditorView: View {
                         isDark: colorScheme == .dark,
                         onSave: { viewModel.saveSelectedFileTab() }
                     )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
                 }
             } else {
                 VStack(spacing: 8) {
@@ -129,6 +130,8 @@ public struct FileEditorView: View {
                 .background(HarnessTheme.codeBlockBackground)
             }
         }
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         .background(HarnessTheme.canvasBackground)
+        .clipped()
     }
 }
