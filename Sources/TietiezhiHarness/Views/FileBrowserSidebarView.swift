@@ -49,14 +49,14 @@ public struct FileBrowserSidebarView: View {
                     ProgressView().scaleEffect(0.5)
                     Text("读取目录中…")
                         .font(.system(size: 11.5))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(HarnessTheme.tertiaryText)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
             } else if state.rootEntries.isEmpty {
                 Text("目录为空")
                     .font(.system(size: 11.5))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(HarnessTheme.tertiaryText)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
             } else {
@@ -125,7 +125,7 @@ public struct FileBrowserSidebarView: View {
             let values = try? childURL.resourceValues(forKeys: keys)
             let isDir = values?.isDirectory ?? false
             if isDir && skippedDirectories.contains(name) { continue }
-            if name == ".DS_Store" { continue }
+            if name == ".git" || name == ".DS_Store" { continue }
             items.append(FileNodeItem(path: childURL.path, name: name, isDirectory: isDir))
         }
 
@@ -163,14 +163,14 @@ private struct FileTreeRow: View {
                     HStack(spacing: 5) {
                         Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                             .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(HarnessTheme.tertiaryText)
                             .frame(width: 10)
                         Image(systemName: isExpanded ? "folder.fill" : "folder")
                             .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(HarnessTheme.secondaryText)
                         Text(item.name)
                             .font(.system(size: 12))
-                            .foregroundStyle(.primary.opacity(0.9))
+                            .foregroundStyle(HarnessTheme.primaryText)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer(minLength: 0)
@@ -204,7 +204,7 @@ private struct FileTreeRow: View {
                     } else {
                         Text("加载中…")
                             .font(.system(size: 11))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(HarnessTheme.tertiaryText)
                             .padding(.leading, CGFloat(depth + 1) * 12 + 22)
                             .padding(.vertical, 3)
                     }
@@ -220,7 +220,7 @@ private struct FileTreeRow: View {
                             .foregroundStyle(iconInfo(for: item.name).color)
                         Text(item.name)
                             .font(.system(size: 12, weight: isSelected ? .medium : .regular))
-                            .foregroundStyle(isSelected ? .primary : .secondary)
+                            .foregroundStyle(isSelected ? HarnessTheme.primaryText : HarnessTheme.secondaryText)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer(minLength: 0)
@@ -251,7 +251,7 @@ private struct FileTreeRow: View {
         case "md", "markdown": return ("doc.richtext", Color.blue.opacity(0.75))
         case "json", "plist", "yml", "yaml": return ("curlybraces", Color.yellow.opacity(0.8))
         case "sh", "zsh", "py": return ("terminal", HarnessTheme.mintAccent)
-        default: return ("doc.text", Color.secondary)
+        default: return ("doc.text", HarnessTheme.secondaryText)
         }
     }
 }

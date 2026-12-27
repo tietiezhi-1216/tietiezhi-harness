@@ -205,7 +205,7 @@ private struct CodeBlockCard: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(HarnessTheme.secondarySurface.opacity(0.65))
+            .background(HarnessTheme.subtleSurface)
 
             Divider().overlay(HarnessTheme.hairlineBorder)
 

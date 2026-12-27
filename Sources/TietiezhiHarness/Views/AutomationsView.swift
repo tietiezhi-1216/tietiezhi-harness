@@ -55,6 +55,7 @@ private final class AutomationEditorDraft: ObservableObject {
     }
 }
 
+/// Borderless Automations workspace (zero nested cards, zero capsules).
 public struct AutomationsView: View {
     @Bindable var viewModel: AppViewModel
     @StateObject private var editingJob = LocalState<AutomationJob?>(nil)
@@ -66,12 +67,12 @@ public struct AutomationsView: View {
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 22) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("定时自动化")
                             .font(.system(size: 20, weight: .semibold))
-                        Text("按 Cron 或周期计划自动调度指定 Agent 与模型执行任务，并自动归档执行记录。")
+                        Text("按 Cron 或周期计划自动调度指定 Agent 与模型执行任务。")
                             .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
                     }
@@ -81,7 +82,7 @@ public struct AutomationsView: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
-                    .buttonStyle(HarnessIconToggleStyle())
+                    .buttonStyle(HarnessGhostButtonStyle())
 
                     Button {
                         editingJob.value = newBlankJob()
@@ -95,32 +96,27 @@ public struct AutomationsView: View {
                     .buttonStyle(HarnessPrimaryButtonStyle())
                 }
 
+                Divider().overlay(HarnessTheme.hairlineBorder)
+
                 if viewModel.automationJobs.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "clock.arrow.circlepath")
-                            .font(.system(size: 28))
+                    VStack(spacing: 10) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 26))
                             .foregroundStyle(.tertiary)
                         Text("暂无定时自动化任务")
                             .font(.system(size: 14, weight: .medium))
-                        Text("创建一个每日项目巡检、日程汇总或代码监控任务，应用将在后台准时执行。")
+                        Text("创建每日项目巡检、日程汇总或代码监控任务，应用将按计划自动执行。")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
-                            .frame(maxWidth: 340)
-                        Button("新建首个任务") {
-                            editingJob.value = newBlankJob()
-                            isPresentingEditor.value = true
-                        }
-                        .buttonStyle(HarnessSecondaryButtonStyle())
-                        .padding(.top, 4)
+                            .frame(maxWidth: 360)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 48)
-                    .harnessCard()
+                    .padding(.vertical, 44)
                 } else {
-                    VStack(spacing: 10) {
-                        ForEach(viewModel.automationJobs) { job in
-                            AutomationJobCard(
+                    VStack(spacing: 0) {
+                        ForEach(Array(viewModel.automationJobs.enumerated()), id: \.element.id) { index, job in
+                            AutomationJobRow(
                                 job: job,
                                 onToggleEnabled: { enabled in
                                     var copy = job
@@ -132,9 +128,14 @@ public struct AutomationsView: View {
                                 onEdit: { editingJob.value = job; isPresentingEditor.value = true },
                                 onDelete: { Task { await viewModel.deleteAutomationJob(id: job.id) } }
                             )
+                            if index < viewModel.automationJobs.count - 1 {
+                                Divider().overlay(HarnessTheme.hairlineBorder)
+                            }
                         }
                     }
                 }
+
+                Divider().overlay(HarnessTheme.hairlineBorder)
 
                 // Execution Logs
                 VStack(alignment: .leading, spacing: 10) {
@@ -151,14 +152,12 @@ public struct AutomationsView: View {
                         Text("尚无执行日志。")
                             .font(.system(size: 12))
                             .foregroundStyle(.tertiary)
-                            .padding(.vertical, 18)
-                            .frame(maxWidth: .infinity)
-                            .harnessCard(padding: 12)
+                            .padding(.vertical, 16)
                     } else {
-                        VStack(spacing: 8) {
-                            ForEach(viewModel.automationRuns) { run in
+                        VStack(spacing: 0) {
+                            ForEach(Array(viewModel.automationRuns.enumerated()), id: \.element.id) { index, run in
                                 HStack(alignment: .top, spacing: 10) {
-                                    statusBadge(run.status)
+                                    statusIndicator(run.status)
                                     VStack(alignment: .leading, spacing: 3) {
                                         HStack {
                                             Text(jobName(for: run.jobID))
@@ -188,16 +187,21 @@ public struct AutomationsView: View {
                                         }
                                     }
                                 }
-                                .harnessCard(padding: 12)
+                                .padding(.vertical, 10)
+
+                                if index < viewModel.automationRuns.count - 1 {
+                                    Divider().overlay(HarnessTheme.hairlineBorder)
+                                }
                             }
                         }
                     }
                 }
             }
-            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: 780, alignment: .leading)
             .padding(28)
             .frame(maxWidth: .infinity)
         }
+        .scrollIndicators(.hidden)
         .background(HarnessTheme.canvasBackground)
         .sheet(isPresented: $isPresentingEditor.value) {
             if let job = editingJob.value {
@@ -234,22 +238,23 @@ public struct AutomationsView: View {
     }
 
     @ViewBuilder
-    private func statusBadge(_ status: AutomationRunStatus) -> some View {
+    private func statusIndicator(_ status: AutomationRunStatus) -> some View {
         let (label, color): (String, Color) = switch status {
         case .running: ("运行中", HarnessTheme.statusWarning)
         case .succeeded: ("成功", HarnessTheme.statusSuccess)
         case .failed: ("失败", HarnessTheme.statusDanger)
         }
-        Text(label)
-            .font(.system(size: 10.5, weight: .semibold))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2.5)
-            .background(color.opacity(0.15), in: Capsule())
-            .foregroundStyle(color)
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(color)
+        }
+        .padding(.top, 2)
     }
 }
 
-private struct AutomationJobCard: View {
+private struct AutomationJobRow: View {
     let job: AutomationJob
     let onToggleEnabled: (Bool) -> Void
     let onRunNow: () -> Void
@@ -257,24 +262,14 @@ private struct AutomationJobCard: View {
     let onDelete: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                VendorLogoView(vendor: job.vendor, size: 22)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(job.name)
-                            .font(.system(size: 13.5, weight: .semibold))
-                        Text(job.schedule.displayDescription)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(HarnessTheme.mintAccent)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(HarnessTheme.mintAccent.opacity(0.14), in: Capsule())
-                    }
-                    Text("\(job.vendor.shortName) · \(job.modelID) · 思考 \(job.thinkingLevel.displayName)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
+                VendorLogoView(vendor: job.vendor, size: 18)
+                Text(job.name)
+                    .font(.system(size: 13.5, weight: .semibold))
+                Text(job.schedule.displayDescription)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(HarnessTheme.mintAccent)
                 Spacer()
                 Toggle("", isOn: Binding(get: { job.isEnabled }, set: { onToggleEnabled($0) }))
                     .labelsHidden()
@@ -287,19 +282,22 @@ private struct AutomationJobCard: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Text("\(job.vendor.shortName) · \(job.modelID) · 思考 \(job.thinkingLevel.displayName)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
                 if let next = job.nextRunAt {
-                    Text("下次执行：\(next.formatted(date: .abbreviated, time: .shortened))")
+                    Text("下次：\(next.formatted(date: .abbreviated, time: .shortened))")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                 }
                 Spacer()
-                Button("立即运行", action: onRunNow).buttonStyle(HarnessSecondaryButtonStyle(compact: true))
-                Button("编辑", action: onEdit).buttonStyle(HarnessSecondaryButtonStyle(compact: true))
-                Button("删除", action: onDelete).buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                Button("立即运行", action: onRunNow).buttonStyle(HarnessGhostButtonStyle())
+                Button("编辑", action: onEdit).buttonStyle(HarnessGhostButtonStyle())
+                Button("删除", action: onDelete).buttonStyle(HarnessGhostButtonStyle())
             }
         }
-        .harnessCard(padding: 15)
+        .padding(.vertical, 12)
     }
 }
 
@@ -339,8 +337,8 @@ private struct AutomationJobEditorSheet: View {
                         .font(.system(size: 12.5))
                         .frame(height: 82)
                         .padding(6)
-                        .background(HarnessTheme.codeBlockBackground, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.9))
+                        .background(HarnessTheme.codeBlockBackground, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8))
                 }
                 Picker("Agent", selection: $draft.agentID) {
                     ForEach(viewModel.agents) { agent in Text(agent.name).tag(agent.id) }
@@ -422,6 +420,6 @@ private struct AutomationJobEditorSheet: View {
         }
         .padding(20)
         .frame(width: 500)
-        .background(HarnessTheme.elevatedSurface)
+        .background(HarnessTheme.canvasBackground)
     }
 }

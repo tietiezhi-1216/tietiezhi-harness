@@ -1,11 +1,11 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 
 import PackageDescription
 
 let package = Package(
     name: "TietiezhiHarness",
     platforms: [
-        .macOS(.v14),
+        .macOS(.v26),
     ],
     products: [
         .library(
@@ -17,6 +17,9 @@ let package = Package(
             targets: ["TietiezhiHarness"]
         ),
     ],
+    dependencies: [
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", from: "1.99.6"),
+    ],
     targets: [
         .target(
             name: "TietiezhiHarnessCore",
@@ -27,8 +30,14 @@ let package = Package(
         ),
         .executableTarget(
             name: "TietiezhiHarness",
-            dependencies: ["TietiezhiHarnessCore"],
-            path: "Sources/TietiezhiHarness"
+            dependencies: [
+                "TietiezhiHarnessCore",
+                .product(name: "SwiftTerm", package: "SwiftTerm"),
+            ],
+            path: "Sources/TietiezhiHarness",
+            resources: [
+                .copy("Resources/VendorLogos"),
+            ]
         ),
         .testTarget(
             name: "TietiezhiHarnessTests",

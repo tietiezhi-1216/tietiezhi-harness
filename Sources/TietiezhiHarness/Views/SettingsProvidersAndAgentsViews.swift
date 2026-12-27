@@ -11,17 +11,18 @@ private final class ProviderPaneDraft: ObservableObject {
     @Published var authPref: AuthSourcePreference = .auto
 }
 
-/// Clean neutral-selection Providers & Credentials pane inside SettingsView.
+/// Completely borderless Providers & Credentials pane inside SettingsView (zero nested cards, zero capsules,
+/// official `lobe-icons` logos, hidden scrollbars to prevent text obstruction).
 struct ProvidersSettingsPane: View {
     @Bindable var viewModel: AppViewModel
     @StateObject private var draft = ProviderPaneDraft()
 
     var body: some View {
         HStack(spacing: 0) {
-            // Left Vendor List (neutral highlight, crisp adaptive vendor marks)
+            // Left Vendor List
             VStack(spacing: 0) {
                 HStack {
-                    Text("厂商列表")
+                    Text("厂商")
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -35,8 +36,8 @@ struct ProvidersSettingsPane: View {
                     .buttonStyle(.plain)
                     .help("重新扫描本地 CLI / 环境变量凭据")
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 18)
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
                 .padding(.bottom, 8)
 
                 ScrollView {
@@ -48,10 +49,10 @@ struct ProvidersSettingsPane: View {
                                 draft.selectedVendor = vendor
                             } label: {
                                 HStack(spacing: 9) {
-                                    VendorLogoView(vendor: vendor, size: 22)
-                                    VStack(alignment: .leading, spacing: 1.5) {
+                                    VendorLogoView(vendor: vendor, size: 18)
+                                    VStack(alignment: .leading, spacing: 1) {
                                         Text(vendor.shortName)
-                                            .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                                            .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
                                             .foregroundStyle(.primary)
                                             .lineLimit(1)
                                         Text(cred?.sourceKind.displayName ?? "未配置")
@@ -60,23 +61,21 @@ struct ProvidersSettingsPane: View {
                                             .lineLimit(1)
                                     }
                                     Spacer(minLength: 4)
-                                    Circle()
-                                        .fill(cred != nil ? HarnessTheme.statusSuccess : HarnessTheme.hairlineBorder)
-                                        .frame(width: 6, height: 6)
+                                    if cred != nil {
+                                        Circle()
+                                            .fill(HarnessTheme.statusSuccess)
+                                            .frame(width: 5.5, height: 5.5)
+                                    }
                                 }
-                                .padding(.horizontal, 9)
+                                .padding(.horizontal, 10)
                                 .padding(.vertical, 6.5)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
                                         .fill(
                                             isSelected
                                                 ? HarnessTheme.selectedRowFill
                                                 : (draft.hoveredVendor == vendor ? HarnessTheme.hoverRowFill : Color.clear)
                                         )
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(isSelected ? HarnessTheme.strongBorder : Color.clear, lineWidth: 0.8)
                                 )
                                 .contentShape(Rectangle())
                             }
@@ -85,42 +84,37 @@ struct ProvidersSettingsPane: View {
                         }
                     }
                     .padding(.horizontal, 8)
-                    .padding(.bottom, 14)
+                    .padding(.bottom, 16)
                 }
+                .scrollIndicators(.hidden)
             }
-            .frame(width: 204)
-            .background(HarnessTheme.elevatedSurface.opacity(0.45))
+            .frame(width: 196)
 
-            Rectangle()
-                .fill(HarnessTheme.structuralDivider)
-                .frame(width: 1)
+            Divider().overlay(HarnessTheme.hairlineBorder)
 
-            // Right Vendor Config Detail
+            // Right Borderless Vendor Detail
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 20) {
                     // Header
                     HStack(spacing: 12) {
-                        VendorLogoView(vendor: draft.selectedVendor, size: 34)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VendorLogoView(vendor: draft.selectedVendor, size: 28)
+                        VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 8) {
                                 Text(draft.selectedVendor.displayName)
                                     .font(.system(size: 16.5, weight: .semibold))
                                 Text(draft.selectedVendor.defaultWireProtocol.rawValue)
-                                    .font(.system(size: 10.5, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(HarnessTheme.secondarySurface, in: Capsule())
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.tertiary)
                             }
                             if let cred = viewModel.discoveredCredentials[draft.selectedVendor] {
                                 HStack(spacing: 5) {
-                                    Circle().fill(HarnessTheme.statusSuccess).frame(width: 6, height: 6)
+                                    Circle().fill(HarnessTheme.statusSuccess).frame(width: 5.5, height: 5.5)
                                     Text("已就绪 · \(cred.sourceKind.displayName)（\(cred.maskedPreview)）")
                                         .font(.system(size: 11.5))
                                         .foregroundStyle(HarnessTheme.statusSuccess)
                                 }
                             } else {
-                                Text("暂未检测到可用凭据，可在下方输入 API Key 或使用本地 CLI 登录。")
+                                Text("暂未检测到凭据，可在下方填写 API Key 或通过本地 CLI 登录。")
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             }
@@ -128,8 +122,10 @@ struct ProvidersSettingsPane: View {
                         Spacer()
                     }
 
-                    // Card 1: Connection & Models
-                    VStack(alignment: .leading, spacing: 12) {
+                    Divider().overlay(HarnessTheme.hairlineBorder)
+
+                    // Section 1: Endpoint & Models (borderless)
+                    VStack(alignment: .leading, spacing: 14) {
                         Text("接口与模型")
                             .font(.system(size: 13, weight: .semibold))
 
@@ -178,9 +174,10 @@ struct ProvidersSettingsPane: View {
                             .buttonStyle(HarnessPrimaryButtonStyle())
                         }
                     }
-                    .harnessCard()
 
-                    // Card 2: Keychain & CLI Discovery
+                    Divider().overlay(HarnessTheme.hairlineBorder)
+
+                    // Section 2: Keychain & CLI Discovery (borderless)
                     VStack(alignment: .leading, spacing: 12) {
                         Text("API Key（Keychain）与 CLI 凭据检测")
                             .font(.system(size: 13, weight: .semibold))
@@ -191,10 +188,10 @@ struct ProvidersSettingsPane: View {
                                 .font(.system(size: 12.5))
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 7)
-                                .background(HarnessTheme.secondarySurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
+                                .background(HarnessTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 7))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.9)
+                                    RoundedRectangle(cornerRadius: 7)
+                                        .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
                                 )
 
                             Button("保存 Key") {
@@ -229,10 +226,10 @@ struct ProvidersSettingsPane: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .harnessCard()
                 }
-                .padding(22)
+                .padding(24)
             }
+            .scrollIndicators(.hidden)
         }
         .background(HarnessTheme.canvasBackground)
         .onAppear { loadDrafts(for: draft.selectedVendor) }
@@ -248,13 +245,14 @@ struct ProvidersSettingsPane: View {
     }
 }
 
-// MARK: - Agents & System Prompt Pane
+// MARK: - Borderless Agents & Skills Pane (moved here from main sidebar)
 
 @MainActor
 private final class AgentPaneDraft: ObservableObject {
     @Published var selectedAgentID: UUID = AgentProfile.defaultDeveloperID
     @Published var hoveredAgentID: UUID?
     @Published var draftAgent: AgentProfile = AgentProfile.builtInPresets[0]
+    @Published var workspaceSkillNames: [String] = []
 }
 
 struct AgentsSettingsPane: View {
@@ -263,6 +261,7 @@ struct AgentsSettingsPane: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            // Left Agent List
             VStack(spacing: 0) {
                 HStack {
                     Text("Agent 角色")
@@ -285,8 +284,8 @@ struct AgentsSettingsPane: View {
                     .buttonStyle(.plain)
                     .help("新建 Agent")
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 18)
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
                 .padding(.bottom, 8)
 
                 ScrollView {
@@ -297,11 +296,11 @@ struct AgentsSettingsPane: View {
                                 state.selectedAgentID = agent.id
                             } label: {
                                 HStack(spacing: 8) {
-                                    VendorLogoView(vendor: agent.defaultVendor, size: 18)
-                                    VStack(alignment: .leading, spacing: 1.5) {
+                                    VendorLogoView(vendor: agent.defaultVendor, size: 16)
+                                    VStack(alignment: .leading, spacing: 1) {
                                         HStack(spacing: 5) {
                                             Text(agent.name)
-                                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
                                                 .foregroundStyle(.primary)
                                                 .lineLimit(1)
                                             if agent.isBuiltIn {
@@ -317,19 +316,15 @@ struct AgentsSettingsPane: View {
                                     }
                                     Spacer(minLength: 0)
                                 }
-                                .padding(.horizontal, 9)
+                                .padding(.horizontal, 10)
                                 .padding(.vertical, 6.5)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
                                         .fill(
                                             isSelected
                                                 ? HarnessTheme.selectedRowFill
                                                 : (state.hoveredAgentID == agent.id ? HarnessTheme.hoverRowFill : Color.clear)
                                         )
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(isSelected ? HarnessTheme.strongBorder : Color.clear, lineWidth: 0.8)
                                 )
                                 .contentShape(Rectangle())
                             }
@@ -339,6 +334,7 @@ struct AgentsSettingsPane: View {
                     }
                     .padding(.horizontal, 8)
                 }
+                .scrollIndicators(.hidden)
 
                 Divider().overlay(HarnessTheme.hairlineBorder)
 
@@ -361,17 +357,15 @@ struct AgentsSettingsPane: View {
                 }
                 .padding(10)
             }
-            .frame(width: 204)
-            .background(HarnessTheme.elevatedSurface.opacity(0.45))
+            .frame(width: 196)
 
-            Rectangle()
-                .fill(HarnessTheme.structuralDivider)
-                .frame(width: 1)
+            Divider().overlay(HarnessTheme.hairlineBorder)
 
+            // Right Borderless Agent Detail + Local Skills
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("基本设定与系统提示词")
+                        Text("角色设定与系统提示词")
                             .font(.system(size: 13, weight: .semibold))
 
                         HStack(spacing: 10) {
@@ -385,15 +379,16 @@ struct AgentsSettingsPane: View {
                                 .lineSpacing(3.5)
                                 .scrollContentBackground(.hidden)
                                 .padding(8)
-                                .frame(height: 124)
-                                .background(HarnessTheme.codeBlockBackground, in: RoundedRectangle(cornerRadius: 8))
+                                .frame(height: 120)
+                                .background(HarnessTheme.codeBlockBackground, in: RoundedRectangle(cornerRadius: 7))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.9)
+                                    RoundedRectangle(cornerRadius: 7)
+                                        .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
                                 )
                         }
                     }
-                    .harnessCard()
+
+                    Divider().overlay(HarnessTheme.hairlineBorder)
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("默认模型与推理参数")
@@ -437,7 +432,7 @@ struct AgentsSettingsPane: View {
 
                         HStack(spacing: 16) {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(String(format: "上下文自动压缩阈值：%.0f%%", state.draftAgent.compactionThresholdRatio * 100))
+                                Text(String(format: "自动压缩阈值：%.0f%%", state.draftAgent.compactionThresholdRatio * 100))
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                                 Slider(value: $state.draftAgent.compactionThresholdRatio, in: 0.30...0.90, step: 0.05)
@@ -447,7 +442,8 @@ struct AgentsSettingsPane: View {
                                 .font(.system(size: 12))
                         }
                     }
-                    .harnessCard()
+
+                    Divider().overlay(HarnessTheme.hairlineBorder)
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text("可用工具集")
@@ -466,7 +462,6 @@ struct AgentsSettingsPane: View {
                             }
                         }
                     }
-                    .harnessCard()
 
                     HStack {
                         Spacer()
@@ -475,19 +470,66 @@ struct AgentsSettingsPane: View {
                         }
                         .buttonStyle(HarnessPrimaryButtonStyle())
                     }
+
+                    Divider().overlay(HarnessTheme.hairlineBorder)
+
+                    // Workspace Skills (.agents/skills/)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("工作区技能记忆（.agents/skills）")
+                            .font(.system(size: 13, weight: .semibold))
+                        if state.workspaceSkillNames.isEmpty {
+                            Text("当前工作区未检测到 .agents/skills/*/SKILL.md 专题技能文件。")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.tertiary)
+                        } else {
+                            ForEach(state.workspaceSkillNames, id: \.self) { skill in
+                                HStack(spacing: 8) {
+                                    Image(systemName: "book.closed")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(HarnessTheme.mintAccent)
+                                    Text(skill)
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                }
+                                .padding(.vertical, 2)
+                            }
+                        }
+                    }
                 }
-                .padding(22)
+                .padding(24)
             }
+            .scrollIndicators(.hidden)
         }
         .background(HarnessTheme.canvasBackground)
-        .onAppear { syncDraft() }
+        .onAppear {
+            syncDraft()
+            loadSkills()
+        }
         .onChange(of: state.selectedAgentID) { _, _ in syncDraft() }
+        .onChange(of: viewModel.workspacePath) { _, _ in loadSkills() }
     }
 
     private func syncDraft() {
         if let found = viewModel.agents.first(where: { $0.id == state.selectedAgentID }) {
             state.draftAgent = found
         }
+    }
+
+    private func loadSkills() {
+        let skillsRoot = URL(fileURLWithPath: viewModel.workspacePath).appendingPathComponent(".agents/skills")
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: skillsRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            state.workspaceSkillNames = []
+            return
+        }
+        state.workspaceSkillNames = entries
+            .filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("SKILL.md").path) }
+            .map(\.lastPathComponent)
+            .sorted()
     }
 }
 
@@ -509,9 +551,9 @@ private func styledTextField(_ placeholder: String, text: Binding<String>) -> so
         .font(.system(size: 12.5))
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(HarnessTheme.secondarySurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
+        .background(HarnessTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 7))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.9)
+            RoundedRectangle(cornerRadius: 7)
+                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
         )
 }

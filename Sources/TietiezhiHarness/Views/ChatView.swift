@@ -2,13 +2,15 @@ import AppKit
 import SwiftUI
 import TietiezhiHarnessCore
 
+/// Borderless, calm conversation canvas:
+/// - Empty state: optically centered octopus mascot + greeting + workspace label (ZERO boxed suggestion cards).
+/// - Active state: editorial prose + Markdown code blocks + subtle collapsible thinking/tool disclosures.
+/// - Floating Composer: GPT/Codex unified model selector + conditional in-composer context usage (shown ONLY after chat starts).
 public struct ChatView: View {
     @Bindable var viewModel: AppViewModel
-    let onOpenSettingsAgents: () -> Void
 
-    public init(viewModel: AppViewModel, onOpenSettingsAgents: @escaping () -> Void) {
+    public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
-        self.onOpenSettingsAgents = onOpenSettingsAgents
     }
 
     public var body: some View {
@@ -35,42 +37,53 @@ public struct ChatView: View {
                         .foregroundStyle(.secondary)
                         .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 20)
                     .padding(.vertical, 8)
-                    .background(HarnessTheme.elevatedSurface)
-
-                    Rectangle().fill(HarnessTheme.hairlineBorder).frame(height: 1)
+                    Divider().overlay(HarnessTheme.hairlineBorder)
                 }
 
                 if isEmptyThread {
-                    // Optically centered Codex / Claude Desktop welcome canvas
                     GeometryReader { geo in
                         ScrollView {
-                            VStack(spacing: 0) {
-                                Spacer(minLength: 28)
+                            VStack(spacing: 14) {
+                                Spacer(minLength: 40)
 
-                                EmptyChatHeroView(
-                                    workspaceName: URL(fileURLWithPath: viewModel.workspacePath).lastPathComponent,
-                                    onChooseWorkspace: { viewModel.chooseWorkspaceFolder() },
-                                    onQuickPrompt: { prompt in
-                                        Task { await viewModel.sendMessage(prompt, conversationID: conversation.id) }
+                                AppMascotView(size: 54)
+
+                                Text("今天想构建什么？")
+                                    .font(.system(size: 24, weight: .medium))
+                                    .foregroundStyle(.primary)
+
+                                Button {
+                                    viewModel.chooseWorkspaceFolder()
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "folder")
+                                            .font(.system(size: 11.5))
+                                        Text(URL(fileURLWithPath: viewModel.workspacePath).lastPathComponent)
+                                            .font(.system(size: 12.5))
+                                        Image(systemName: "chevron.down")
+                                            .font(.system(size: 9, weight: .semibold))
+                                            .foregroundStyle(.tertiary)
                                     }
-                                )
-                                .frame(maxWidth: HarnessTheme.chatMaxWidth)
-                                .padding(.horizontal, 28)
+                                    .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(HarnessGhostButtonStyle())
+                                .help("切换当前项目目录：\(viewModel.workspacePath)")
 
-                                Spacer(minLength: 28)
+                                Spacer(minLength: 40)
                             }
                             .frame(minHeight: geo.size.height)
                             .frame(maxWidth: .infinity)
                         }
+                        .scrollIndicators(.hidden)
                     }
                 } else {
                     ScrollViewReader { proxy in
                         ScrollView {
-                            LazyVStack(alignment: .leading, spacing: 20) {
+                            LazyVStack(alignment: .leading, spacing: 22) {
                                 if let summary = conversation.compactedSummary, !summary.isEmpty {
-                                    CompactedSummaryCard(
+                                    CompactedSummaryRow(
                                         summary: summary,
                                         compactedCount: conversation.compactedMessageCount
                                     )
@@ -90,26 +103,17 @@ public struct ChatView: View {
                                 }
 
                                 if let err = viewModel.errorMessageByConversation[conversation.id] {
-                                    HStack(alignment: .top, spacing: 10) {
+                                    HStack(alignment: .top, spacing: 8) {
                                         Image(systemName: "exclamationmark.triangle.fill")
-                                            .font(.system(size: 13))
+                                            .font(.system(size: 12.5))
                                             .foregroundStyle(HarnessTheme.statusDanger)
                                             .padding(.top, 1)
                                         Text(err)
                                             .font(.system(size: 12.5))
-                                            .foregroundStyle(.primary)
+                                            .foregroundStyle(HarnessTheme.statusDanger)
                                             .textSelection(.enabled)
                                     }
-                                    .padding(12)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(HarnessTheme.statusDanger.opacity(0.10))
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .strokeBorder(HarnessTheme.statusDanger.opacity(0.28), lineWidth: 1)
-                                    )
+                                    .padding(.vertical, 6)
                                 }
 
                                 Color.clear.frame(height: 8).id("chat-bottom")
@@ -129,24 +133,20 @@ public struct ChatView: View {
                     }
                 }
 
-                // Centered elevated floating Composer card
-                ChatComposerView(
-                    viewModel: viewModel,
-                    conversation: conversation,
-                    onOpenSettingsAgents: onOpenSettingsAgents
-                )
-                .frame(maxWidth: HarnessTheme.chatMaxWidth)
-                .padding(.horizontal, 24)
-                .padding(.top, 6)
-                .padding(.bottom, 18)
-                .frame(maxWidth: .infinity)
+                // Centered Floating Composer
+                ChatComposerView(viewModel: viewModel, conversation: conversation)
+                    .frame(maxWidth: HarnessTheme.chatMaxWidth)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 6)
+                    .padding(.bottom, 18)
+                    .frame(maxWidth: .infinity)
             }
             .background(HarnessTheme.canvasBackground)
         } else {
             VStack(spacing: 14) {
-                AppMascotView(size: 56)
+                AppMascotView(size: 52)
                 Text("暂无选中的对话")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .medium))
                 Button("新建对话") {
                     Task { await viewModel.createNewConversation() }
                 }
@@ -158,127 +158,19 @@ public struct ChatView: View {
     }
 }
 
-// MARK: - Optically Centered Welcome Hero
+// MARK: - Compacted Context Disclosure
 
-private struct EmptyChatHeroView: View {
-    let workspaceName: String
-    let onChooseWorkspace: () -> Void
-    let onQuickPrompt: (String) -> Void
-
-    private struct SuggestionItem: Identifiable {
-        let id: String
-        let icon: String
-        let title: String
-        let prompt: String
-    }
-
-    private let suggestions: [SuggestionItem] = [
-        SuggestionItem(
-            id: "arch",
-            icon: "folder.badge.questionmark",
-            title: "梳理项目架构",
-            prompt: "检查当前工作区目录结构并总结项目架构"
-        ),
-        SuggestionItem(
-            id: "cal",
-            icon: "calendar",
-            title: "查看近期行程",
-            prompt: "列出今天和明天的日历行程"
-        ),
-        SuggestionItem(
-            id: "remind",
-            icon: "bell",
-            title: "创建测试提醒",
-            prompt: "帮我创建一个 15 分钟后的测试提醒通知"
-        ),
-    ]
-
-    var body: some View {
-        VStack(spacing: 22) {
-            VStack(spacing: 12) {
-                AppMascotView(size: 58)
-                    .shadow(color: Color.black.opacity(0.18), radius: 10, y: 4)
-
-                Text("今天想构建什么？")
-                    .font(.system(size: 25, weight: .medium, design: .default))
-                    .foregroundStyle(.primary)
-
-                Button(action: onChooseWorkspace) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "folder")
-                            .font(.system(size: 11.5))
-                        Text(workspaceName)
-                            .font(.system(size: 13, weight: .medium))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
-                    .background(
-                        Capsule().fill(HarnessTheme.elevatedSurface)
-                    )
-                    .overlay(
-                        Capsule().strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-                .help("切换当前工作区文件夹")
-            }
-
-            HStack(spacing: 10) {
-                ForEach(suggestions) { item in
-                    Button {
-                        onQuickPrompt(item.prompt)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Image(systemName: item.icon)
-                                .font(.system(size: 13))
-                                .foregroundStyle(HarnessTheme.mintAccent)
-                            Text(item.title)
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(.primary)
-                            Text(item.prompt)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
-                        .padding(12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(HarnessTheme.elevatedSurface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .frame(maxWidth: 640)
-        }
-    }
-}
-
-// MARK: - Compacted Context Banner
-
-private struct CompactedSummaryCard: View {
+private struct CompactedSummaryRow: View {
     let summary: String
     let compactedCount: Int
     @StateObject private var isExpanded = LocalState(false)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 6) {
             Button {
-                withAnimation(.easeInOut(duration: 0.14)) {
-                    isExpanded.value.toggle()
-                }
+                withAnimation(.easeInOut(duration: 0.14)) { isExpanded.value.toggle() }
             } label: {
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     Image(systemName: isExpanded.value ? "chevron.down" : "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.tertiary)
@@ -286,34 +178,25 @@ private struct CompactedSummaryCard: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(HarnessTheme.mintAccent)
                     Text("已自动压缩 \(compactedCount) 条早期对话上下文")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
             if isExpanded.value {
-                Divider().overlay(HarnessTheme.hairlineBorder)
                 Text(summary)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineSpacing(3.5)
                     .textSelection(.enabled)
-                    .padding(12)
+                    .padding(.leading, 18)
             }
+
+            Divider().overlay(HarnessTheme.hairlineBorder)
         }
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(HarnessTheme.elevatedSurface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 1)
-        )
     }
 }
 
@@ -340,26 +223,19 @@ private struct MessageRowView: View {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(HarnessTheme.userBubbleFill)
                     )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.9)
-                    )
             }
 
         case .assistant:
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 7) {
-                    VendorLogoView(vendor: vendor, size: 16, showBadgeBackground: false)
+                    VendorLogoView(vendor: vendor, size: 15)
                     Text(vendor.shortName)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
                     if message.isCompacted {
-                        Text("已归档摘要")
-                            .font(.system(size: 10))
+                        Text("已归档")
+                            .font(.system(size: 10.5))
                             .foregroundStyle(.tertiary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .background(HarnessTheme.secondarySurface, in: Capsule())
                     }
                     Spacer()
                     if let usage = message.usage {
@@ -391,9 +267,9 @@ private struct MessageRowView: View {
                 }
 
                 if !message.toolCalls.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 4) {
                         ForEach(message.toolCalls) { call in
-                            ToolCallInlineCard(call: call, isRunning: false)
+                            ToolCallInlineRow(call: call, isRunning: false)
                         }
                     }
                 }
@@ -402,22 +278,14 @@ private struct MessageRowView: View {
                     MarkdownContentView(markdown: message.content)
                 }
             }
-            .padding(.vertical, 2)
 
         case .tool:
-            ToolResultCard(toolName: message.toolName ?? "tool", content: message.content)
+            ToolResultRow(toolName: message.toolName ?? "tool", content: message.content)
 
         case .system:
             Text(message.content)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(HarnessTheme.elevatedSurface)
-                )
         }
     }
 }
@@ -431,12 +299,12 @@ private struct StreamingMessageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
-                VendorLogoView(vendor: vendor, size: 16, showBadgeBackground: false)
+                VendorLogoView(vendor: vendor, size: 15)
                 Text(vendor.shortName)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
                 ProgressView()
-                    .scaleEffect(0.48)
+                    .scaleEffect(0.45)
                     .frame(width: 14, height: 14)
             }
 
@@ -445,9 +313,9 @@ private struct StreamingMessageView: View {
             }
 
             if !toolCalls.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
                     ForEach(toolCalls) { call in
-                        ToolCallInlineCard(call: call, isRunning: call.output == nil)
+                        ToolCallInlineRow(call: call, isRunning: call.output == nil)
                     }
                 }
             }
@@ -456,7 +324,6 @@ private struct StreamingMessageView: View {
                 MarkdownContentView(markdown: text)
             }
         }
-        .padding(.vertical, 2)
     }
 }
 
@@ -468,9 +335,7 @@ private struct ReasoningDisclosureView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
-                withAnimation(.easeInOut(duration: 0.14)) {
-                    isExpanded.value.toggle()
-                }
+                withAnimation(.easeInOut(duration: 0.14)) { isExpanded.value.toggle() }
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: isExpanded.value ? "chevron.down" : "chevron.right")
@@ -484,9 +349,9 @@ private struct ReasoningDisclosureView: View {
 
             if isExpanded.value {
                 HStack(alignment: .top, spacing: 10) {
-                    RoundedRectangle(cornerRadius: 2)
+                    Rectangle()
                         .fill(HarnessTheme.hairlineBorder)
-                        .frame(width: 2)
+                        .frame(width: 1.5)
                     Text(text)
                         .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(.secondary)
@@ -499,17 +364,15 @@ private struct ReasoningDisclosureView: View {
     }
 }
 
-private struct ToolCallInlineCard: View {
+private struct ToolCallInlineRow: View {
     let call: ToolCallRecord
     let isRunning: Bool
     @StateObject private var isExpanded = LocalState(false)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 4) {
             Button {
-                withAnimation(.easeInOut(duration: 0.14)) {
-                    isExpanded.value.toggle()
-                }
+                withAnimation(.easeInOut(duration: 0.14)) { isExpanded.value.toggle() }
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: isExpanded.value ? "chevron.down" : "chevron.right")
@@ -524,22 +387,20 @@ private struct ToolCallInlineCard: View {
                     }
                     Text(call.name)
                         .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.primary)
-                    Spacer()
+                        .foregroundStyle(.secondary)
                     if let ms = call.durationMs {
-                        Text("\(ms) ms")
+                        Text("\(ms)ms")
                             .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(.tertiary)
                     }
+                    Spacer()
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6.5)
+                .padding(.vertical, 3)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
             if isExpanded.value {
-                Divider().overlay(HarnessTheme.hairlineBorder)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(call.argumentsJSON)
                         .font(.system(size: 11, design: .monospaced))
@@ -554,40 +415,30 @@ private struct ToolCallInlineCard: View {
                     }
                 }
                 .padding(10)
-                .background(HarnessTheme.codeBlockBackground)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(HarnessTheme.codeBlockBackground)
+                )
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(HarnessTheme.elevatedSurface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.9)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 }
 
-private struct ToolResultCard: View {
+private struct ToolResultRow: View {
     let toolName: String
     let content: String
     @StateObject private var isExpanded = LocalState(false)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 4) {
             Button {
-                withAnimation(.easeInOut(duration: 0.14)) {
-                    isExpanded.value.toggle()
-                }
+                withAnimation(.easeInOut(duration: 0.14)) { isExpanded.value.toggle() }
             } label: {
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     Image(systemName: isExpanded.value ? "chevron.down" : "chevron.right")
                         .font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(.tertiary)
-                    Image(systemName: "terminal")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
                     Text(toolName)
                         .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(.secondary)
@@ -597,41 +448,32 @@ private struct ToolResultCard: View {
                         .lineLimit(1)
                     Spacer()
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.vertical, 2)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
             if isExpanded.value {
-                Divider().overlay(HarnessTheme.hairlineBorder)
                 Text(content)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.primary)
                     .textSelection(.enabled)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(HarnessTheme.codeBlockBackground)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(HarnessTheme.codeBlockBackground)
+                    )
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(HarnessTheme.elevatedSurface.opacity(0.75))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 }
 
-// MARK: - Centered Floating Composer Card
+// MARK: - Floating Composer Card (with conditional in-composer context usage)
 
 private struct ChatComposerView: View {
     @Bindable var viewModel: AppViewModel
     let conversation: Conversation
-    let onOpenSettingsAgents: () -> Void
 
     private var draftText: String {
         viewModel.draftByConversation[conversation.id] ?? ""
@@ -650,7 +492,7 @@ private struct ChatComposerView: View {
 
     private var editorHeight: CGFloat {
         let lines = draftText.isEmpty ? 1 : max(1, min(7, draftText.components(separatedBy: "\n").count))
-        return CGFloat(lines) * 20 + 26
+        return CGFloat(lines) * 20 + 24
     }
 
     var body: some View {
@@ -661,7 +503,7 @@ private struct ChatComposerView: View {
                         .font(.system(size: 13.5))
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 16)
-                        .padding(.top, 13)
+                        .padding(.top, 12)
                         .allowsHitTesting(false)
                 }
 
@@ -670,20 +512,23 @@ private struct ChatComposerView: View {
                     .lineSpacing(3.5)
                     .scrollContentBackground(.hidden)
                     .padding(.horizontal, 11)
-                    .padding(.top, 9)
+                    .padding(.top, 8)
                     .padding(.bottom, 4)
                     .frame(height: editorHeight)
             }
 
-            // Integrated bottom controls inside the floating card
             HStack(spacing: 8) {
-                ModelSelectorPopover(
-                    viewModel: viewModel,
-                    conversation: conversation,
-                    onEditAgentInSettings: onOpenSettingsAgents
-                )
+                ModelSelectorPopover(viewModel: viewModel, conversation: conversation)
 
                 Spacer()
+
+                // Context usage ONLY shown once conversation has started (Point 7)
+                if viewModel.isShowingActiveUsage {
+                    TokenUsageMeterView(
+                        metrics: viewModel.activeUsageMetrics,
+                        totalLedger: viewModel.totalUsageSummary
+                    )
+                }
 
                 Text("⌘↵")
                     .font(.system(size: 10.5, design: .monospaced))
@@ -694,7 +539,7 @@ private struct ChatComposerView: View {
                         Task { await viewModel.stopRun(conversationID: conversation.id) }
                     } label: {
                         Image(systemName: "stop.fill")
-                            .font(.system(size: 10.5, weight: .bold))
+                            .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(width: 28, height: 28)
                             .background(Circle().fill(HarnessTheme.statusDanger))
@@ -713,7 +558,7 @@ private struct ChatComposerView: View {
                         .frame(width: 28, height: 28)
                         .background(
                             Circle()
-                                .fill(canSend ? HarnessTheme.primaryActionBackground : HarnessTheme.secondarySurface)
+                                .fill(canSend ? HarnessTheme.primaryActionBackground : HarnessTheme.selectedRowFill)
                         )
                 }
                 .buttonStyle(.plain)
@@ -727,12 +572,11 @@ private struct ChatComposerView: View {
         }
         .background(
             RoundedRectangle(cornerRadius: HarnessTheme.composerCornerRadius, style: .continuous)
-                .fill(HarnessTheme.elevatedSurface)
-                .shadow(color: Color.black.opacity(0.18), radius: 14, y: 5)
+                .fill(HarnessTheme.subtleSurface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: HarnessTheme.composerCornerRadius, style: .continuous)
-                .strokeBorder(HarnessTheme.strongBorder, lineWidth: 1)
+                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 1)
         )
     }
 }

@@ -22,7 +22,7 @@ public enum DetailWorkspaceTab: String, CaseIterable, Identifiable {
 }
 
 public enum RightInspectorMode: String, Equatable {
-    case editor
+    case files
     case browser
 }
 
@@ -91,6 +91,8 @@ public final class AppViewModel {
     public var rightInspectorMode: RightInspectorMode?
     public var isShowingAutomations = false
     public var isTerminalDrawerVisible = false
+    public var isSearchPopoverPresented = false
+    public var terminalRestartToken = UUID()
     public var conversationSearchQuery = ""
     public var statusNotice: String?
 
@@ -164,6 +166,7 @@ public final class AppViewModel {
     public var activeStreamingReasoning: String { selectedConversationID.flatMap { streamingReasoningByConversation[$0] } ?? "" }
     public var activeToolCalls: [ToolCallRecord] { selectedConversationID.flatMap { activeToolCallsByConversation[$0] } ?? [] }
     public var isActiveConversationRunning: Bool { selectedConversationID.map { runningConversationIDs.contains($0) } ?? false }
+    public var isShowingActiveUsage: Bool { !activeMessages.isEmpty || isActiveConversationRunning }
 
     public func modelDescriptor(for conversation: Conversation) -> ModelDescriptor {
         let customIDs = providerConfigs.first { $0.vendor == conversation.vendor }?.customModelIDs ?? []
@@ -299,7 +302,7 @@ public final class AppViewModel {
     public func openFile(at path: String) {
         if let existing = openFileTabs.first(where: { $0.path == path }) {
             selectedFileTabID = existing.id
-            rightInspectorMode = .editor
+            rightInspectorMode = .files
             activeDetailTab = .editor
             return
         }
@@ -315,7 +318,7 @@ public final class AppViewModel {
         } else { tab = OpenFileTab(path: path, content: "", blockedReason: "无法读取文件：\(path)") }
         openFileTabs.append(tab)
         selectedFileTabID = tab.id
-        rightInspectorMode = .editor
+        rightInspectorMode = .files
         activeDetailTab = .editor
     }
 
@@ -325,7 +328,7 @@ public final class AppViewModel {
             activeDetailTab = isShowingAutomations ? .automations : .chat
         } else {
             rightInspectorMode = mode
-            activeDetailTab = (mode == .editor) ? .editor : .browser
+            activeDetailTab = (mode == .files) ? .editor : .browser
         }
     }
 
@@ -355,35 +358,15 @@ public final class AppViewModel {
     public func closeFileTab(id: UUID) {
         openFileTabs.removeAll { $0.id == id }
         if selectedFileTabID == id { selectedFileTabID = openFileTabs.last?.id }
-        if openFileTabs.isEmpty && rightInspectorMode == .editor {
-            closeRightInspector()
-        }
     }
 
     public func toggleTerminalDrawer() {
         isTerminalDrawerVisible.toggle()
-        if isTerminalDrawerVisible && ptySession == nil { startTerminal() }
     }
 
-    public func startTerminal() {
-        ptyTask?.cancel(); ptySession?.terminate()
-        let session = PTYSession(workspacePath: workspacePath)
-        self.ptySession = session
-        let stream = session.events()
-        ptyTask = Task { [weak self] in
-            for await event in stream {
-                guard let self else { break }
-                switch event { case .output(_, let snap), .exited(_, let snap): self.terminalSnapshot = snap }
-            }
-        }
-        do { try session.start(cols: 110, rows: 24); terminalSnapshot = session.snapshot() }
-        catch { statusNotice = "终端启动失败：\(error.localizedDescription)" }
+    public func restartTerminal() {
+        terminalRestartToken = UUID()
     }
-
-    public func restartTerminal() { startTerminal() }
-    public func resizeTerminal(cols: Int, rows: Int) { ptySession?.resize(cols: cols, rows: rows) }
-    public func sendTerminalInput(_ input: String) { if ptySession == nil { startTerminal() }; ptySession?.sendInput(input) }
-    public func clearTerminal() { ptySession?.clearScrollback(); if let s = ptySession?.snapshot() { terminalSnapshot = s } }
 
     public func sendBrowserSummaryToChat(url: String, title: String, selectedText: String) async {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)

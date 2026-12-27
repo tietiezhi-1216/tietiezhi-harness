@@ -35,8 +35,9 @@ description: ToolRegistry 无权限拦截执行、精简工作区与 Shell 工�
   - **未打包进程防护**：`UserNotificationService` 在调用 `UNUserNotificationCenter.current()` 前必须检查 `Bundle.main.bundleURL.pathExtension.lowercased() == "app"`；若在 `swift test` 或命令行二进制下运行，安全降级返回记录结果而不触发未捕获异常。
   - `Resources/App/Info.plist` 必须保留 `NSCalendarsFullAccessUsageDescription`、`NSCalendarsUsageDescription`、`NSRemindersFullAccessUsageDescription`、`NSRemindersUsageDescription`。
 
-## 4. 嵌入式原生 PTY 终端（`PTYSession.swift`, `ANSITextParser.swift`）
+## 4. 嵌入式真实交互终端（`SwiftTerm` + `PTYSession.swift`）
 
-- `PTYSession` 通过 Darwin `openpty` 创建伪终端，使用 `posix_spawn` + `POSIX_SPAWN_SETSID` 在 `workspacePath` 启动 `/bin/zsh -l`（`TERM=xterm-256color`，`COLORTERM=truecolor`）。
-- **关键 FD 不变式**：`posix_spawn` 返回后父进程**立即关闭 `slaveFD`**，确保子进程退出时 `masterFD` 能够正常收到 EOF 而不会永久挂起。
-- 输出经 `ANSITextParser` 解析 SGR 颜色、加粗、清行/清屏（`\x1b[2J`）及 `\r` 覆盖写，并严格限制滚动缓冲区（默认最多 `4,000` 行 / `50,000` 字符），防止长日志输出导致内存无限增长。
+- **桌面 UI 交互终端（`Views/TerminalDrawerView.swift`）**：基于 `SwiftTerm` `LocalProcessTerminalView`（`NSViewRepresentable`），在 `workspacePath` 直接拉起交互式 `/bin/zsh -l`（`TERM=xterm-256color`，`COLORTERM=truecolor`）。支持完整 VT100/xterm 仿真、直接点击聚焦键入命令、Tab 补全、方向键历史、Ctrl+C、`vim`/`htop` 等 TUI 应用，**彻底移除**旧版独立文本框按 Return 发送的伪终端交互。
+- **Core 层可测试 PTY 引擎（`PTYSession.swift`, `ANSITextParser.swift`）**：保留纯 Darwin `openpty` + `posix_spawn` + `POSIX_SPAWN_SETSID` 实现供无头自动化与单元测试复用。
+  - **关键 FD 不变式**：`posix_spawn` 返回后父进程**立即关闭 `slaveFD`**，确保子进程退出时 `masterFD` 能够正常收到 EOF 而不会永久挂起。
+  - 输出经 `ANSITextParser` 解析 SGR 颜色、加粗、清行/清屏（`\x1b[2J`）及 `\r` 覆盖写，并严格限制滚动缓冲区（默认最多 `4,000` 行 / `50,000` 字符）。

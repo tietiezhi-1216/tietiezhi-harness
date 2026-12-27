@@ -13,13 +13,13 @@ public struct BrowserView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 Button {
                     viewModel.browserCommandToken = (UUID(), .back)
                 } label: {
                     Image(systemName: "chevron.left")
                 }
-                .buttonStyle(HarnessIconToggleStyle())
+                .buttonStyle(HarnessGhostButtonStyle())
                 .disabled(!viewModel.browserCanGoBack)
                 .opacity(viewModel.browserCanGoBack ? 1 : 0.35)
 
@@ -28,7 +28,7 @@ public struct BrowserView: View {
                 } label: {
                     Image(systemName: "chevron.right")
                 }
-                .buttonStyle(HarnessIconToggleStyle())
+                .buttonStyle(HarnessGhostButtonStyle())
                 .disabled(!viewModel.browserCanGoForward)
                 .opacity(viewModel.browserCanGoForward ? 1 : 0.35)
 
@@ -37,7 +37,7 @@ public struct BrowserView: View {
                 } label: {
                     Image(systemName: viewModel.browserIsLoading ? "xmark" : "arrow.clockwise")
                 }
-                .buttonStyle(HarnessIconToggleStyle())
+                .buttonStyle(HarnessGhostButtonStyle())
 
                 HStack(spacing: 6) {
                     Image(systemName: "globe")
@@ -48,11 +48,11 @@ public struct BrowserView: View {
                         .font(.system(size: 12))
                         .onSubmit { navigate(to: addressInput.value) }
                 }
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(HarnessTheme.secondarySurface.opacity(0.75))
+                        .fill(HarnessTheme.subtleSurface)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -62,13 +62,10 @@ public struct BrowserView: View {
                 Button {
                     viewModel.browserCaptureRequestID = UUID()
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "text.bubble")
-                            .font(.system(size: 11))
-                        Text("引用")
-                    }
+                    Image(systemName: "text.bubble")
+                        .font(.system(size: 12))
                 }
-                .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                .buttonStyle(HarnessGhostButtonStyle())
                 .help("将当前网页标题、URL 与选中文本发送到对话输入框")
 
                 if let onClose {
@@ -76,13 +73,12 @@ public struct BrowserView: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 11, weight: .medium))
                     }
-                    .buttonStyle(HarnessIconToggleStyle())
+                    .buttonStyle(HarnessGhostButtonStyle())
                     .help("关闭内置浏览器")
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(height: 40)
-            .background(HarnessTheme.sidebarBackground)
+            .padding(.horizontal, 8)
+            .frame(height: 38)
 
             if viewModel.browserIsLoading {
                 ProgressView(value: viewModel.browserProgress)
@@ -90,7 +86,7 @@ public struct BrowserView: View {
                     .tint(HarnessTheme.mintAccent)
             }
 
-            Rectangle().fill(HarnessTheme.hairlineBorder).frame(height: 1)
+            Divider().overlay(HarnessTheme.hairlineBorder)
 
             NativeWebView(
                 viewModel: viewModel,

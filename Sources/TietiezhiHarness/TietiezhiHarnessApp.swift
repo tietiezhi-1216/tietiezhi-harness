@@ -1,8 +1,22 @@
+import AppKit
 import SwiftUI
 import TietiezhiHarnessCore
 
+@MainActor
+final class HarnessAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Ensure direct CLI invocation (`Contents/MacOS/TietiezhiHarness --smoke-ui`, etc.)
+        // activates as a regular macOS 26 app so SwiftUI materializes the WindowGroup immediately.
+        if NSApp.activationPolicy() != .regular {
+            NSApp.setActivationPolicy(.regular)
+        }
+        NSApp.activate()
+    }
+}
+
 @main
 struct TietiezhiHarnessApp: App {
+    @NSApplicationDelegateAdaptor(HarnessAppDelegate.self) private var appDelegate
     @StateObject private var viewModelHolder = LocalState(AppViewModel())
 
     private var viewModel: AppViewModel { viewModelHolder.value }
@@ -24,7 +38,6 @@ struct TietiezhiHarnessApp: App {
     var body: some Scene {
         WindowGroup("Tietiezhi Harness") {
             MainWorkspaceView(viewModel: viewModel)
-                .background(WindowChromeConfigurator())
                 .frame(minWidth: 960, minHeight: 620)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     viewModel.shutdown()
@@ -52,7 +65,6 @@ struct TietiezhiHarnessApp: App {
                     }
                 }
         }
-        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 760)
         .commands {
             CommandGroup(replacing: .newItem) {
@@ -68,20 +80,18 @@ struct TietiezhiHarnessApp: App {
                 .disabled(viewModel.selectedFileTabID == nil)
             }
 
-            CommandGroup(after: .sidebar) {
-                Button(viewModel.isSidebarVisible ? "收起侧边栏" : "展开侧边栏") {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        viewModel.isSidebarVisible.toggle()
-                    }
+            CommandGroup(after: .toolbar) {
+                Button("搜索对话") {
+                    viewModel.isSearchPopoverPresented.toggle()
                 }
-                .keyboardShortcut("\\", modifiers: .command)
+                .keyboardShortcut("k", modifiers: .command)
 
-                Button(viewModel.isTerminalDrawerVisible ? "隐藏终端" : "显示终端") {
+                Button(viewModel.rightInspectorMode == .files ? "隐藏右侧项目文件" : "显示右侧项目文件") {
                     withAnimation(.easeInOut(duration: 0.16)) {
-                        viewModel.toggleTerminalDrawer()
+                        viewModel.toggleRightInspector(.files)
                     }
                 }
-                .keyboardShortcut("j", modifiers: .command)
+                .keyboardShortcut("e", modifiers: .command)
 
                 Button(viewModel.rightInspectorMode == .browser ? "关闭内置浏览器" : "打开内置浏览器") {
                     withAnimation(.easeInOut(duration: 0.16)) {
@@ -89,12 +99,18 @@ struct TietiezhiHarnessApp: App {
                     }
                 }
                 .keyboardShortcut("b", modifiers: .command)
+
+                Button(viewModel.isTerminalDrawerVisible ? "隐藏终端" : "显示终端") {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        viewModel.toggleTerminalDrawer()
+                    }
+                }
+                .keyboardShortcut("j", modifiers: .command)
             }
         }
 
         Settings {
             SettingsView(viewModel: viewModel)
         }
-        .windowStyle(.hiddenTitleBar)
     }
 }

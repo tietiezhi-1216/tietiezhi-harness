@@ -5,20 +5,20 @@ description: Tietiezhi Harness 模块架构、零外部依赖原则、Swift 6 �
 
 # Tietiezhi Harness 模块架构规范
 
-## 1. 纯苹果原生零外部依赖架构
+## 1. 原生 macOS 26/27 轻量化架构
 
-为彻底替代 Node.js CLI + Electron/Webview 方案并保证冷启动速度、低内存占用与 Swift 6 严格并发安全，MVP 采用**零外部 SwiftPM 依赖**，直接基于 macOS 系统框架构建：
+为彻底替代 Node.js CLI + Electron/Webview 方案并保证冷启动速度、低内存占用与 Swift 6 严格并发安全，应用仅保留 1 个轻量原生 Swift 终端库依赖（`SwiftTerm`），其余全部基于 macOS 系统框架构建：
 
 - **网络与流式 SSE**：`URLSession.bytes(for:)` + 自研 `SSEEventParser`
 - **并发持久化**：系统 `SQLite3`（`-lsqlite3`）开启 WAL 模式
-- **内置终端**：Darwin `openpty` + `posix_spawn` + `DispatchSource` + `ANSITextParser`
+- **内置交互式终端**：UI 层采用 `SwiftTerm`（`1.99.6`）原生 `LocalProcessTerminalView` 直接键入操控 `/bin/zsh -l`；Core 层保留 `PTYSession`（`openpty` + `posix_spawn`）与 `ANSITextParser` 供无头/自动化测试复用
 - **内置浏览器**：原生 `WKWebView`（`WebKit`，零额外安装包体积）
 - **macOS 系统集成**：`EventKit`（日历/提醒事项）+ `UserNotifications`（本地通知）
-- **UI 与品牌矢量图标**：`SwiftUI` + `AppKit` + `Canvas`/`Shape`
+- **UI 与官方品牌图标**：原生 macOS 26 `SwiftUI`（`NavigationSplitView` + `.toolbar` + `.inspector` Liquid Glass）+ `AppKit` + `Bundle.module` 打包的 `lobe-icons`（MIT）官方厂商 PNG 资产（`Sources/TietiezhiHarness/Resources/VendorLogos/`）
 
 ## 2. Target 与目录边界（`Package.swift`）
 
-`swift-tools-version: 6.0`，最低系统版本 `macOS 14.0`（`arm64`）：
+`swift-tools-version: 6.2`，最低系统版本 `macOS 26.0`（`.macOS(.v26)`，`Resources/App/Info.plist` 同步 `LSMinimumSystemVersion = 26.0`）：
 
 1. **`TietiezhiHarnessCore`**（`Sources/TietiezhiHarnessCore/`，链接 `sqlite3`）：
    - `Models/`：`ConversationModels.swift`、`ProviderModels.swift`、`AgentAndToolModels.swift`、`AutomationModels.swift`
@@ -29,8 +29,8 @@ description: Tietiezhi Harness 模块架构、零外部依赖原则、Swift 6 �
    - `Terminal/`：`ANSITextParser.swift`、`PTYSession.swift`
    - `Automation/`：`CronParser.swift`、`AutomationScheduler.swift`
    - `Diagnostics/`：`BenchmarkRunner.swift`
-2. **`TietiezhiHarness`**（`Sources/TietiezhiHarness/`，依赖 `TietiezhiHarnessCore`）：
-   - 仅包含 SwiftUI 视图、`AppViewModel`、可复用 UI 组件与桌面窗口入口，**禁止**将数据库 SQL、HTTP 协议拼装或工具执行逻辑写进 View 层。
+2. **`TietiezhiHarness`**（`Sources/TietiezhiHarness/`，依赖 `TietiezhiHarnessCore`、`SwiftTerm`，携带 `Resources/VendorLogos` 资源包）：
+   - 仅包含 SwiftUI 视图、`AppViewModel`、可复用 UI 组件、`HarnessAppDelegate`（确保直接执行二进制运行 `--smoke-ui`/`--render-preview`/`--benchmark` 时正确激活 `.regular` 策略）与桌面窗口入口，**禁止**将数据库 SQL、HTTP 协议拼装或工具执行逻辑写进 View 层。
 3. **`TietiezhiHarnessTests`**（`Tests/TietiezhiHarnessTests/`，依赖 `TietiezhiHarnessCore`）：
    - 使用 Swift `Testing` 框架（`import Testing`），全部通过协议替身与临时目录隔离宿主环境。
 
