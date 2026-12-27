@@ -16,6 +16,9 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
 - **`Views/MainWorkspaceView.swift`、`Views/WorkspaceSidebarView.swift`、`Views/SidebarProjectRowView.swift`、`Views/CreateProjectSheetView.swift`、`Components/AnimatedFolderIcon.swift`、`Models/SidebarWorkspaceModel.swift`**：
   - **原生 `NavigationSplitView` + 无缝透明顶栏 + 统一无框纯图标工具按钮**：
     - 通过 `.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)` + `.containerBackground(HarnessTheme.canvasBackground, for: .window)` + `SeamlessTitlebarBridge`（`titlebarAppearsTransparent = true`、`titlebarSeparatorStyle = .none`）彻底消除顶栏深色条、1px 分割线与 hover 变暗效果。
+    - **侧边栏阻尼拖拽、丝滑收起展开与右侧内容惯性居中（`Components/SidebarMotionController.swift`）**：
+      - `SidebarMotionController` + `SidebarResizeHandle`（右侧 `10pt` 透明边条，覆盖 `NSSplitView` 分割线）：以 120Hz 指数阻尼平滑更新侧栏宽度（`220...300pt`，非僵硬 1:1 跟手；静止时自动停表零 CPU 占用）；向左拖过 `220pt` 进入弹性预览区并随拖拽深度柔化侧栏内容，超过阈值平滑触发 `NSAnimationContext`（`0.36s / 0.38s` 三次贝塞尔曲线）收起与展开动画。
+      - `CenterInertiaState`（`ChatView` 通过 `.coordinateSpace(name: "workspace-root")` 监听 `midX` 变化）：内置 120Hz 二阶阻尼弹簧物理积分器，在侧栏拖拽、全部收起或展开瞬间自动吸收水平位移跳变，并以分层刚度引导章鱼 Logo（`stiffness: 115`）、标题（`145`）、工作区标签（`175`）、输入框（`200`）与消息列（`170`）平滑过渡居中，杜绝瞬移。
     - **左右顶栏按钮样式完全统一（无框普通按钮）**：左侧栏移除系统独立圆形折叠按钮（注意：`.toolbar(removing: .sidebarToggle)` 必须放在 `.navigationSplitViewColumnWidth(min: 220, ideal: 244, max: 290)` **之前**，否则 macOS 26 `NavigationSplitView` 会丢失列宽约束并把侧边栏挤窄至 ~145pt，且禁止向侧边栏直接添加 `.toolbar { ToolbarItemGroup }` 以免触发 `>>` 溢出），改由 `WorkspaceSidebarView` 顶栏右侧统一渲染 `28×28` 无框普通按钮组 **`[🔍  ◫]`**（`14.5pt` `.secondary`、圆角 `7pt` hover 高亮）；右侧详情顶栏 `ToolbarItemGroup(placement: .primaryAction)`（`新建对话 (⌘N)`、`右侧项目文件 (⌘E)`、`内置浏览器 (⌘B)`、`交互式终端 (⌘J)`）与侧栏折叠态恢复按钮 `ToolbarItem(placement: .navigation)` 均通过 `.sharedBackgroundVisibility(.hidden)` 移除 Liquid Glass 胶囊底框，实现左右完全一致的极简无框图标按钮体验。
   - **双模式多项目 + 独立对话左侧栏（Liquid Glass + 统一 18px 左对齐栅格）**：
     - 顶栏右侧统一并排放置无框 **`🔍` 搜索对话（`⌘K`）** 与 **`◫` 隐藏/显示边栏**（无冗余品牌 Logo/Title）；主导航紧贴顶部且严格仅保留 **`新建对话`** 与 **`定时自动化`**。

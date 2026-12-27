@@ -20,6 +20,7 @@ private final class SidebarUIState: ObservableObject {
 /// - Clean full-width bottom Settings row (zero green dot / CLI status clutter, zero divider line).
 public struct WorkspaceSidebarView: View {
     @Bindable var viewModel: AppViewModel
+    @ObservedObject var sidebarMotion: SidebarMotionController
     let onOpenSettings: (SettingsTab) -> Void
     let onRequestRename: (Conversation) -> Void
     let onRequestRenameProject: (SidebarProject) -> Void
@@ -32,6 +33,7 @@ public struct WorkspaceSidebarView: View {
 
     public init(
         viewModel: AppViewModel,
+        sidebarMotion: SidebarMotionController = SidebarMotionController(),
         onOpenSettings: @escaping (SettingsTab) -> Void,
         onRequestRename: @escaping (Conversation) -> Void,
         onRequestRenameProject: @escaping (SidebarProject) -> Void = { _ in },
@@ -39,6 +41,7 @@ public struct WorkspaceSidebarView: View {
         onToggleSidebar: @escaping () -> Void = {}
     ) {
         self.viewModel = viewModel
+        self.sidebarMotion = sidebarMotion
         self.onOpenSettings = onOpenSettings
         self.onRequestRename = onRequestRename
         self.onRequestRenameProject = onRequestRenameProject
@@ -118,6 +121,8 @@ public struct WorkspaceSidebarView: View {
             .padding(.vertical, 8)
             .help("偏好设置 (⌘,)")
         }
+        .opacity(sidebarMotion.effectiveContentOpacity)
+        .offset(x: sidebarMotion.effectiveContentOffsetX)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 4) {
                 Button {

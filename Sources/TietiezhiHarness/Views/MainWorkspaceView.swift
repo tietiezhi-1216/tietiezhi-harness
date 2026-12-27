@@ -20,6 +20,7 @@ public struct MainWorkspaceView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @StateObject private var dialogState = WorkspaceDialogState()
+    @StateObject private var sidebarMotion = SidebarMotionController()
 
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
@@ -71,6 +72,7 @@ public struct MainWorkspaceView: View {
         NavigationSplitView(columnVisibility: $dialogState.columnVisibility) {
             WorkspaceSidebarView(
                 viewModel: viewModel,
+                sidebarMotion: sidebarMotion,
                 onOpenSettings: { tab in
                     viewModel.openSettings(tab)
                 },
@@ -86,14 +88,27 @@ public struct MainWorkspaceView: View {
                     dialogState.isCreateProjectSheetPresented = true
                 },
                 onToggleSidebar: {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        dialogState.columnVisibility = (dialogState.columnVisibility == .detailOnly) ? .all : .detailOnly
+                    let shouldCollapse = dialogState.columnVisibility != .detailOnly
+                    sidebarMotion.setCollapsed(shouldCollapse) { vis in
+                        withAnimation(.spring(response: 0.40, dampingFraction: 0.88)) {
+                            dialogState.columnVisibility = vis
+                        }
                     }
                 }
             )
+            .overlay(alignment: .trailing) {
+                SidebarResizeHandle(motion: sidebarMotion) { vis in
+                    withAnimation(.spring(response: 0.40, dampingFraction: 0.88)) {
+                        dialogState.columnVisibility = vis
+                    }
+                }
+                .frame(width: 10)
+                .offset(x: 4)
+                .ignoresSafeArea(.container, edges: .top)
+            }
             .environment(\.colorScheme, colorScheme)
             .toolbar(removing: .sidebarToggle)
-            .navigationSplitViewColumnWidth(min: 220, ideal: 244, max: 290)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 244, max: 300)
         } detail: {
             VSplitView {
                 primaryStage
@@ -112,8 +127,10 @@ public struct MainWorkspaceView: View {
                 if dialogState.columnVisibility == .detailOnly {
                     ToolbarItem(placement: .navigation) {
                         Button {
-                            withAnimation(.easeInOut(duration: 0.18)) {
-                                dialogState.columnVisibility = .all
+                            sidebarMotion.setCollapsed(false) { vis in
+                                withAnimation(.spring(response: 0.40, dampingFraction: 0.88)) {
+                                    dialogState.columnVisibility = vis
+                                }
                             }
                         } label: {
                             Label("显示边栏", systemImage: "sidebar.leading")
@@ -156,9 +173,11 @@ public struct MainWorkspaceView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .coordinateSpace(name: "workspace-root")
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .containerBackground(HarnessTheme.canvasBackground, for: .window)
-        .background(SeamlessTitlebarBridge())
+        .background(SeamlessTitlebarBridge(sidebarMotion: sidebarMotion))
+        .onDisappear { sidebarMotion.stopAllTimers() }
         .inspector(isPresented: inspectorBinding) {
             RightWorkspacePanelView(viewModel: viewModel)
                 .environment(\.colorScheme, colorScheme)
@@ -342,20 +361,22 @@ struct ConversationSearchPopover: View {
 /// Configures native macOS 26 window titlebar transparency without modifying `styleMask`
 /// or traffic-light placement — eliminating the shaded top strip, 1px hairline, and hover darkening.
 struct SeamlessTitlebarBridge: NSViewRepresentable {
+    let sidebarMotion: SidebarMotionController
+
     func makeNSView(context: Context) -> NSView {
         let view = NSView(frame: .zero)
-        DispatchQueue.main.async { [weak view] in
-            Self.configure(view?.window)
+        DispatchQueue.main.async { [weak view, weak sidebarMotion] in
+            Self.configure(view?.window, sidebarMotion: sidebarMotion)
         }
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        Self.configure(nsView.window)
+        Self.configure(nsView.window, sidebarMotion: sidebarMotion)
     }
 
     @MainActor
-    private static func configure(_ window: NSWindow?) {
+    private static func configure(_ window: NSWindow?, sidebarMotion: SidebarMotionController?) {
         guard let window else { return }
         if !window.titlebarAppearsTransparent {
             window.titlebarAppearsTransparent = true
@@ -363,5 +384,6 @@ struct SeamlessTitlebarBridge: NSViewRepresentable {
         if window.titlebarSeparatorStyle != .none {
             window.titlebarSeparatorStyle = .none
         }
+        sidebarMotion?.attach(to: window)
     }
 }
