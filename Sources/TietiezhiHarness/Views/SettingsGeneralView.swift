@@ -1,0 +1,230 @@
+import SwiftUI
+import TietiezhiHarnessCore
+
+/// General Settings pane (`常规`):
+/// - Conversation title generation model (selected from configured providers, or follow active model).
+/// - Message submission shortcut (`Enter` vs `⌘+Enter`).
+/// - Built-in browser default home page (blank = native Start Page).
+/// Uses clean divider-free surface rows matching Antigravity's calm layout.
+struct GeneralSettingsPane: View {
+    @Bindable var viewModel: AppViewModel
+
+    private var selectedTitleModelLabel: String {
+        guard let vendor = viewModel.generalPreferences.titleVendor,
+              let modelID = viewModel.generalPreferences.titleModelID,
+              !modelID.isEmpty else {
+            return "跟随当前对话模型"
+        }
+        let customIDs = viewModel.providerConfigs.first { $0.vendor == vendor }?.customModelIDs ?? []
+        let desc = ModelCatalog.model(id: modelID, vendor: vendor, customModelIDs: customIDs)
+        return "\(vendor.displayName) · \(desc.displayName)"
+    }
+
+    var body: some View {
+        SettingsCenteredPage {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("常规")
+                    .font(.system(size: 19, weight: .semibold))
+                Text("配置对话标题生成模型、发送快捷键与内置浏览器默认行为。")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.secondary)
+            }
+
+            // Section 1: 对话标题生成
+            VStack(alignment: .leading, spacing: 8) {
+                Text("对话标题")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+
+                SettingsFlatRow {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("自动生成对话标题")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("首轮回复完成后，自动根据上下文为新对话生成简短标题。")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Toggle("", isOn: Binding(
+                            get: { viewModel.generalPreferences.autoGenerateTitle },
+                            set: { val in
+                                viewModel.generalPreferences.autoGenerateTitle = val
+                                viewModel.saveGeneralPreferences()
+                            }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .tint(HarnessTheme.mintAccent)
+                        .controlSize(.small)
+                    }
+                }
+
+                SettingsFlatRow {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("标题生成模型")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("可从已启用的供应商中指定轻量快速模型专门用于生成对话标题。")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+
+                        if viewModel.availableTitleModels.isEmpty {
+                            Button("前往添加供应商") {
+                                viewModel.selectedSettingsTab = .providers
+                            }
+                            .buttonStyle(HarnessSecondaryButtonStyle())
+                        } else {
+                            Menu {
+                                Button {
+                                    viewModel.generalPreferences.titleVendor = nil
+                                    viewModel.generalPreferences.titleModelID = nil
+                                    viewModel.saveGeneralPreferences()
+                                } label: {
+                                    HStack {
+                                        Text("跟随当前对话模型")
+                                        if viewModel.generalPreferences.titleVendor == nil {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
+                                }
+
+                                Divider()
+
+                                ForEach(viewModel.enabledModelVendors) { vendor in
+                                    let customIDs = viewModel.providerConfigs.first { $0.vendor == vendor }?.customModelIDs ?? []
+                                    let models = ModelCatalog.models(for: vendor, customModelIDs: customIDs)
+                                    Section(vendor.displayName) {
+                                        ForEach(models) { model in
+                                            Button {
+                                                viewModel.generalPreferences.titleVendor = vendor
+                                                viewModel.generalPreferences.titleModelID = model.id
+                                                viewModel.saveGeneralPreferences()
+                                            } label: {
+                                                HStack {
+                                                    Text(model.displayName)
+                                                    if viewModel.generalPreferences.titleVendor == vendor
+                                                        && viewModel.generalPreferences.titleModelID == model.id {
+                                                        Image(systemName: "checkmark")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if let vendor = viewModel.generalPreferences.titleVendor {
+                                        VendorLogoView(vendor: vendor, size: 14)
+                                    }
+                                    Text(selectedTitleModelLabel)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 9.5, weight: .medium))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 30)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(HarnessTheme.canvasBackground.opacity(0.8))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!viewModel.generalPreferences.autoGenerateTitle)
+                            .opacity(viewModel.generalPreferences.autoGenerateTitle ? 1.0 : 0.45)
+                        }
+                    }
+                }
+            }
+
+            // Section 2: 输入与浏览器
+            VStack(alignment: .leading, spacing: 8) {
+                Text("输入与浏览器")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+
+                SettingsFlatRow {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("发送消息快捷键")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("选择在对话输入框中用于发送消息的按键。")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        HStack(spacing: 2) {
+                            ForEach(SendKeyBehavior.allCases) { behavior in
+                                let active = viewModel.generalPreferences.sendKeyBehavior == behavior
+                                Button {
+                                    viewModel.generalPreferences.sendKeyBehavior = behavior
+                                    viewModel.saveGeneralPreferences()
+                                } label: {
+                                    Text(behavior.displayName)
+                                        .font(.system(size: 12, weight: active ? .semibold : .regular))
+                                        .foregroundStyle(active ? .primary : .secondary)
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 26)
+                                        .background(
+                                            Capsule(style: .continuous)
+                                                .fill(active ? HarnessTheme.selectedRowFill : Color.clear)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(2)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(HarnessTheme.canvasBackground.opacity(0.85))
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
+                        )
+                    }
+                }
+
+                SettingsFlatRow {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("内置浏览器默认主页")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("留空时打开清爽内置起始页（含本地开发服务快捷入口），不强制加载外部网站。")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        TextField("留空使用内置起始页", text: Binding(
+                            get: { viewModel.generalPreferences.defaultBrowserURL },
+                            set: { val in
+                                viewModel.generalPreferences.defaultBrowserURL = val
+                                viewModel.saveGeneralPreferences()
+                            }
+                        ))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .padding(.horizontal, 10)
+                        .frame(width: 200, height: 30)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(HarnessTheme.canvasBackground.opacity(0.8))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

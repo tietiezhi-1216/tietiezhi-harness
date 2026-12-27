@@ -1,8 +1,7 @@
 import SwiftUI
 import TietiezhiHarnessCore
 
-/// Shared edge-to-edge scrolling container that centers Settings content cleanly inside the right pane
-/// (matching Antigravity's airy centered column without top clipping bands).
+/// Shared edge-to-edge scrolling container that centers Settings content cleanly inside the right pane.
 struct SettingsCenteredPage<Content: View>: View {
     private let content: Content
 
@@ -26,8 +25,8 @@ struct SettingsCenteredPage<Content: View>: View {
     }
 }
 
-/// Shared Antigravity-style calm grouped settings container.
-struct SettingsRowGroup<Content: View>: View {
+/// Clean divider-free surface strip used for every settings row (zero hairline dividers!).
+struct SettingsFlatRow<Content: View>: View {
     private let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -35,21 +34,18 @@ struct SettingsRowGroup<Content: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            content
-        }
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(HarnessTheme.subtleSurface.opacity(0.45))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
-        )
+        content
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(HarnessTheme.subtleSurface.opacity(0.45))
+            )
     }
 }
 
-// MARK: - Notifications Settings Pane (Antigravity Style)
+// MARK: - Notifications Settings Pane (Antigravity Style, Zero Dividers)
 
 struct NotificationSettingsPane: View {
     @Bindable var viewModel: AppViewModel
@@ -70,7 +66,7 @@ struct NotificationSettingsPane: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(.secondary)
 
-                SettingsRowGroup {
+                SettingsFlatRow {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("启用智能体通知")
@@ -92,8 +88,6 @@ struct NotificationSettingsPane: View {
                         .tint(HarnessTheme.mintAccent)
                         .controlSize(.small)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
                 }
             }
 
@@ -103,7 +97,7 @@ struct NotificationSettingsPane: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(.secondary)
 
-                SettingsRowGroup {
+                SettingsFlatRow {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("启用智能体提示音")
@@ -125,11 +119,9 @@ struct NotificationSettingsPane: View {
                         .tint(HarnessTheme.mintAccent)
                         .controlSize(.small)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
+                }
 
-                    Divider().overlay(HarnessTheme.hairlineBorder)
-
+                SettingsFlatRow {
                     HStack(spacing: 16) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("音量")
@@ -160,18 +152,16 @@ struct NotificationSettingsPane: View {
                                 .frame(width: 38, alignment: .trailing)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
                 }
             }
 
-            // Section 3: 通知
+            // Section 3: 系统设置
             VStack(alignment: .leading, spacing: 8) {
                 Text("通知")
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(.secondary)
 
-                SettingsRowGroup {
+                SettingsFlatRow {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("通知设置")
@@ -184,17 +174,15 @@ struct NotificationSettingsPane: View {
                         Button("打开系统偏好设置") {
                             viewModel.openSystemNotificationSettings()
                         }
-                        .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                        .buttonStyle(HarnessSecondaryButtonStyle())
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
                 }
             }
         }
     }
 }
 
-// MARK: - MCP & Minimal Core Tools Pane
+// MARK: - MCP & Osaurus Categorized Tools Pane (Zero Dividers, Uniform Header Buttons)
 
 @MainActor
 private final class MCPPaneDraft: ObservableObject {
@@ -204,7 +192,8 @@ private final class MCPPaneDraft: ObservableObject {
     @Published var command = ""
     @Published var argsText = ""
     @Published var urlText = ""
-    @Published var showExtendedTools = false
+    @Published var showWebTools = false
+    @Published var showMacOSTools = false
 }
 
 struct MCPAndToolsSettingsPane: View {
@@ -217,19 +206,25 @@ struct MCPAndToolsSettingsPane: View {
         }
     }
 
-    private var extendedTools: [ToolSettingItem] {
+    private var webTools: [ToolSettingItem] {
+        viewModel.toolSettings.filter { $0.category == .webResearch }
+    }
+
+    private var macOSTools: [ToolSettingItem] {
         let coreSet = Set(ToolSettingItem.v1CoreToolIDs)
-        return viewModel.toolSettings.filter { !coreSet.contains($0.toolID) }
+        return viewModel.toolSettings.filter {
+            !coreSet.contains($0.toolID) && $0.category != .webResearch
+        }
     }
 
     var body: some View {
         SettingsCenteredPage {
-            // Header
-            HStack(alignment: .center, spacing: 10) {
+            // Header — uniform 30pt button height across all Settings panes
+            HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("MCP 与工具")
                         .font(.system(size: 19, weight: .semibold))
-                    Text("管理外部 MCP 服务器与内置核心工具；系统级权限仅在实际调用时按需触发。")
+                    Text("管理外部 MCP 服务器与内置工具；系统权限仅在实际调用时按需触发。")
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 }
@@ -237,19 +232,19 @@ struct MCPAndToolsSettingsPane: View {
                 Button("mcp.json") {
                     viewModel.openMCPConfigInEditor()
                 }
-                .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                .buttonStyle(HarnessSecondaryButtonStyle())
 
                 Button {
                     withAnimation(.easeInOut(duration: 0.14)) {
                         draft.isAddingServer.toggle()
                     }
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus").font(.system(size: 10.5, weight: .semibold))
+                    HStack(spacing: 5) {
+                        Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
                         Text("添加 MCP")
                     }
                 }
-                .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
+                .buttonStyle(HarnessPrimaryButtonStyle())
             }
             .padding(.trailing, 10)
 
@@ -270,7 +265,7 @@ struct MCPAndToolsSettingsPane: View {
                 }
 
                 if viewModel.mcpServers.isEmpty {
-                    SettingsRowGroup {
+                    SettingsFlatRow {
                         HStack(spacing: 12) {
                             Image(systemName: "puzzlepiece.extension")
                                 .font(.system(size: 16))
@@ -284,96 +279,100 @@ struct MCPAndToolsSettingsPane: View {
                             }
                             Spacer()
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 16)
                     }
                 } else {
-                    SettingsRowGroup {
-                        ForEach(Array(viewModel.mcpServers.enumerated()), id: \.element.id) { idx, server in
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 7) {
-                                        Text(server.id)
-                                            .font(.system(size: 13, weight: .medium))
-                                        Text(server.transport.rawValue.uppercased())
-                                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                            .foregroundStyle(.tertiary)
+                    VStack(spacing: 6) {
+                        ForEach(viewModel.mcpServers) { server in
+                            SettingsFlatRow {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 7) {
+                                            Text(server.id)
+                                                .font(.system(size: 13, weight: .medium))
+                                            Text(server.transport.rawValue.uppercased())
+                                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        Text(server.summaryText)
+                                            .font(.system(size: 11.5, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
                                     }
-                                    Text(server.summaryText)
-                                        .font(.system(size: 11.5, design: .monospaced))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                }
-                                Spacer()
-                                Toggle("", isOn: Binding(
-                                    get: { server.isEnabled },
-                                    set: { val in viewModel.toggleMCPServer(id: server.id, enabled: val) }
-                                ))
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .tint(HarnessTheme.mintAccent)
-                                .controlSize(.small)
+                                    Spacer()
+                                    Toggle("", isOn: Binding(
+                                        get: { server.isEnabled },
+                                        set: { val in viewModel.toggleMCPServer(id: server.id, enabled: val) }
+                                    ))
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                                    .tint(HarnessTheme.mintAccent)
+                                    .controlSize(.small)
 
-                                Button {
-                                    viewModel.deleteMCPServer(id: server.id)
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 24, height: 24)
+                                    Button {
+                                        viewModel.deleteMCPServer(id: server.id)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 24, height: 24)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("移除服务器")
                                 }
-                                .buttonStyle(.plain)
-                                .help("移除服务器")
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
-
-                            if idx < viewModel.mcpServers.count - 1 {
-                                Divider().overlay(HarnessTheme.hairlineBorder)
                             }
                         }
                     }
                 }
             }
 
-            // Section 2: Minimal Optimal Core Tools (5 Tools)
+            // Section 2: Minimal Optimal Core Tools (5)
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("内置核心工具（\(coreTools.count)）")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("精简必需集 · 文件读写 / 精准编辑 / 搜索 / Shell")
+                    Text("工作区文件读写 / 精准编辑 / 搜索 / Shell")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                 }
 
-                SettingsRowGroup {
-                    ForEach(Array(coreTools.enumerated()), id: \.element.id) { idx, item in
+                VStack(spacing: 6) {
+                    ForEach(coreTools) { item in
                         toolRow(item)
-                        if idx < coreTools.count - 1 {
-                            Divider().overlay(HarnessTheme.hairlineBorder)
-                        }
                     }
                 }
             }
 
-            // Section 3: Collapsible Optional System Tools (kept out of sight by default for v1 cleanliness)
-            if !extendedTools.isEmpty {
-                DisclosureGroup(isExpanded: $draft.showExtendedTools) {
-                    SettingsRowGroup {
-                        ForEach(Array(extendedTools.enumerated()), id: \.element.id) { idx, item in
+            // Section 3: Web & Research Tools (Osaurus Fetch / Scout)
+            if !webTools.isEmpty {
+                DisclosureGroup(isExpanded: $draft.showWebTools) {
+                    VStack(spacing: 6) {
+                        ForEach(webTools) { item in
                             toolRow(item)
-                            if idx < extendedTools.count - 1 {
-                                Divider().overlay(HarnessTheme.hairlineBorder)
-                            }
                         }
                     }
                     .padding(.top, 8)
                 } label: {
-                    Text("更多系统工具（日历、提醒与目录 · \(extendedTools.count)）")
-                        .font(.system(size: 12, weight: .medium))
+                    Text("网页与研究工具（Osaurus Fetch / Scout · \(webTools.count)）")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            // Section 4: macOS Native App Tools (Osaurus Calendar / Reminders / Notes / Mail / Notifications)
+            if !macOSTools.isEmpty {
+                DisclosureGroup(isExpanded: $draft.showMacOSTools) {
+                    VStack(spacing: 6) {
+                        ForEach(macOSTools) { item in
+                            toolRow(item)
+                        }
+                    }
+                    .padding(.top, 8)
+                } label: {
+                    Text("macOS 原生应用工具（日历、提醒、备忘录、邮件与目录 · \(macOSTools.count)）")
+                        .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -382,7 +381,7 @@ struct MCPAndToolsSettingsPane: View {
     }
 
     private var addMCPServerForm: some View {
-        SettingsRowGroup {
+        SettingsFlatRow {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     TextField("服务器名称（例如：github）", text: $draft.serverName)
@@ -391,7 +390,6 @@ struct MCPAndToolsSettingsPane: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
                         .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 7))
-                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8))
 
                     Picker("", selection: $draft.transport) {
                         ForEach(MCPTransportKind.allCases) { kind in
@@ -410,16 +408,14 @@ struct MCPAndToolsSettingsPane: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
                             .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 7))
-                            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8))
                             .frame(width: 180)
 
-                        TextField("参数（空格分隔，例如：-y @modelcontextprotocol/server-github）", text: $draft.argsText)
+                        TextField("参数（空格分隔）", text: $draft.argsText)
                             .textFieldStyle(.plain)
                             .font(.system(size: 12, design: .monospaced))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
                             .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 7))
-                            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8))
                     }
                 } else {
                     TextField("远程端点 URL（例如：https://mcp.example.com/sse）", text: $draft.urlText)
@@ -428,15 +424,12 @@ struct MCPAndToolsSettingsPane: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
                         .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 7))
-                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8))
                 }
 
-                HStack {
+                HStack(spacing: 8) {
                     Spacer()
-                    Button("取消") {
-                        resetDraft()
-                    }
-                    .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                    Button("取消") { resetDraft() }
+                        .buttonStyle(HarnessSecondaryButtonStyle())
 
                     Button("保存服务器") {
                         let args = draft.argsText
@@ -453,11 +446,10 @@ struct MCPAndToolsSettingsPane: View {
                         viewModel.saveMCPServer(server)
                         resetDraft()
                     }
-                    .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
+                    .buttonStyle(HarnessPrimaryButtonStyle())
                     .disabled(draft.serverName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .padding(14)
         }
     }
 
@@ -470,66 +462,62 @@ struct MCPAndToolsSettingsPane: View {
     }
 
     private func toolRow(_ item: ToolSettingItem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(item.displayName)
-                            .font(.system(size: 13, weight: .medium))
-                        Text(item.toolID)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                    }
-                    Text(item.description)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Toggle("", isOn: Binding(
-                    get: { item.isEnabled },
-                    set: { val in
-                        var updated = item
-                        updated.isEnabled = val
-                        Task { await viewModel.saveToolSetting(updated) }
-                    }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(HarnessTheme.mintAccent)
-                .controlSize(.small)
-            }
-
-            if !item.parameters.isEmpty {
-                HStack(spacing: 14) {
-                    ForEach(item.parameters.keys.sorted(), id: \.self) { key in
-                        HStack(spacing: 6) {
-                            Text(key)
+        SettingsFlatRow {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            Text(item.displayName)
+                                .font(.system(size: 13, weight: .medium))
+                            Text(item.toolID)
                                 .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                            TextField(key, text: Binding(
-                                get: { item.parameters[key] ?? "" },
-                                set: { newVal in
-                                    var updated = item
-                                    updated.parameters[key] = newVal
-                                    Task { await viewModel.saveToolSetting(updated) }
-                                }
-                            ))
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 11.5, design: .monospaced))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .frame(width: 118)
-                            .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 6))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
-                            )
+                                .foregroundStyle(.tertiary)
+                        }
+                        Text(item.description)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(
+                        get: { item.isEnabled },
+                        set: { val in
+                            var updated = item
+                            updated.isEnabled = val
+                            Task { await viewModel.saveToolSetting(updated) }
+                        }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(HarnessTheme.mintAccent)
+                    .controlSize(.small)
+                }
+
+                if !item.parameters.isEmpty {
+                    HStack(spacing: 14) {
+                        ForEach(item.parameters.keys.sorted(), id: \.self) { key in
+                            HStack(spacing: 6) {
+                                Text(key)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                TextField(key, text: Binding(
+                                    get: { item.parameters[key] ?? "" },
+                                    set: { newVal in
+                                        var updated = item
+                                        updated.parameters[key] = newVal
+                                        Task { await viewModel.saveToolSetting(updated) }
+                                    }
+                                ))
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .frame(width: 118)
+                                .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 6))
+                            }
                         }
                     }
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
     }
 }

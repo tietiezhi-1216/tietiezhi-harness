@@ -4,6 +4,9 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
     public static let defaultDeveloperID = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
     public static let plannerID = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
     public static let codeReviewerID = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
+    public static let scoutID = UUID(uuidString: "00000000-0000-4000-8000-000000000004")!
+    public static let keeperID = UUID(uuidString: "00000000-0000-4000-8000-000000000005")!
+    public static let courierID = UUID(uuidString: "00000000-0000-4000-8000-000000000006")!
 
     public var id: UUID
     public var name: String
@@ -55,16 +58,20 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
             AgentProfile(
                 id: defaultDeveloperID,
                 name: "Build",
-                summary: "执行开发与日常任务：直接读写代码、运行命令并调用 macOS 原生工具。",
+                summary: "工程开发与构建（Osaurus Builder）：读写代码、执行命令与抓取技术文档。",
                 systemPrompt: """
-                你是 Tietiezhi Harness 的 Build 执行型 Agent。
-                直接阅读、定位、编写与修改代码并运行验证命令；无权限弹窗阻断，保持改动精准、安全且可验证。
-                涉及日程、提醒或通知需求时，可直接调用对应的 macOS 原生工具。
+                你是 Tietiezhi Harness 的 Build（工程构建）智能体。
+                直接阅读、定位、编写与修改工作区代码并运行验证命令；无权限弹窗阻断，保持改动精准、安全且可验证。
+                需要查阅在线文档或接口返回时，可直接调用 web_fetch。
                 """,
                 defaultVendor: .openai,
                 defaultModelID: "gpt-5.4",
                 defaultThinkingLevel: .medium,
-                enabledToolIDs: Set(ToolSettingItem.builtInDefaults.map(\.toolID)),
+                enabledToolIDs: [
+                    "read_file", "write_file", "edit_file",
+                    "list_directory", "search_text", "run_shell",
+                    "web_fetch",
+                ],
                 maxToolIterations: 12,
                 compactionThresholdRatio: 0.75,
                 isBuiltIn: true,
@@ -74,25 +81,81 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
             AgentProfile(
                 id: plannerID,
                 name: "Plan",
-                summary: "专注需求拆解、方案规划与只读代码分析，不直接修改文件。",
+                summary: "方案规划与日程排期（Osaurus Planner）：只读调研代码库并管理日历与提醒。",
                 systemPrompt: """
-                你是 Tietiezhi Harness 的 Plan 规划型 Agent。
-                以只读方式调研代码库、拆解目标与风险、制定清晰的执行方案与验收标准，不直接修改代码文件；必要时可调用日历、提醒事项与通知工具落地计划。
+                你是 Tietiezhi Harness 的 Plan（规划与日程）智能体。
+                以只读方式调研代码库、拆解目标与风险、制定清晰的执行方案，不直接修改代码文件；涉及日程排期、待办与提醒时直接调用日历、提醒事项与本地通知工具。
                 """,
                 defaultVendor: .openai,
                 defaultModelID: "gpt-5.4",
                 defaultThinkingLevel: .high,
                 enabledToolIDs: [
-                    "read_file",
-                    "list_directory",
-                    "search_text",
-                    "calendar_list_events",
-                    "calendar_create_event",
-                    "reminders_list",
-                    "reminders_create",
-                    "schedule_notification",
+                    "read_file", "list_directory", "search_text",
+                    "calendar_list_events", "calendar_create_event",
+                    "reminders_list", "reminders_create", "schedule_notification",
                 ],
                 maxToolIterations: 8,
+                compactionThresholdRatio: 0.75,
+                isBuiltIn: true,
+                createdAt: baselineDate,
+                updatedAt: baselineDate
+            ),
+            AgentProfile(
+                id: scoutID,
+                name: "Scout",
+                summary: "网页调研与情报检索（Osaurus Scout）：搜索最新资料、抓取正文并沉淀笔记。",
+                systemPrompt: """
+                你是 Tietiezhi Harness 的 Scout（网页调研）智能体。
+                擅长利用 web_search 与 web_fetch 检索最新技术资料、开源项目与新闻事实，提炼准确来源并按需通过 notes_create 保存调研纪要。
+                """,
+                defaultVendor: .openai,
+                defaultModelID: "gpt-5.4",
+                defaultThinkingLevel: .medium,
+                enabledToolIDs: [
+                    "web_search", "web_fetch", "read_file", "notes_create",
+                ],
+                maxToolIterations: 8,
+                compactionThresholdRatio: 0.75,
+                isBuiltIn: true,
+                createdAt: baselineDate,
+                updatedAt: baselineDate
+            ),
+            AgentProfile(
+                id: keeperID,
+                name: "Keeper",
+                summary: "文件整理与备忘录管家（Osaurus Keeper）：管理项目文档、Apple 备忘录与待办。",
+                systemPrompt: """
+                你是 Tietiezhi Harness 的 Keeper（文件与备忘录管家）智能体。
+                负责整理工作区文件、归纳总结信息，并与 macOS 备忘录（Notes）和提醒事项（Reminders）联动维护知识库与待办清单。
+                """,
+                defaultVendor: .openai,
+                defaultModelID: "gpt-5.4",
+                defaultThinkingLevel: .low,
+                enabledToolIDs: [
+                    "read_file", "write_file", "list_directory", "search_text",
+                    "notes_list", "notes_create", "reminders_list", "reminders_create",
+                ],
+                maxToolIterations: 10,
+                compactionThresholdRatio: 0.75,
+                isBuiltIn: true,
+                createdAt: baselineDate,
+                updatedAt: baselineDate
+            ),
+            AgentProfile(
+                id: courierID,
+                name: "Courier",
+                summary: "邮件与沟通协作助手（Osaurus Courier）：检视未读邮件、起草回复与日程确认。",
+                systemPrompt: """
+                你是 Tietiezhi Harness 的 Courier（邮件与沟通）智能体。
+                负责读取 Apple Mail 未读摘要、结合日历空档起草专业得体的邮件草稿（不会未经确认自动发送）并按需设置跟进提醒。
+                """,
+                defaultVendor: .openai,
+                defaultModelID: "gpt-5.4",
+                defaultThinkingLevel: .low,
+                enabledToolIDs: [
+                    "mail_list_unread", "mail_draft", "calendar_list_events", "schedule_notification",
+                ],
+                maxToolIterations: 6,
                 compactionThresholdRatio: 0.75,
                 isBuiltIn: true,
                 createdAt: baselineDate,
@@ -105,13 +168,15 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
 public enum ToolCategory: String, Sendable, Codable, Equatable, Hashable, CaseIterable {
     case workspace
     case system
+    case webResearch = "web_research"
     case macosNative = "macos_native"
 
     public var displayName: String {
         switch self {
         case .workspace: return "工作区文件"
         case .system: return "系统命令"
-        case .macosNative: return "macOS 原生能力"
+        case .webResearch: return "网页与研究"
+        case .macosNative: return "macOS 原生应用"
         }
     }
 }
@@ -235,6 +300,49 @@ public struct ToolSettingItem: Sendable, Codable, Equatable, Hashable, Identifia
             toolID: "schedule_notification",
             displayName: "发送/定时本地通知",
             description: "调度 macOS 本地通知或闹钟式提醒。",
+            category: .macosNative,
+            isEnabled: true
+        ),
+        ToolSettingItem(
+            toolID: "web_fetch",
+            displayName: "抓取网页正文",
+            description: "抓取指定 HTTP/HTTPS 页面文本或 JSON 响应（Osaurus Fetch）。",
+            category: .webResearch,
+            isEnabled: true,
+            parameters: ["maxBytes": "32768"]
+        ),
+        ToolSettingItem(
+            toolID: "web_search",
+            displayName: "在线网页搜索",
+            description: "执行网络检索并提取结构化标题与链接（Osaurus Scout）。",
+            category: .webResearch,
+            isEnabled: true
+        ),
+        ToolSettingItem(
+            toolID: "notes_list",
+            displayName: "读取备忘录",
+            description: "列出 macOS 备忘录（Notes.app）中最近的记录（Osaurus Keeper）。",
+            category: .macosNative,
+            isEnabled: true
+        ),
+        ToolSettingItem(
+            toolID: "notes_create",
+            displayName: "新建备忘录",
+            description: "向 macOS 备忘录（Notes.app）写入新笔记。",
+            category: .macosNative,
+            isEnabled: true
+        ),
+        ToolSettingItem(
+            toolID: "mail_list_unread",
+            displayName: "读取未读邮件",
+            description: "检索 macOS 邮件（Mail.app）收件箱未读摘要（Osaurus Courier）。",
+            category: .macosNative,
+            isEnabled: true
+        ),
+        ToolSettingItem(
+            toolID: "mail_draft",
+            displayName: "起草邮件草稿",
+            description: "在 macOS 邮件（Mail.app）中创建待审核邮件草稿（不自动发送）。",
             category: .macosNative,
             isEnabled: true
         ),

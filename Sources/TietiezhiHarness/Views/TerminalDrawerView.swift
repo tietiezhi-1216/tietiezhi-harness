@@ -54,9 +54,7 @@ public struct TerminalDrawerView: View {
                 .help("重启 Shell")
 
                 Button {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        viewModel.isTerminalDrawerVisible = false
-                    }
+                    viewModel.isTerminalDrawerVisible = false
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 10.5))
@@ -105,7 +103,9 @@ private struct InteractiveSwiftTermView: NSViewRepresentable {
         terminalView.layer?.backgroundColor = bgColor.cgColor
         terminalView.nativeBackgroundColor = bgColor
         terminalView.nativeForegroundColor = NSColor(srgbRed: 0.90, green: 0.92, blue: 0.95, alpha: 1.0)
-        terminalView.caretColor = NSColor(srgbRed: 0.31, green: 0.80, blue: 0.77, alpha: 1.0)
+        terminalView.selectedTextBackgroundColor = NSColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 0.24)
+        terminalView.caretColor = NSColor(srgbRed: 0.94, green: 0.95, blue: 0.97, alpha: 1.0)
+        terminalView.feed(text: "\u{1B}[5 q")
 
         var env = ProcessInfo.processInfo.environment
         env["TERM"] = "xterm-256color"
@@ -125,6 +125,9 @@ private struct InteractiveSwiftTermView: NSViewRepresentable {
 
         DispatchQueue.main.async {
             terminalView.nativeBackgroundColor = bgColor
+            terminalView.selectedTextBackgroundColor = NSColor(white: 1.0, alpha: 0.24)
+            terminalView.caretColor = NSColor(white: 0.94, alpha: 0.95)
+            terminalView.feed(text: "\u{1B}[5 q")
             terminalView.window?.makeFirstResponder(terminalView)
         }
         return terminalView

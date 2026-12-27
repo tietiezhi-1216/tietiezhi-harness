@@ -60,8 +60,12 @@ public struct ChatView: View {
                                     viewModel.chooseWorkspaceFolder()
                                 } label: {
                                     HStack(spacing: 5) {
-                                        Image(systemName: viewModel.isActiveConversationStandalone ? "bubble.left.and.bubble.right" : "folder")
-                                            .font(.system(size: 11.5))
+                                        if viewModel.isActiveConversationStandalone {
+                                            Image(systemName: "bubble.left.and.bubble.right")
+                                                .font(.system(size: 11.5))
+                                        } else {
+                                            MaterialFolderIcon(isOpen: false, size: 13.5)
+                                        }
                                         Text(viewModel.activeWorkspaceDisplayName)
                                             .font(.system(size: 12.5))
                                         Image(systemName: "chevron.down")
@@ -511,6 +515,7 @@ private struct ChatComposerView: View {
                 measuredHeight: $measuredHeight.value,
                 minHeight: 24,
                 maxHeight: 140,
+                sendWithPlainEnter: viewModel.generalPreferences.sendKeyBehavior == .enter,
                 onSubmit: submitCurrentDraft
             )
             .frame(height: measuredHeight.value)
@@ -547,7 +552,7 @@ private struct ChatComposerView: View {
                     .padding(.trailing, 4)
                 }
 
-                Text("⌘↵")
+                Text(viewModel.generalPreferences.sendKeyBehavior == .enter ? "↵" : "⌘↵")
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
                     .padding(.trailing, 4)

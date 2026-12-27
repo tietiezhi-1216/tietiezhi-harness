@@ -165,9 +165,12 @@ private struct FileTreeRow: View {
                             .font(.system(size: 8.5, weight: .semibold))
                             .foregroundStyle(HarnessTheme.tertiaryText)
                             .frame(width: 10)
-                        Image(systemName: isExpanded ? "folder.fill" : "folder")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(HarnessTheme.secondaryText)
+                        MaterialFolderIcon(
+                            isOpen: isExpanded,
+                            size: 14,
+                            folderName: item.name,
+                            useSemanticColor: true
+                        )
                         Text(item.name)
                             .font(.system(size: 12))
                             .foregroundStyle(HarnessTheme.primaryText)

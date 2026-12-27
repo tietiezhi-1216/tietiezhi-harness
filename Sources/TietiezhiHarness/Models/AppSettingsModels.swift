@@ -1,4 +1,43 @@
 import Foundation
+import TietiezhiHarnessCore
+
+/// Keyboard shortcut behavior for submitting messages in the chat composer.
+public enum SendKeyBehavior: String, Codable, CaseIterable, Sendable, Identifiable {
+    case enter = "enter"
+    case cmdEnter = "cmd_enter"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .enter: return "Enter"
+        case .cmdEnter: return "⌘+Enter"
+        }
+    }
+}
+
+/// General workspace & title generation preferences persisted in UserDefaults.
+public struct GeneralPreferences: Codable, Equatable, Sendable {
+    public var autoGenerateTitle: Bool
+    public var titleVendor: VendorID?
+    public var titleModelID: String?
+    public var sendKeyBehavior: SendKeyBehavior
+    public var defaultBrowserURL: String
+
+    public init(
+        autoGenerateTitle: Bool = true,
+        titleVendor: VendorID? = nil,
+        titleModelID: String? = nil,
+        sendKeyBehavior: SendKeyBehavior = .cmdEnter,
+        defaultBrowserURL: String = ""
+    ) {
+        self.autoGenerateTitle = autoGenerateTitle
+        self.titleVendor = titleVendor
+        self.titleModelID = titleModelID
+        self.sendKeyBehavior = sendKeyBehavior
+        self.defaultBrowserURL = defaultBrowserURL
+    }
+}
 
 /// User preferences for desktop agent notifications and alert sounds.
 public struct NotificationPreferences: Codable, Equatable, Sendable {

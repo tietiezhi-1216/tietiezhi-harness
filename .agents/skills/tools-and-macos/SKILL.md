@@ -21,11 +21,14 @@ description: ToolRegistry 无权限拦截执行、精简工作区与 Shell 工�
 6. `run_shell`：非交互执行 `/bin/zsh -c`。
    - **并发与进程组安全**：使用 `posix_spawn` + `POSIX_SPAWN_SETPGROUP` 创建独立进程组，`stdin` 重定向 `/dev/null`，通过 `DispatchSourceRead` + `DispatchSourceProcess` + `DispatchSourceTimer`（超时 `shellTimeoutSeconds`，默认 30s）异步等待退出。超时或任务取消时执行 `killpg(..., SIGKILL)` 清理整组子进程；**禁止**在 Swift 协作线程池调用阻塞的 `Process.waitUntilExit()`。
 
-## 3. macOS 原生系统集成（`MacOSNativeTools.swift`）
+## 3. macOS 原生系统与 Osaurus 扩展工具（`MacOSNativeTools.swift`, `OsaurusExtendedTools.swift`）
 
-参考 `osaurus` 风格，通过协议抽象与 `actor` 隔离将 `EventKit` / `UserNotifications` 安全接入工具系统（共 5 个工具）：
+参考 `osaurus-ai/osaurus`（小恐龙 macOS 原生 Harness），内置 5 个分工明确的预设智能体（`Build`、`Plan`、`Scout`、`Keeper`、`Courier`，各自配置独立 `enabledToolIDs` 子集）与共 **17 个工具**（6 工作区/Shell + 2 网页与研究 + 9 macOS 原生应用）：
 
-- **协议与测试替身**：
+- **Osaurus 网页与原生应用扩展（`OsaurusExtendedTools.swift`，共 6 个工具）**：
+  - 网页与研究：`web_fetch`（抓取 HTTP/HTTPS 正文或 JSON）、`web_search`（在线检索并解析标题与来源链接）。
+  - Apple Notes / Mail：`notes_list`、`notes_create`、`mail_list_unread`、`mail_draft`（通过带超时保护的异步 `osascript` 调用，邮件仅创建草稿不自动发送）。
+- **EventKit / UserNotifications 协议与测试替身（`MacOSNativeTools.swift`，共 5 个工具）**：
   - `CalendarServiceProtocol`：`EventKitCalendarService`（生产） / `MockCalendarService`（测试）→ `calendar_list_events`、`calendar_create_event`（参数 `defaultCalendarName`）
   - `ReminderServiceProtocol`：`EventKitReminderService`（生产） / `MockReminderService`（测试）→ `reminders_list`、`reminders_create`（参数 `defaultReminderList`）
   - `NotificationServiceProtocol`：`UserNotificationService`（生产） / `MockNotificationService`（测试）→ `schedule_notification`

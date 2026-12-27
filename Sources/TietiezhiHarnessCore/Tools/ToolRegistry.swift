@@ -106,6 +106,12 @@ public final class ToolRegistry: Sendable {
             RemindersListTool(service: reminderService),
             RemindersCreateTool(service: reminderService),
             ScheduleNotificationTool(service: notificationService),
+            WebFetchTool(),
+            WebSearchTool(),
+            NotesListTool(),
+            NotesCreateTool(),
+            MailListUnreadTool(),
+            MailDraftTool(),
         ])
     }
 

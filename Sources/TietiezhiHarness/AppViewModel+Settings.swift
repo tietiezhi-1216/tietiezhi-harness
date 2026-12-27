@@ -5,14 +5,51 @@ import TietiezhiHarnessCore
 /// Notification preferences, MCP server configuration (`~/.tietiezhi/mcp.json`),
 /// pasteboard copy helpers, and agent completion desktop/sound alerts.
 extension AppViewModel {
+    private static let generalPrefsKey = "TietiezhiHarness.GeneralPreferences.v1"
     private static let notificationPrefsKey = "TietiezhiHarness.NotificationPreferences.v1"
 
     public func loadSettingsPreferences() {
+        if let data = UserDefaults.standard.data(forKey: Self.generalPrefsKey),
+           let decoded = try? JSONDecoder().decode(GeneralPreferences.self, from: data) {
+            generalPreferences = decoded
+            if !decoded.defaultBrowserURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                browserURLString = decoded.defaultBrowserURL
+            }
+        }
         if let data = UserDefaults.standard.data(forKey: Self.notificationPrefsKey),
            let decoded = try? JSONDecoder().decode(NotificationPreferences.self, from: data) {
             notificationPreferences = decoded
         }
         mcpServers = MCPConfigStore.load()
+    }
+
+    public func saveGeneralPreferences() {
+        if let data = try? JSONEncoder().encode(generalPreferences) {
+            UserDefaults.standard.set(data, forKey: Self.generalPrefsKey)
+        }
+        Task { await syncTitleGenerationConfigToRunner() }
+    }
+
+    public func syncTitleGenerationConfigToRunner() async {
+        guard let runner = agentRunner else { return }
+        let config = TitleGenerationConfig(
+            autoGenerate: generalPreferences.autoGenerateTitle,
+            vendor: generalPreferences.titleVendor,
+            modelID: generalPreferences.titleModelID
+        )
+        await runner.updateTitleGenerationConfig(config)
+    }
+
+    /// Flat list of all models across explicitly added & enabled providers for title generation model selection.
+    public var availableTitleModels: [(vendor: VendorID, model: ModelDescriptor)] {
+        var result: [(VendorID, ModelDescriptor)] = []
+        for vendor in enabledModelVendors {
+            let customIDs = providerConfigs.first { $0.vendor == vendor }?.customModelIDs ?? []
+            for model in ModelCatalog.models(for: vendor, customModelIDs: customIDs) {
+                result.append((vendor, model))
+            }
+        }
+        return result
     }
 
     public func saveNotificationPreferences() {

@@ -37,15 +37,6 @@ enum UIPreviewRenderer {
             thinkingLevel: .medium,
             updatedAt: Date().addingTimeInterval(-60 * 14)
         )
-        let conv2 = Conversation(
-            title: "重构侧边栏拖拽与设置弹窗",
-            workspacePath: primaryRepoPath,
-            agentID: AgentProfile.defaultDeveloperID,
-            vendor: .openai,
-            modelID: "gpt-5.4",
-            thinkingLevel: .medium,
-            updatedAt: Date().addingTimeInterval(-3600 * 2)
-        )
         let standaloneConv = Conversation(
             title: "Disk Space Cleanup Guide",
             workspacePath: scratchPath,
@@ -58,7 +49,7 @@ enum UIPreviewRenderer {
 
         viewModel.addedVendors = []
         viewModel.sidebarProjects = [project1, project2]
-        viewModel.conversations = [conv1, conv2, standaloneConv]
+        viewModel.conversations = [conv1, standaloneConv]
         viewModel.pinnedConversationIDs = [conv1.id]
         viewModel.archivedConversationIDs = []
         viewModel.selectedProjectID = project1.id
@@ -66,61 +57,67 @@ enum UIPreviewRenderer {
         viewModel.draftConversation = nil
         viewModel.workspacePath = primaryRepoPath
         viewModel.projectDisplayStyle = .antigravityFolder
-        viewModel.rightInspectorMode = nil
-        viewModel.isTerminalDrawerVisible = false
         viewModel.isSettingsPresented = false
 
-        // 1. Main Workspace — Tight Conversation Selection Pill + Pinned Row + Clean Sidebar
+        // 1. Main Workspace — JSON Syntax Highlighted Editor (LEFT) + Material Folder Tree (RIGHT) + White-Cursor Terminal
+        let sampleJSONPath = "\(primaryRepoPath)/changelog.json"
+        if FileManager.default.fileExists(atPath: sampleJSONPath) {
+            viewModel.openFile(at: sampleJSONPath)
+        }
+        viewModel.rightInspectorMode = .files
+        viewModel.isTerminalDrawerVisible = true
+        await render(
+            MainWorkspaceView(viewModel: viewModel),
+            size: NSSize(width: 1320, height: 800),
+            appearance: .darkAqua,
+            captureWindowFrame: true,
+            settleSeconds: 0.7,
+            to: dir.appendingPathComponent("01-workspace-editor-left-tree-right-terminal-dark.png")
+        )
+
+        // 2. Main Workspace — Built-in Browser Start Page (Zero forced GitHub load!)
+        viewModel.isTerminalDrawerVisible = false
+        viewModel.browserURLString = ""
+        viewModel.rightInspectorMode = .browser
         await render(
             MainWorkspaceView(viewModel: viewModel),
             size: NSSize(width: 1220, height: 760),
             appearance: .darkAqua,
             captureWindowFrame: true,
-            to: dir.appendingPathComponent("01-sidebar-main-dark.png")
+            to: dir.appendingPathComponent("02-browser-startpage-dark.png")
         )
 
-        // 2. Settings Modal — 通知 (Antigravity Style, No Middle Divider, Centered 640px Column, Top Fade)
-        viewModel.selectedSettingsTab = .notifications
+        viewModel.rightInspectorMode = nil
+
+        // 3. Settings Modal — 常规 (Title Generation Model, Send Key, Default Browser, Capsule Search, Zero Dividers)
+        viewModel.selectedSettingsTab = .general
         await render(
             SettingsView(viewModel: viewModel, onClose: {}),
             size: NSSize(width: 940, height: 660),
             appearance: .darkAqua,
             captureWindowFrame: false,
-            to: dir.appendingPathComponent("02-settings-notifications-dark.png")
+            to: dir.appendingPathComponent("03-settings-general-dark.png")
         )
 
-        // 3. Settings Modal — MCP 与工具 (MCP Servers + Minimal 5 Core Tools)
-        viewModel.selectedSettingsTab = .mcpTools
-        await render(
-            SettingsView(viewModel: viewModel, onClose: {}),
-            size: NSSize(width: 940, height: 660),
-            appearance: .darkAqua,
-            captureWindowFrame: false,
-            to: dir.appendingPathComponent("03-settings-mcp-tools-dark.png")
-        )
-
-        // 4. Settings Modal — 智能体 (Build/Plan Equal Icons, Minimal Core Tools, Centered Column)
+        // 4. Settings Modal — 智能体 (Osaurus 5-Agent Team, Uniform Button Size, Per-Agent Tools, Zero Dividers)
         viewModel.selectedSettingsTab = .agents
         await render(
             SettingsView(viewModel: viewModel, onClose: {}),
             size: NSSize(width: 940, height: 660),
             appearance: .darkAqua,
             captureWindowFrame: false,
-            to: dir.appendingPathComponent("04-settings-agents-dark.png")
+            to: dir.appendingPathComponent("04-settings-agents-osaurus-dark.png")
         )
 
-        // 5. Larger Centered Settings Modal overlaid on Main Workspace — 供应商
-        viewModel.selectedSettingsTab = .providers
-        viewModel.isSettingsPresented = true
+        // 5. Settings Modal — MCP 与工具 (Uniform Header Buttons, Zero Dividers, Categorized Osaurus Tools)
+        viewModel.selectedSettingsTab = .mcpTools
         await render(
-            MainWorkspaceView(viewModel: viewModel),
-            size: NSSize(width: 1220, height: 760),
+            SettingsView(viewModel: viewModel, onClose: {}),
+            size: NSSize(width: 940, height: 660),
             appearance: .darkAqua,
-            captureWindowFrame: true,
-            to: dir.appendingPathComponent("05-settings-providers-dark.png")
+            captureWindowFrame: false,
+            to: dir.appendingPathComponent("05-settings-mcp-tools-dark.png")
         )
-
-        viewModel.isSettingsPresented = false
     }
 
     private static func render<V: View>(

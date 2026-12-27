@@ -86,7 +86,7 @@ public struct WorkspaceSidebarView: View {
 
             // 3. Full-width Borderless Settings Row (ZERO divider line, ZERO CLI green dot clutter)
             Button {
-                onOpenSettings(.providers)
+                onOpenSettings(.general)
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "gearshape")

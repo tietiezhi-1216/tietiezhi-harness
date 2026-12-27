@@ -63,8 +63,7 @@ struct CreateProjectSheetView: View {
                     VStack(spacing: 4) {
                         ForEach(draft.selectedPaths, id: \.self) { path in
                             HStack(spacing: 8) {
-                                Image(systemName: "folder")
-                                    .font(.system(size: 12))
+                                MaterialFolderIcon(isOpen: false, size: 14)
                                     .foregroundStyle(.secondary)
                                     .frame(width: 16)
                                 VStack(alignment: .leading, spacing: 1) {

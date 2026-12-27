@@ -11,10 +11,7 @@ private final class ProviderPaneDraft: ObservableObject {
     @Published var authPref: AuthSourcePreference = .auto
 }
 
-/// Clean 2-column Antigravity / OpenCode-inspired Providers & Models pane:
-/// - Zero pre-added or auto-activated providers on fresh start.
-/// - Shows ONLY added providers in a calm borderless list with inline expandable configuration
-///   and live `/models` syncing, plus a clean "+ 添加供应商" modal sheet.
+/// Clean divider-free Providers pane with uniform 30pt header action buttons.
 struct ProvidersSettingsPane: View {
     @Bindable var viewModel: AppViewModel
     @StateObject private var draft = ProviderPaneDraft()
@@ -46,32 +43,29 @@ struct ProvidersSettingsPane: View {
             }
             .padding(.trailing, 10)
 
-            Divider().overlay(HarnessTheme.hairlineBorder)
-
-            // Added Providers List
+            // Added Providers List (divider-free flat surface strips)
             if viewModel.sortedAddedVendors.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "cpu")
-                        .font(.system(size: 26))
-                        .foregroundStyle(.tertiary)
-                    Text("尚未添加任何模型供应商")
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(.primary)
-                    Text("点击右上角「添加供应商」，配置 API Key、自定义接口或导入本机已登录的 CLI 凭据。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 360)
+                SettingsFlatRow {
+                    VStack(spacing: 10) {
+                        Image(systemName: "cpu")
+                            .font(.system(size: 26))
+                            .foregroundStyle(.tertiary)
+                        Text("尚未添加任何模型供应商")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(.primary)
+                        Text("点击右上角「添加供应商」，配置 API Key、自定义接口或导入本机已登录的 CLI 凭据。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 360)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 34)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 52)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(viewModel.sortedAddedVendors.enumerated()), id: \.element.id) { index, vendor in
+                VStack(spacing: 8) {
+                    ForEach(viewModel.sortedAddedVendors) { vendor in
                         addedVendorRow(vendor)
-                        if index < viewModel.sortedAddedVendors.count - 1 {
-                            Divider().overlay(HarnessTheme.hairlineBorder)
-                        }
                     }
                 }
             }
@@ -93,172 +87,169 @@ struct ProvidersSettingsPane: View {
         let isExpanded = draft.expandedVendor == vendor
         let modelCount = ModelCatalog.models(for: vendor, customModelIDs: cfg.customModelIDs).count
 
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                VendorLogoView(vendor: vendor, size: 22)
+        SettingsFlatRow {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    VendorLogoView(vendor: vendor, size: 22)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(vendor.displayName)
-                            .font(.system(size: 13.5, weight: .semibold))
-                        Text("\(modelCount) 个模型")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.tertiary)
-                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            Text(vendor.displayName)
+                                .font(.system(size: 13.5, weight: .semibold))
+                            Text("\(modelCount) 个模型")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.tertiary)
+                        }
 
-                    if vendor == .ollama {
-                        Text("本地服务 · \(cfg.baseURL)")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    } else if let cred {
-                        Text("已连接 · \(cred.sourceKind.displayName)（\(cred.maskedPreview)）")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(HarnessTheme.statusSuccess)
-                            .lineLimit(1)
-                    } else {
-                        Text("未配置 API Key — 请展开填写密钥")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(HarnessTheme.statusWarning)
-                    }
-                }
-
-                Spacer()
-
-                Button(isExpanded ? "收起" : "配置") {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        if isExpanded {
-                            draft.expandedVendor = nil
+                        if vendor == .ollama {
+                            Text("本地服务 · \(cfg.baseURL)")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        } else if let cred {
+                            Text("已连接 · \(cred.sourceKind.displayName)（\(cred.maskedPreview)）")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(HarnessTheme.statusSuccess)
+                                .lineLimit(1)
                         } else {
-                            selectExpandedVendor(vendor)
+                            Text("未配置 API Key — 请展开填写密钥")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(HarnessTheme.statusWarning)
                         }
                     }
-                }
-                .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
 
-                Toggle("", isOn: Binding(
-                    get: { cfg.isEnabled },
-                    set: { enabled in
-                        var updated = cfg
-                        updated.isEnabled = enabled
-                        Task { await viewModel.saveProviderConfig(updated) }
-                    }
-                ))
-                .toggleStyle(.switch)
-                .tint(HarnessTheme.mintAccent)
-                .controlSize(.small)
-                .labelsHidden()
-            }
+                    Spacer()
 
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 14) {
-                    if vendor != .ollama {
-                        labeledField("API Key（存入系统 Keychain）") {
-                            HStack(spacing: 8) {
-                                SecureField("输入 API Key", text: $draft.apiKeyInput)
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 12.5))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 7)
-                                    .background(HarnessTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 7))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 7)
-                                            .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
-                                    )
-
-                                Button("保存 Key") {
-                                    viewModel.saveAPIKey(draft.apiKeyInput, for: vendor)
-                                    draft.apiKeyInput = ""
-                                }
-                                .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
-                                .disabled(draft.apiKeyInput.trimmingCharacters(in: .whitespaces).isEmpty)
-
-                                Button("清除") {
-                                    viewModel.clearAPIKey(for: vendor)
-                                }
-                                .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                    Button(isExpanded ? "收起" : "配置") {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            if isExpanded {
+                                draft.expandedVendor = nil
+                            } else {
+                                selectExpandedVendor(vendor)
                             }
                         }
                     }
+                    .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
 
-                    HStack(spacing: 12) {
-                        labeledField("Base URL") {
-                            styledTextField(vendor.defaultBaseURL, text: $draft.baseURLDraft)
-                        }
-
-                        labeledField("鉴权来源") {
-                            Picker("", selection: $draft.authPref) {
-                                Text("自动发现").tag(AuthSourcePreference.auto)
-                                Text("应用 Keychain").tag(AuthSourcePreference.keychain)
-                                Text("本地 CLI").tag(AuthSourcePreference.cliCredential)
-                                Text("环境变量").tag(AuthSourcePreference.environment)
-                                Text("无鉴权").tag(AuthSourcePreference.none)
-                            }
-                            .labelsHidden()
-                        }
-                        .frame(width: 150)
-                    }
-
-                    labeledField("模型 ID 列表（逗号分隔，或点击同步在线模型）") {
-                        styledTextField("留空使用预设，或手动输入模型 ID", text: $draft.customModelsDraft)
-                    }
-
-                    HStack(spacing: 8) {
-                        Button {
-                            Task {
-                                await viewModel.syncLiveModels(for: vendor)
-                                loadDrafts(for: vendor)
-                            }
-                        } label: {
-                            HStack(spacing: 5) {
-                                if viewModel.syncingModelsVendors.contains(vendor) {
-                                    ProgressView().scaleEffect(0.45)
-                                } else {
-                                    Image(systemName: "arrow.triangle.2.circlepath")
-                                        .font(.system(size: 11))
-                                }
-                                Text("同步在线模型")
-                            }
-                        }
-                        .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
-                        .disabled(viewModel.syncingModelsVendors.contains(vendor))
-
-                        Button("移除供应商") {
-                            draft.expandedVendor = nil
-                            viewModel.removeVendor(vendor)
-                        }
-                        .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
-
-                        Spacer()
-
-                        Button("保存配置") {
-                            let customs = draft.customModelsDraft
-                                .split(separator: ",")
-                                .map { $0.trimmingCharacters(in: .whitespaces) }
-                                .filter { !$0.isEmpty }
-                            let updated = ProviderConfig(
-                                vendor: vendor,
-                                baseURL: draft.baseURLDraft.isEmpty ? vendor.defaultBaseURL : draft.baseURLDraft,
-                                authPreference: draft.authPref,
-                                customModelIDs: customs,
-                                isEnabled: cfg.isEnabled
-                            )
+                    Toggle("", isOn: Binding(
+                        get: { cfg.isEnabled },
+                        set: { enabled in
+                            var updated = cfg
+                            updated.isEnabled = enabled
                             Task { await viewModel.saveProviderConfig(updated) }
                         }
-                        .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
-                    }
-
-                    if let status = viewModel.credentialTestResults[vendor] {
-                        Text(status)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
-                    }
+                    ))
+                    .toggleStyle(.switch)
+                    .tint(HarnessTheme.mintAccent)
+                    .controlSize(.small)
+                    .labelsHidden()
                 }
-                .padding(.leading, 34)
-                .padding(.top, 4)
+
+                if isExpanded {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if vendor != .ollama {
+                            labeledField("API Key（存入系统 Keychain）") {
+                                HStack(spacing: 8) {
+                                    SecureField("输入 API Key", text: $draft.apiKeyInput)
+                                        .textFieldStyle(.plain)
+                                        .font(.system(size: 12.5))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 7)
+                                        .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 7))
+
+                                    Button("保存 Key") {
+                                        viewModel.saveAPIKey(draft.apiKeyInput, for: vendor)
+                                        draft.apiKeyInput = ""
+                                    }
+                                    .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
+                                    .disabled(draft.apiKeyInput.trimmingCharacters(in: .whitespaces).isEmpty)
+
+                                    Button("清除") {
+                                        viewModel.clearAPIKey(for: vendor)
+                                    }
+                                    .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                                }
+                            }
+                        }
+
+                        HStack(spacing: 12) {
+                            labeledField("Base URL") {
+                                styledTextField(vendor.defaultBaseURL, text: $draft.baseURLDraft)
+                            }
+
+                            labeledField("鉴权来源") {
+                                Picker("", selection: $draft.authPref) {
+                                    Text("自动发现").tag(AuthSourcePreference.auto)
+                                    Text("应用 Keychain").tag(AuthSourcePreference.keychain)
+                                    Text("本地 CLI").tag(AuthSourcePreference.cliCredential)
+                                    Text("环境变量").tag(AuthSourcePreference.environment)
+                                    Text("无鉴权").tag(AuthSourcePreference.none)
+                                }
+                                .labelsHidden()
+                            }
+                            .frame(width: 150)
+                        }
+
+                        labeledField("模型 ID 列表（逗号分隔，或点击同步在线模型）") {
+                            styledTextField("留空使用预设，或手动输入模型 ID", text: $draft.customModelsDraft)
+                        }
+
+                        HStack(spacing: 8) {
+                            Button {
+                                Task {
+                                    await viewModel.syncLiveModels(for: vendor)
+                                    loadDrafts(for: vendor)
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    if viewModel.syncingModelsVendors.contains(vendor) {
+                                        ProgressView().scaleEffect(0.45)
+                                    } else {
+                                        Image(systemName: "arrow.triangle.2.circlepath")
+                                            .font(.system(size: 11))
+                                    }
+                                    Text("同步在线模型")
+                                }
+                            }
+                            .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                            .disabled(viewModel.syncingModelsVendors.contains(vendor))
+
+                            Button("移除供应商") {
+                                draft.expandedVendor = nil
+                                viewModel.removeVendor(vendor)
+                            }
+                            .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+
+                            Spacer()
+
+                            Button("保存配置") {
+                                let customs = draft.customModelsDraft
+                                    .split(separator: ",")
+                                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                                    .filter { !$0.isEmpty }
+                                let updated = ProviderConfig(
+                                    vendor: vendor,
+                                    baseURL: draft.baseURLDraft.isEmpty ? vendor.defaultBaseURL : draft.baseURLDraft,
+                                    authPreference: draft.authPref,
+                                    customModelIDs: customs,
+                                    isEnabled: cfg.isEnabled
+                                )
+                                Task { await viewModel.saveProviderConfig(updated) }
+                            }
+                            .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
+                        }
+
+                        if let status = viewModel.credentialTestResults[vendor] {
+                            Text(status)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.leading, 34)
+                    .padding(.top, 2)
+                }
             }
         }
-        .padding(.vertical, 14)
     }
 
     private func selectExpandedVendor(_ vendor: VendorID) {
@@ -356,14 +347,14 @@ private struct AddProviderSheetView: View {
     }
 }
 
-// MARK: - Borderless Agents & Skills Pane
+// MARK: - Divider-Free Osaurus Agents Settings Pane (Uniform Header Button + Per-Agent Tool Matrix)
 
 @MainActor
 private final class AgentPaneDraft: ObservableObject {
     @Published var selectedAgentID: UUID = AgentProfile.defaultDeveloperID
-    @Published var hoveredAgentID: UUID?
     @Published var draftAgent: AgentProfile = AgentProfile.builtInPresets[0]
-    @Published var showExtendedTools = false
+    @Published var showWebTools = true
+    @Published var showMacOSTools = true
 }
 
 struct AgentsSettingsPane: View {
@@ -376,18 +367,36 @@ struct AgentsSettingsPane: View {
         }
     }
 
-    private var extendedTools: [ToolSettingItem] {
+    private var webTools: [ToolSettingItem] {
+        ToolSettingItem.builtInDefaults.filter { $0.category == .webResearch }
+    }
+
+    private var macOSTools: [ToolSettingItem] {
         let coreSet = Set(ToolSettingItem.v1CoreToolIDs)
-        return ToolSettingItem.builtInDefaults.filter { !coreSet.contains($0.toolID) }
+        return ToolSettingItem.builtInDefaults.filter {
+            !coreSet.contains($0.toolID) && $0.category != .webResearch
+        }
+    }
+
+    private func symbolName(for agent: AgentProfile) -> String {
+        switch agent.id {
+        case AgentProfile.defaultDeveloperID: return "hammer"
+        case AgentProfile.plannerID: return "list.bullet.clipboard"
+        case AgentProfile.scoutID: return "safari"
+        case AgentProfile.keeperID: return "tray.full"
+        case AgentProfile.courierID: return "envelope"
+        default: return "sparkles"
+        }
     }
 
     var body: some View {
         SettingsCenteredPage {
-            HStack {
+            // Header — exact same HarnessPrimaryButtonStyle() size as "+ 添加供应商"
+            HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("智能体")
                         .font(.system(size: 19, weight: .semibold))
-                    Text("默认内置 Build 与 Plan 两个模式，支持自定义系统提示词与工具组合。")
+                    Text("内置 Osaurus 团队（Build / Plan / Scout / Keeper / Courier），每个智能体可独立配置提示词与工具集。")
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 }
@@ -395,7 +404,7 @@ struct AgentsSettingsPane: View {
                 Button {
                     let created = AgentProfile(
                         name: "自定义智能体",
-                        summary: "自定义系统提示词与模型组合",
+                        summary: "自定义系统提示词与工具组合",
                         systemPrompt: "你是 Tietiezhi Harness 智能助手。",
                         enabledToolIDs: Set(ToolSettingItem.v1CoreToolIDs)
                     )
@@ -406,97 +415,112 @@ struct AgentsSettingsPane: View {
                         Text("新建智能体")
                     }
                 }
-                .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
+                .buttonStyle(HarnessPrimaryButtonStyle())
             }
             .padding(.trailing, 10)
 
-            // Equal-width fixed 15x15 icon slot across Build, Plan, and custom agents
-            HStack(spacing: 6) {
-                ForEach(viewModel.agents) { agent in
-                    let isSelected = state.selectedAgentID == agent.id
-                    Button {
-                        state.selectedAgentID = agent.id
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: agent.id == AgentProfile.plannerID ? "list.bullet.clipboard" : (agent.id == AgentProfile.defaultDeveloperID ? "hammer" : "sparkles"))
-                                .font(.system(size: 12, weight: .medium))
-                                .imageScale(.medium)
-                                .foregroundStyle(isSelected ? HarnessTheme.mintAccent : .secondary)
-                                .frame(width: 15, height: 15, alignment: .center)
-                            Text(agent.name)
-                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
-                                .foregroundStyle(isSelected ? .primary : .secondary)
+            // Agent Selector Tabs (strictly equal 15×15 icon slots)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(viewModel.agents) { agent in
+                        let isSelected = state.selectedAgentID == agent.id
+                        Button {
+                            state.selectedAgentID = agent.id
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: symbolName(for: agent))
+                                    .font(.system(size: 12, weight: .medium))
+                                    .imageScale(.medium)
+                                    .foregroundStyle(isSelected ? HarnessTheme.mintAccent : .secondary)
+                                    .frame(width: 15, height: 15, alignment: .center)
+                                Text(agent.name)
+                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                                    .foregroundStyle(isSelected ? .primary : .secondary)
+                            }
+                            .padding(.horizontal, 11)
+                            .frame(height: 30)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(isSelected ? HarnessTheme.selectedRowFill : HarnessTheme.subtleSurface.opacity(0.6))
+                            )
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(isSelected ? HarnessTheme.selectedRowFill : HarnessTheme.subtleSurface)
-                        )
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
-                }
-                Spacer()
-                if !state.draftAgent.isBuiltIn {
-                    Button("删除") {
-                        let id = state.draftAgent.id
-                        Task {
-                            await viewModel.deleteAgent(id: id)
-                            state.selectedAgentID = viewModel.agents.first?.id ?? AgentProfile.defaultDeveloperID
+
+                    if !state.draftAgent.isBuiltIn {
+                        Button("删除") {
+                            let id = state.draftAgent.id
+                            Task {
+                                await viewModel.deleteAgent(id: id)
+                                state.selectedAgentID = viewModel.agents.first?.id ?? AgentProfile.defaultDeveloperID
+                            }
                         }
+                        .buttonStyle(HarnessSecondaryButtonStyle())
                     }
-                    .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
                 }
             }
 
-            Divider().overlay(HarnessTheme.hairlineBorder)
+            // Profile Fields (zero divider lines — clean flat cards)
+            SettingsFlatRow {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 10) {
+                        labeledField("名称") { styledTextField("名称", text: $state.draftAgent.name) }
+                        labeledField("简介") { styledTextField("简短描述角色定位", text: $state.draftAgent.summary) }
+                    }
 
-            HStack(spacing: 10) {
-                labeledField("名称") { styledTextField("名称", text: $state.draftAgent.name) }
-                labeledField("简介") { styledTextField("简短描述角色定位", text: $state.draftAgent.summary) }
+                    labeledField("系统提示词（System Prompt）") {
+                        TextEditor(text: $state.draftAgent.systemPrompt)
+                            .font(.system(size: 12.5))
+                            .lineSpacing(3.5)
+                            .scrollContentBackground(.hidden)
+                            .padding(8)
+                            .frame(height: 106)
+                            .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 8))
+                    }
+
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(String(format: "自动压缩阈值：%.0f%%", state.draftAgent.compactionThresholdRatio * 100))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                            Slider(value: $state.draftAgent.compactionThresholdRatio, in: 0.30...0.90, step: 0.05)
+                                .tint(HarnessTheme.mintAccent)
+                        }
+                        Stepper("最大工具轮次：\(state.draftAgent.maxToolIterations)", value: $state.draftAgent.maxToolIterations, in: 1...30)
+                            .font(.system(size: 12))
+                    }
+                }
             }
 
-            labeledField("系统提示词（System Prompt）") {
-                TextEditor(text: $state.draftAgent.systemPrompt)
-                    .font(.system(size: 12.5))
-                    .lineSpacing(3.5)
-                    .scrollContentBackground(.hidden)
-                    .padding(8)
-                    .frame(height: 112)
-                    .background(HarnessTheme.codeBlockBackground, in: RoundedRectangle(cornerRadius: 7))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7)
-                            .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
-                    )
-            }
+            // Per-Agent Tool Allocation Matrix
+            SettingsFlatRow {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("可用工具集（已启用 \(state.draftAgent.enabledToolIDs.count) 项）")
+                            .font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                    }
 
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(String(format: "自动压缩阈值：%.0f%%", state.draftAgent.compactionThresholdRatio * 100))
-                        .font(.system(size: 11.5))
+                    Text("核心工具")
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.secondary)
-                    Slider(value: $state.draftAgent.compactionThresholdRatio, in: 0.30...0.90, step: 0.05)
-                        .tint(HarnessTheme.mintAccent)
-                }
-                Stepper("最大工具轮次：\(state.draftAgent.maxToolIterations)", value: $state.draftAgent.maxToolIterations, in: 1...30)
-                    .font(.system(size: 12))
-            }
+                    toolCheckboxGrid(coreTools)
 
-            VStack(alignment: .leading, spacing: 10) {
-                Text("可用核心工具")
-                    .font(.system(size: 13, weight: .semibold))
-                toolCheckboxGrid(coreTools)
-
-                if !extendedTools.isEmpty {
-                    DisclosureGroup(isExpanded: $state.showExtendedTools) {
-                        toolCheckboxGrid(extendedTools)
-                            .padding(.top, 8)
-                    } label: {
-                        Text("更多系统工具（\(extendedTools.count)）")
-                            .font(.system(size: 12, weight: .medium))
+                    if !webTools.isEmpty {
+                        Text("网页与研究")
+                            .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(.secondary)
+                            .padding(.top, 4)
+                        toolCheckboxGrid(webTools)
                     }
-                    .padding(.top, 4)
+
+                    if !macOSTools.isEmpty {
+                        Text("macOS 原生应用与目录")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 4)
+                        toolCheckboxGrid(macOSTools)
+                    }
                 }
             }
 
@@ -553,9 +577,5 @@ private func styledTextField(_ placeholder: String, text: Binding<String>) -> so
         .font(.system(size: 12.5))
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(HarnessTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(
-            RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
-        )
+        .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 7))
 }

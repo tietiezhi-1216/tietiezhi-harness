@@ -27,7 +27,7 @@ public enum RightInspectorMode: String, Equatable {
 }
 
 public enum SettingsTab: Hashable {
-    case notifications, providers, agents, skills, mcpTools, project(UUID)
+    case general, notifications, providers, agents, skills, mcpTools, project(UUID)
 }
 public enum BrowserNavAction: Equatable { case load(String), back, forward, reload }
 
@@ -72,6 +72,7 @@ public final class AppViewModel {
     public var pinnedConversationIDs: Set<UUID> = []
     public var archivedConversationIDs: Set<UUID> = []
     public var showArchivedConversations = false
+    public var generalPreferences = GeneralPreferences()
     public var notificationPreferences = NotificationPreferences()
     public var mcpServers: [MCPServerConfig] = []
     public var conversations: [Conversation] = []
@@ -116,7 +117,7 @@ public final class AppViewModel {
     public var conversationSearchQuery = ""
     public var statusNotice: String?
 
-    public var browserURLString = "https://github.com"
+    public var browserURLString = ""
     public var browserTitle = "内置浏览器"
     public var browserIsLoading = false
     public var browserProgress = 0.0
@@ -168,6 +169,7 @@ public final class AppViewModel {
             let runner = AgentRunner(store: openedStore, llmClient: URLSessionLLMClient(), credentialService: credentialService, toolRegistry: registry)
             let scheduler = AutomationScheduler(store: openedStore, agentRunner: runner, pollIntervalSeconds: 15.0)
             self.store = openedStore; self.agentRunner = runner; self.automationScheduler = scheduler
+            await syncTitleGenerationConfigToRunner()
             if !isSmokeMode { _ = try? await openedStore.pruneEmptyConversations() }
             try await reloadAllFromStore(); refreshDiscoveredCredentials()
             syncProjectsWithConversations()

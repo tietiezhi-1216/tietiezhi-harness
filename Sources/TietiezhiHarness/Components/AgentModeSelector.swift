@@ -29,13 +29,18 @@ public struct AgentModeSelector: View {
     }
 
     private func symbolName(for agent: AgentProfile) -> String {
-        if agent.id == AgentProfile.defaultDeveloperID || agent.name.lowercased() == "build" {
-            return "hammer"
+        switch agent.id {
+        case AgentProfile.defaultDeveloperID: return "hammer"
+        case AgentProfile.plannerID: return "list.bullet.clipboard"
+        case AgentProfile.scoutID: return "safari"
+        case AgentProfile.keeperID: return "tray.full"
+        case AgentProfile.courierID: return "envelope"
+        default:
+            let lower = agent.name.lowercased()
+            if lower == "build" || lower == "builder" { return "hammer" }
+            if lower == "plan" || lower == "planner" { return "list.bullet.clipboard" }
+            return "sparkles"
         }
-        if agent.id == AgentProfile.plannerID || agent.name.lowercased() == "plan" {
-            return "list.bullet.clipboard"
-        }
-        return "sparkles"
     }
 
     public var body: some View {
@@ -69,18 +74,18 @@ public struct AgentModeSelector: View {
         .buttonStyle(.plain)
         .onHover { hovering in anchor.isHovered = hovering }
         .background(NativeMenuAnchorView(box: anchor))
-        .help("切换 Agent 模式（Build 执行 / Plan 规划，对话进行中亦可随时切换）")
+        .help("切换智能体（对话进行中亦可随时切换）")
     }
 
     private func presentMenu() {
         guard let anchorView = anchor.anchorView else { return }
 
         let dispatcher = MenuActionDispatcher()
-        let menu = NSMenu(title: "Agent 模式")
+        let menu = NSMenu(title: "智能体")
         menu.autoenablesItems = false
         menu.appearance = anchorView.effectiveAppearance
 
-        menu.addItem(.sectionHeader(title: "Agent 模式"))
+        menu.addItem(.sectionHeader(title: "智能体"))
 
         for agent in viewModel.agents {
             let isSelected = agent.id == activeAgent.id
@@ -103,7 +108,7 @@ public struct AgentModeSelector: View {
 
         menu.addItem(.separator())
         let manageItem = NSMenuItem(
-            title: "管理 Agent 与技能…",
+            title: "管理智能体…",
             action: #selector(MenuActionDispatcher.invoke(_:)),
             keyEquivalent: ""
         )

@@ -13,6 +13,7 @@ struct ComposerTextView: NSViewRepresentable {
     @Binding var measuredHeight: CGFloat
     var minHeight: CGFloat = 24
     var maxHeight: CGFloat = 140
+    var sendWithPlainEnter: Bool = false
     var onSubmit: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -31,6 +32,7 @@ struct ComposerTextView: NSViewRepresentable {
         let textView = PlaceholderTextView()
         textView.delegate = context.coordinator
         textView.placeholderText = placeholder
+        textView.sendWithPlainEnter = sendWithPlainEnter
         textView.onSubmit = { context.coordinator.parent.onSubmit() }
 
         let font = NSFont.systemFont(ofSize: 13.5)
@@ -82,6 +84,7 @@ struct ComposerTextView: NSViewRepresentable {
             textView.placeholderText = placeholder
             textView.needsDisplay = true
         }
+        textView.sendWithPlainEnter = sendWithPlainEnter
         if textView.string != text {
             textView.string = text
             textView.needsDisplay = true
@@ -146,6 +149,7 @@ struct ComposerTextView: NSViewRepresentable {
 
 final class PlaceholderTextView: NSTextView {
     var placeholderText: String = ""
+    var sendWithPlainEnter: Bool = false
     var onSubmit: (() -> Void)?
 
     override func draw(_ dirtyRect: NSRect) {
@@ -171,9 +175,17 @@ final class PlaceholderTextView: NSTextView {
 
     override func keyDown(with event: NSEvent) {
         let isReturnKey = (event.keyCode == 36 || event.keyCode == 76)
-        if isReturnKey && event.modifierFlags.contains(.command) {
-            onSubmit?()
-            return
+        if isReturnKey {
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if sendWithPlainEnter {
+                if flags.isEmpty && !hasMarkedText() {
+                    onSubmit?()
+                    return
+                }
+            } else if flags.contains(.command) {
+                onSubmit?()
+                return
+            }
         }
         super.keyDown(with: event)
     }

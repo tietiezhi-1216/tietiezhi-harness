@@ -8,9 +8,9 @@ private final class SettingsModalUIState: ObservableObject {
 }
 
 /// Antigravity-inspired spacious in-app Settings modal:
-/// - Fixed non-collapsible 224px left sidebar with top "搜索设置" box and pure surface-tone transition (ZERO middle divider line).
-/// - Edge-to-edge scrolling right content area with centered 640px column and soft 24pt top fade gradient (ZERO hard top clipping).
-/// - Clean hierarchy: 偏好设置 (通知) + 全局配置 (供应商 / 智能体 / 技能 / MCP 与工具) + 项目 (每项目独立目录/Skills/Tools).
+/// - Fixed non-collapsible 224px left sidebar with full-capsule "搜索设置" box and pure surface-tone transition (ZERO middle divider).
+/// - Edge-to-edge scrolling right content area with centered 640px column and soft 24pt top fade gradient.
+/// - Clean hierarchy: 偏好设置 (常规 / 通知) + 全局配置 (供应商 / 智能体 / 技能 / MCP 与工具) + 项目.
 public struct SettingsView: View {
     @Bindable var viewModel: AppViewModel
     let onClose: () -> Void
@@ -30,23 +30,19 @@ public struct SettingsView: View {
     }
 
     private let preferenceItems: [NavItem] = [
+        NavItem(id: .general, title: "常规", icon: "gearshape", keywords: "general title model shortcut browser 常规 标题 模型 快捷键 浏览器"),
         NavItem(id: .notifications, title: "通知", icon: "bell", keywords: "notification sound volume alert 通知 声音 提示音 音量"),
     ]
 
     private let globalNavItems: [NavItem] = [
         NavItem(id: .providers, title: "供应商", icon: "cpu", keywords: "provider model api key openai claude gemini ollama 供应商 模型"),
-        NavItem(id: .agents, title: "智能体", icon: "sparkles", keywords: "agent build plan prompt 智能体 提示词 角色"),
+        NavItem(id: .agents, title: "智能体", icon: "sparkles", keywords: "agent build plan scout keeper courier prompt 智能体 提示词 角色"),
         NavItem(id: .skills, title: "技能", icon: "book.closed", keywords: "skills 技能 规范 全局"),
-        NavItem(id: .mcpTools, title: "MCP 与工具", icon: "wrench.and.screwdriver", keywords: "mcp tools shell file server 工具 服务器"),
+        NavItem(id: .mcpTools, title: "MCP 与工具", icon: "wrench.and.screwdriver", keywords: "mcp tools shell file web notes mail server 工具 服务器"),
     ]
 
-    private var filteredPreferenceItems: [NavItem] {
-        filterItems(preferenceItems)
-    }
-
-    private var filteredGlobalItems: [NavItem] {
-        filterItems(globalNavItems)
-    }
+    private var filteredPreferenceItems: [NavItem] { filterItems(preferenceItems) }
+    private var filteredGlobalItems: [NavItem] { filterItems(globalNavItems) }
 
     private func filterItems(_ items: [NavItem]) -> [NavItem] {
         let q = ui.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -69,6 +65,7 @@ public struct SettingsView: View {
         HStack(spacing: 0) {
             // Fixed Non-Collapsible Left Sidebar (separated by surface tone only — ZERO divider line)
             VStack(alignment: .leading, spacing: 0) {
+                // Full-pill Capsule Search Bar
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11.5))
@@ -87,14 +84,14 @@ public struct SettingsView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 7)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    Capsule(style: .continuous)
                         .fill(HarnessTheme.canvasBackground.opacity(0.65))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    Capsule(style: .continuous)
                         .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
                 )
                 .padding(.horizontal, 12)
@@ -120,11 +117,7 @@ public struct SettingsView: View {
                                     .padding(.bottom, 3)
 
                                 ForEach(filteredProjects) { project in
-                                    navRow(
-                                        tab: .project(project.id),
-                                        icon: "folder",
-                                        title: project.name
-                                    )
+                                    projectNavRow(project: project)
                                 }
                             }
                         }
@@ -141,6 +134,8 @@ public struct SettingsView: View {
             ZStack(alignment: .topTrailing) {
                 Group {
                     switch viewModel.selectedSettingsTab {
+                    case .general:
+                        GeneralSettingsPane(viewModel: viewModel)
                     case .notifications:
                         NotificationSettingsPane(viewModel: viewModel)
                     case .providers:
@@ -176,10 +171,6 @@ public struct SettingsView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                         .frame(width: 28, height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(Color.clear)
-                        )
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -207,11 +198,7 @@ public struct SettingsView: View {
                 .padding(.bottom, 3)
 
             ForEach(items) { item in
-                navRow(
-                    tab: item.id,
-                    icon: item.icon,
-                    title: item.title
-                )
+                navRow(tab: item.id, icon: item.icon, title: item.title)
             }
         }
     }
@@ -227,6 +214,39 @@ public struct SettingsView: View {
                     .foregroundStyle(isSelected ? .primary : .secondary)
                     .frame(width: 16, height: 16, alignment: .center)
                 Text(title)
+                    .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? HarnessTheme.selectedRowFill
+                            : (ui.hoveredTab == tab ? HarnessTheme.hoverRowFill : Color.clear)
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in ui.hoveredTab = hovering ? tab : nil }
+    }
+
+    private func projectNavRow(project: SidebarProject) -> some View {
+        let tab = SettingsTab.project(project.id)
+        let isSelected = viewModel.selectedSettingsTab == tab
+        return Button {
+            viewModel.selectedSettingsTab = tab
+        } label: {
+            HStack(spacing: 8) {
+                MaterialFolderIcon(isOpen: isSelected, size: 14)
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .frame(width: 16, height: 16, alignment: .center)
+                Text(project.name)
                     .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? .primary : .secondary)
                     .lineLimit(1)

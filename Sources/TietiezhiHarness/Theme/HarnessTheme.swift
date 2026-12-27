@@ -124,10 +124,10 @@ public struct HarnessPrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: compact ? 12 : 12.5, weight: .medium))
             .foregroundStyle(HarnessTheme.primaryActionForeground)
-            .padding(.horizontal, compact ? 11 : 14)
-            .padding(.vertical, compact ? 5 : 6.5)
+            .padding(.horizontal, compact ? 11 : 13)
+            .frame(minHeight: compact ? 26 : 30)
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(HarnessTheme.primaryActionBackground.opacity(configuration.isPressed ? 0.82 : 1.0))
             )
     }
@@ -144,14 +144,14 @@ public struct HarnessSecondaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: compact ? 12 : 12.5, weight: .medium))
             .foregroundStyle(.primary)
-            .padding(.horizontal, compact ? 10 : 12)
-            .padding(.vertical, compact ? 5 : 6.5)
+            .padding(.horizontal, compact ? 10 : 13)
+            .frame(minHeight: compact ? 26 : 30)
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(configuration.isPressed ? HarnessTheme.selectedRowFill : HarnessTheme.subtleSurface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
             )
     }

@@ -1,14 +1,36 @@
 import SwiftUI
 import WebKit
 
+/// Native built-in WebKit browser with an instant zero-network Start Page (no forced GitHub load).
 public struct BrowserView: View {
     @Bindable var viewModel: AppViewModel
     let onClose: (() -> Void)?
     @StateObject private var addressInput = LocalState("")
 
+    private struct QuickBookmark: Identifiable {
+        let id = UUID()
+        let title: String
+        let subtitle: String
+        let url: String
+        let icon: String
+    }
+
+    private let devBookmarks: [QuickBookmark] = [
+        QuickBookmark(title: "localhost:3000", subtitle: "Next.js / React", url: "http://localhost:3000", icon: "desktopcomputer"),
+        QuickBookmark(title: "localhost:5173", subtitle: "Vite Dev Server", url: "http://localhost:5173", icon: "bolt"),
+        QuickBookmark(title: "localhost:8080", subtitle: "Local Backend", url: "http://localhost:8080", icon: "server.rack"),
+        QuickBookmark(title: "Apple Developer", subtitle: "SwiftUI / AppKit 文档", url: "https://developer.apple.com/documentation", icon: "doc.text"),
+        QuickBookmark(title: "Swift.org", subtitle: "Swift 语言文档", url: "https://www.swift.org/documentation/", icon: "swift"),
+        QuickBookmark(title: "GitHub", subtitle: "代码仓库", url: "https://github.com", icon: "chevron.left.forwardslash.chevron.right"),
+    ]
+
     public init(viewModel: AppViewModel, onClose: (() -> Void)? = nil) {
         self.viewModel = viewModel
         self.onClose = onClose
+    }
+
+    private var hasActiveURL: Bool {
+        !viewModel.browserURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     public var body: some View {
@@ -20,8 +42,8 @@ public struct BrowserView: View {
                     Image(systemName: "chevron.left")
                 }
                 .buttonStyle(HarnessGhostButtonStyle())
-                .disabled(!viewModel.browserCanGoBack)
-                .opacity(viewModel.browserCanGoBack ? 1 : 0.35)
+                .disabled(!hasActiveURL || !viewModel.browserCanGoBack)
+                .opacity(hasActiveURL && viewModel.browserCanGoBack ? 1 : 0.35)
 
                 Button {
                     viewModel.browserCommandToken = (UUID(), .forward)
@@ -29,44 +51,64 @@ public struct BrowserView: View {
                     Image(systemName: "chevron.right")
                 }
                 .buttonStyle(HarnessGhostButtonStyle())
-                .disabled(!viewModel.browserCanGoForward)
-                .opacity(viewModel.browserCanGoForward ? 1 : 0.35)
+                .disabled(!hasActiveURL || !viewModel.browserCanGoForward)
+                .opacity(hasActiveURL && viewModel.browserCanGoForward ? 1 : 0.35)
 
                 Button {
-                    viewModel.browserCommandToken = (UUID(), .reload)
+                    let configuredHome = viewModel.generalPreferences.defaultBrowserURL.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if configuredHome.isEmpty {
+                        viewModel.browserURLString = ""
+                        addressInput.value = ""
+                        viewModel.browserIsLoading = false
+                    } else {
+                        navigate(to: configuredHome)
+                    }
                 } label: {
-                    Image(systemName: viewModel.browserIsLoading ? "xmark" : "arrow.clockwise")
+                    Image(systemName: "house")
+                        .font(.system(size: 11.5))
                 }
                 .buttonStyle(HarnessGhostButtonStyle())
+                .help("返回起始页")
+
+                if hasActiveURL {
+                    Button {
+                        viewModel.browserCommandToken = (UUID(), .reload)
+                    } label: {
+                        Image(systemName: viewModel.browserIsLoading ? "xmark" : "arrow.clockwise")
+                    }
+                    .buttonStyle(HarnessGhostButtonStyle())
+                }
 
                 HStack(spacing: 6) {
                     Image(systemName: "globe")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
-                    TextField("输入网址或搜索…", text: $addressInput.value)
+                    TextField("输入网址、localhost:端口 或关键词…", text: $addressInput.value)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
                         .onSubmit { navigate(to: addressInput.value) }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    Capsule(style: .continuous)
                         .fill(HarnessTheme.subtleSurface)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    Capsule(style: .continuous)
                         .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
                 )
 
-                Button {
-                    viewModel.browserCaptureRequestID = UUID()
-                } label: {
-                    Image(systemName: "text.bubble")
-                        .font(.system(size: 12))
+                if hasActiveURL {
+                    Button {
+                        viewModel.browserCaptureRequestID = UUID()
+                    } label: {
+                        Image(systemName: "text.bubble")
+                            .font(.system(size: 12))
+                    }
+                    .buttonStyle(HarnessGhostButtonStyle())
+                    .help("将当前网页标题、URL 与选中文本发送到对话输入框")
                 }
-                .buttonStyle(HarnessGhostButtonStyle())
-                .help("将当前网页标题、URL 与选中文本发送到对话输入框")
 
                 if let onClose {
                     Button(action: onClose) {
@@ -78,25 +120,28 @@ public struct BrowserView: View {
                 }
             }
             .padding(.horizontal, 8)
-            .frame(height: 38)
+            .frame(height: 40)
 
-            if viewModel.browserIsLoading {
+            if hasActiveURL && viewModel.browserIsLoading {
                 ProgressView(value: viewModel.browserProgress)
                     .progressViewStyle(.linear)
                     .tint(HarnessTheme.mintAccent)
             }
 
-            Divider().overlay(HarnessTheme.hairlineBorder)
-
-            NativeWebView(
-                viewModel: viewModel,
-                onCapturedSummary: { url, title, selection in
-                    Task {
-                        await viewModel.sendBrowserSummaryToChat(url: url, title: title, selectedText: selection)
+            if hasActiveURL {
+                NativeWebView(
+                    viewModel: viewModel,
+                    onCapturedSummary: { url, title, selection in
+                        Task {
+                            await viewModel.sendBrowserSummaryToChat(url: url, title: title, selectedText: selection)
+                        }
                     }
-                }
-            )
+                )
+            } else {
+                startPageView
+            }
         }
+        .background(HarnessTheme.canvasBackground)
         .onAppear {
             if addressInput.value.isEmpty {
                 addressInput.value = viewModel.browserURLString
@@ -107,12 +152,97 @@ public struct BrowserView: View {
         }
     }
 
+    private var startPageView: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                Spacer(minLength: 28)
+
+                VStack(spacing: 10) {
+                    AppMascotView(size: 48)
+                    Text("内置浏览器")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(HarnessTheme.primaryText)
+                    Text("直接预览本地开发服务或查阅技术文档，不再默认加载外部站点。")
+                        .font(.system(size: 12))
+                        .foregroundStyle(HarnessTheme.secondaryText)
+                        .multilineTextAlignment(.center)
+                }
+
+                // Centered Quick Search / URL Bar
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12))
+                        .foregroundStyle(HarnessTheme.tertiaryText)
+                    TextField("输入 localhost:3000、网址或搜索关键词…", text: $addressInput.value)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .onSubmit { navigate(to: addressInput.value) }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .frame(maxWidth: 380)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(HarnessTheme.subtleSurface)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
+                )
+
+                // Quick Dev & Docs Shortcuts
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 148), spacing: 8)], spacing: 8) {
+                    ForEach(devBookmarks) { item in
+                        Button {
+                            navigate(to: item.url)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: item.icon)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(HarnessTheme.mintAccent)
+                                    .frame(width: 22, height: 22)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(item.title)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(HarnessTheme.primaryText)
+                                        .lineLimit(1)
+                                    Text(item.subtitle)
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(HarnessTheme.tertiaryText)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(HarnessTheme.subtleSurface.opacity(0.55))
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(maxWidth: 380)
+
+                Spacer(minLength: 28)
+            }
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .scrollEdgeEffectStyle(.none, for: .all)
+    }
+
     private func navigate(to raw: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let normalized: String
         if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
             normalized = trimmed
+        } else if trimmed.hasPrefix("localhost") || trimmed.hasPrefix("127.0.0.1") {
+            normalized = "http://\(trimmed)"
         } else if trimmed.contains(".") && !trimmed.contains(" ") {
             normalized = "https://\(trimmed)"
         } else {
@@ -120,6 +250,7 @@ public struct BrowserView: View {
             normalized = "https://duckduckgo.com/?q=\(encoded)"
         }
         viewModel.browserURLString = normalized
+        addressInput.value = normalized
         viewModel.browserCommandToken = (UUID(), .load(normalized))
     }
 }
@@ -137,7 +268,7 @@ private struct NativeWebView: NSViewRepresentable {
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         context.coordinator.bind(webView)
-        if let url = URL(string: viewModel.browserURLString) {
+        if let url = URL(string: viewModel.browserURLString), !viewModel.browserURLString.isEmpty {
             webView.load(URLRequest(url: url))
         }
         return webView

@@ -93,27 +93,21 @@ public struct MainWorkspaceView: View {
                     .help("新建对话 (⌘N)")
 
                     Button {
-                        withAnimation(.easeInOut(duration: 0.16)) {
-                            viewModel.toggleRightInspector(.files)
-                        }
+                        viewModel.toggleRightInspector(.files)
                     } label: {
                         Label("项目文件", systemImage: "sidebar.right")
                     }
                     .help("展开/收起右侧项目目录树与编辑器 (⌘E)")
 
                     Button {
-                        withAnimation(.easeInOut(duration: 0.16)) {
-                            viewModel.toggleRightInspector(.browser)
-                        }
+                        viewModel.toggleRightInspector(.browser)
                     } label: {
                         Label("内置浏览器", systemImage: "globe")
                     }
                     .help("内置浏览器 (⌘B)")
 
                     Button {
-                        withAnimation(.easeInOut(duration: 0.16)) {
-                            viewModel.toggleTerminalDrawer()
-                        }
+                        viewModel.toggleTerminalDrawer()
                     } label: {
                         Label("终端", systemImage: "terminal")
                     }
@@ -128,7 +122,7 @@ public struct MainWorkspaceView: View {
         .inspector(isPresented: inspectorBinding) {
             RightWorkspacePanelView(viewModel: viewModel)
                 .environment(\.colorScheme, colorScheme)
-                .inspectorColumnWidth(min: 280, ideal: 380, max: 660)
+                .inspectorColumnWidth(min: 300, ideal: 560, max: 860)
         }
         .overlay {
             if viewModel.isSettingsPresented {

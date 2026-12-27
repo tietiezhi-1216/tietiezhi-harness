@@ -366,4 +366,25 @@ struct ToolsAndMacOSIntegrationTests {
         #expect(result.title == "Test")
         #expect(result.statusMessage.contains("Unbundled"))
     }
+
+    @Test("Osaurus agent presets enforce distinct tool subsets and all 17 built-in tools register cleanly")
+    func testOsaurusAgentsAndToolRegistration() async throws {
+        let registry = ToolRegistry.defaultRegistry()
+        #expect(registry.allTools().count == ToolSettingItem.builtInDefaults.count)
+        #expect(registry.tool(id: "web_fetch") != nil)
+        #expect(registry.tool(id: "web_search") != nil)
+        #expect(registry.tool(id: "notes_list") != nil)
+        #expect(registry.tool(id: "notes_create") != nil)
+        #expect(registry.tool(id: "mail_list_unread") != nil)
+        #expect(registry.tool(id: "mail_draft") != nil)
+
+        let presets = AgentProfile.builtInPresets
+        #expect(presets.count == 5)
+        let scout = try #require(presets.first { $0.id == AgentProfile.scoutID })
+        let courier = try #require(presets.first { $0.id == AgentProfile.courierID })
+        #expect(scout.enabledToolIDs.contains("web_search"))
+        #expect(!scout.enabledToolIDs.contains("run_shell"))
+        #expect(courier.enabledToolIDs.contains("mail_draft"))
+        #expect(!courier.enabledToolIDs.contains("write_file"))
+    }
 }

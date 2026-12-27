@@ -69,7 +69,7 @@ struct TietiezhiHarnessApp: App {
         .commands {
             CommandGroup(replacing: .appSettings) {
                 Button("设置…") {
-                    viewModel.openSettings(.providers)
+                    viewModel.openSettings(.general)
                 }
                 .keyboardShortcut(",", modifiers: .command)
             }
@@ -94,23 +94,17 @@ struct TietiezhiHarnessApp: App {
                 .keyboardShortcut("k", modifiers: .command)
 
                 Button(viewModel.rightInspectorMode == .files ? "隐藏右侧项目文件" : "显示右侧项目文件") {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        viewModel.toggleRightInspector(.files)
-                    }
+                    viewModel.toggleRightInspector(.files)
                 }
                 .keyboardShortcut("e", modifiers: .command)
 
                 Button(viewModel.rightInspectorMode == .browser ? "关闭内置浏览器" : "打开内置浏览器") {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        viewModel.toggleRightInspector(.browser)
-                    }
+                    viewModel.toggleRightInspector(.browser)
                 }
                 .keyboardShortcut("b", modifiers: .command)
 
                 Button(viewModel.isTerminalDrawerVisible ? "隐藏终端" : "显示终端") {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        viewModel.toggleTerminalDrawer()
-                    }
+                    viewModel.toggleTerminalDrawer()
                 }
                 .keyboardShortcut("j", modifiers: .command)
             }
