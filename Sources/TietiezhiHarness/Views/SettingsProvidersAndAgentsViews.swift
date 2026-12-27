@@ -17,32 +17,21 @@ struct ProvidersSettingsPane: View {
     @StateObject private var draft = ProviderPaneDraft()
 
     var body: some View {
-        SettingsCenteredPage {
-            // Header
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("供应商")
-                        .font(.system(size: 19, weight: .semibold))
-                    Text("仅此处已添加且启用的供应商才会出现在对话模型列表中，初始状态不含预装模型。")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
+        SettingsPageTemplate(
+            title: "供应商",
+            subtitle: "管理已接入的模型供应商与密钥。"
+        ) {
+            Button {
+                draft.isAddSheetPresented = true
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("添加供应商")
                 }
-
-                Spacer()
-
-                Button {
-                    draft.isAddSheetPresented = true
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text("添加供应商")
-                    }
-                }
-                .buttonStyle(HarnessPrimaryButtonStyle())
             }
-            .padding(.trailing, 10)
-
+            .buttonStyle(HarnessPrimaryButtonStyle())
+        } content: {
             // Added Providers List (divider-free flat surface strips)
             if viewModel.sortedAddedVendors.isEmpty {
                 SettingsFlatRow {
@@ -390,35 +379,26 @@ struct AgentsSettingsPane: View {
     }
 
     var body: some View {
-        SettingsCenteredPage {
-            // Header — exact same HarnessPrimaryButtonStyle() size as "+ 添加供应商"
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("智能体")
-                        .font(.system(size: 19, weight: .semibold))
-                    Text("内置 Osaurus 团队（Build / Plan / Scout / Keeper / Courier），每个智能体可独立配置提示词与工具集。")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
+        SettingsPageTemplate(
+            title: "智能体",
+            subtitle: "管理智能体角色、系统提示词与工具集。"
+        ) {
+            Button {
+                let created = AgentProfile(
+                    name: "自定义智能体",
+                    summary: "自定义系统提示词与工具组合",
+                    systemPrompt: "你是 Tietiezhi Harness 智能助手。",
+                    enabledToolIDs: Set(ToolSettingItem.v1CoreToolIDs)
+                )
+                Task { await viewModel.saveAgent(created); state.selectedAgentID = created.id }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                    Text("新建智能体")
                 }
-                Spacer()
-                Button {
-                    let created = AgentProfile(
-                        name: "自定义智能体",
-                        summary: "自定义系统提示词与工具组合",
-                        systemPrompt: "你是 Tietiezhi Harness 智能助手。",
-                        enabledToolIDs: Set(ToolSettingItem.v1CoreToolIDs)
-                    )
-                    Task { await viewModel.saveAgent(created); state.selectedAgentID = created.id }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
-                        Text("新建智能体")
-                    }
-                }
-                .buttonStyle(HarnessPrimaryButtonStyle())
             }
-            .padding(.trailing, 10)
-
+            .buttonStyle(HarnessPrimaryButtonStyle())
+        } content: {
             // Agent Selector Tabs (strictly equal 15×15 icon slots)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {

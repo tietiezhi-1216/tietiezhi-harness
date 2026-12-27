@@ -21,15 +21,10 @@ struct GeneralSettingsPane: View {
     }
 
     var body: some View {
-        SettingsCenteredPage {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("常规")
-                    .font(.system(size: 19, weight: .semibold))
-                Text("配置对话标题生成模型、发送快捷键与内置浏览器默认行为。")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
-            }
-
+        SettingsPageTemplate(
+            title: "常规",
+            subtitle: "管理标题生成模型、输入快捷键与默认行为。"
+        ) {
             // Section 1: 对话标题生成
             VStack(alignment: .leading, spacing: 8) {
                 Text("对话标题")

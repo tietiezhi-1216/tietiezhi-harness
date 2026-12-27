@@ -79,30 +79,22 @@ struct GlobalSkillsSettingsPane: View {
     @StateObject private var state = GlobalSkillsState()
 
     var body: some View {
-        SettingsCenteredPage {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("技能")
-                        .font(.system(size: 19, weight: .semibold))
-                    Text("全局技能存放于 ~/.tietiezhi/skills/，对所有项目生效；项目专属技能请在左侧「项目」内单独配置。")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
+        SettingsPageTemplate(
+            title: "技能",
+            subtitle: "管理全局技能规范（~/.tietiezhi/skills）。"
+        ) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.14)) {
+                    state.isCreating.toggle()
                 }
-                Spacer()
-                Button {
-                    withAnimation(.easeInOut(duration: 0.14)) {
-                        state.isCreating.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
-                        Text("新建技能")
-                    }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                    Text("新建技能")
                 }
-                .buttonStyle(HarnessPrimaryButtonStyle())
             }
-            .padding(.trailing, 10)
-
+            .buttonStyle(HarnessPrimaryButtonStyle())
+        } content: {
             if state.isCreating {
                 SettingsFlatRow {
                     HStack(spacing: 8) {
@@ -255,22 +247,10 @@ struct ProjectSettingsPane: View {
 
     var body: some View {
         if let project {
-            SettingsCenteredPage {
-                // Header
-                HStack(spacing: 10) {
-                    MaterialFolderIcon(isOpen: true, size: 18)
-                        .foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(project.name)
-                            .font(.system(size: 19, weight: .semibold))
-                        Text("项目级配置：工作区目录、项目专属技能以及覆盖全局工具的独立开关。")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding(.trailing, 10)
-
+            SettingsPageTemplate(
+                title: project.name,
+                subtitle: "管理此项目的目录、技能与工具开关。"
+            ) {
                 // 1. Folders
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {

@@ -106,34 +106,44 @@ enum UIPreviewRenderer {
 
         viewModel.rightInspectorMode = nil
 
-        // 3. Settings Modal — 常规 (Title Generation Model, Send Key, Default Browser, Capsule Search, Zero Dividers)
+        // 3. Settings Modal — 常规 (Unified SettingsPageTemplate)
         viewModel.selectedSettingsTab = .general
         await render(
             SettingsView(viewModel: viewModel, onClose: {}),
             size: NSSize(width: 940, height: 660),
             appearance: .darkAqua,
             captureWindowFrame: false,
-            to: dir.appendingPathComponent("03-settings-general-dark.png")
+            to: dir.appendingPathComponent("01-settings-general-dark.png")
         )
 
-        // 4. Settings Modal — 智能体 (Osaurus 5-Agent Team, Uniform Button Size, Per-Agent Tools, Zero Dividers)
+        // 4. Settings Modal — 智能体 (Unified SettingsPageTemplate)
         viewModel.selectedSettingsTab = .agents
         await render(
             SettingsView(viewModel: viewModel, onClose: {}),
             size: NSSize(width: 940, height: 660),
             appearance: .darkAqua,
             captureWindowFrame: false,
-            to: dir.appendingPathComponent("04-settings-agents-osaurus-dark.png")
+            to: dir.appendingPathComponent("02-settings-agents-dark.png")
         )
 
-        // 5. Settings Modal — MCP 与工具 (Uniform Header Buttons, Zero Dividers, Categorized Osaurus Tools)
+        // 5. Settings Modal — MCP 与工具 (Unified SettingsPageTemplate)
         viewModel.selectedSettingsTab = .mcpTools
         await render(
             SettingsView(viewModel: viewModel, onClose: {}),
             size: NSSize(width: 940, height: 660),
             appearance: .darkAqua,
             captureWindowFrame: false,
-            to: dir.appendingPathComponent("05-settings-mcp-tools-dark.png")
+            to: dir.appendingPathComponent("03-settings-mcp-tools-dark.png")
+        )
+
+        // 6. Settings Modal — 项目 (Unified SettingsPageTemplate, Zero Header Folder Icon)
+        viewModel.selectedSettingsTab = .project(project1.id)
+        await render(
+            SettingsView(viewModel: viewModel, onClose: {}),
+            size: NSSize(width: 940, height: 660),
+            appearance: .darkAqua,
+            captureWindowFrame: false,
+            to: dir.appendingPathComponent("04-settings-project-dark.png")
         )
     }
 

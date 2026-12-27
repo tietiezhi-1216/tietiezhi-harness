@@ -1,27 +1,67 @@
 import SwiftUI
 import TietiezhiHarnessCore
 
-/// Shared edge-to-edge scrolling container that centers Settings content cleanly inside the right pane.
-struct SettingsCenteredPage<Content: View>: View {
+/// Single unified Settings page template shared by ALL 7 Settings tabs
+/// (`常规`, `通知`, `供应商`, `智能体`, `技能`, `MCP 与工具`, and every `项目` page) so every
+/// title, 1-line subtitle, right-aligned header action, and content row aligns to the exact same pixel.
+struct SettingsPageTemplate<Actions: View, Content: View>: View {
+    let title: String
+    let subtitle: String
+    private let actions: Actions
     private let content: Content
 
-    init(@ViewBuilder content: () -> Content) {
+    init(
+        title: String,
+        subtitle: String,
+        @ViewBuilder actions: () -> Actions,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.actions = actions()
         self.content = content()
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title)
+                            .font(.system(size: 19, weight: .semibold))
+                        Text(subtitle)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Spacer(minLength: 8)
+                    actions
+                }
+
                 content
             }
-            .frame(maxWidth: 640, alignment: .leading)
-            .padding(.horizontal, 36)
-            .padding(.top, 30)
+            .frame(maxWidth: 620, alignment: .leading)
+            .padding(.horizontal, 44)
+            .padding(.top, 38)
             .padding(.bottom, 36)
             .frame(maxWidth: .infinity, alignment: .center)
         }
-        .scrollIndicators(.automatic)
+        .scrollIndicators(.hidden)
         .scrollEdgeEffectStyle(.none, for: .all)
+    }
+}
+
+extension SettingsPageTemplate where Actions == EmptyView {
+    init(
+        title: String,
+        subtitle: String,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.actions = EmptyView()
+        self.content = content()
     }
 }
 
@@ -51,15 +91,10 @@ struct NotificationSettingsPane: View {
     @Bindable var viewModel: AppViewModel
 
     var body: some View {
-        SettingsCenteredPage {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("通知")
-                    .font(.system(size: 19, weight: .semibold))
-                Text("管理您的通知偏好设置。")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
-            }
-
+        SettingsPageTemplate(
+            title: "通知",
+            subtitle: "管理桌面通知与提示音偏好设置。"
+        ) {
             // Section 1: 常规
             VStack(alignment: .leading, spacing: 8) {
                 Text("常规")
@@ -218,17 +253,11 @@ struct MCPAndToolsSettingsPane: View {
     }
 
     var body: some View {
-        SettingsCenteredPage {
-            // Header — uniform 30pt button height across all Settings panes
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("MCP 与工具")
-                        .font(.system(size: 19, weight: .semibold))
-                    Text("管理外部 MCP 服务器与内置工具；系统权限仅在实际调用时按需触发。")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        SettingsPageTemplate(
+            title: "MCP 与工具",
+            subtitle: "管理 MCP 服务器与内置工具开关。"
+        ) {
+            HStack(spacing: 8) {
                 Button("mcp.json") {
                     viewModel.openMCPConfigInEditor()
                 }
@@ -246,8 +275,7 @@ struct MCPAndToolsSettingsPane: View {
                 }
                 .buttonStyle(HarnessPrimaryButtonStyle())
             }
-            .padding(.trailing, 10)
-
+        } content: {
             // Section 1: MCP Servers
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
