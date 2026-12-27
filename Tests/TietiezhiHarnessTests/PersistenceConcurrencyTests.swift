@@ -105,9 +105,9 @@ struct PersistenceConcurrencyTests {
     func testIdempotentSeedingPreservesUserEdits() async throws {
         let store = try await HarnessStore.open(url: nil)
 
-        var reviewer = try #require(try await store.loadAgent(id: AgentProfile.codeReviewerID))
-        reviewer.systemPrompt = "Custom Reviewer Prompt"
-        try await store.saveAgent(reviewer)
+        var planner = try #require(try await store.loadAgent(id: AgentProfile.plannerID))
+        planner.systemPrompt = "Custom Plan Prompt"
+        try await store.saveAgent(planner)
 
         var openaiConfig = try #require(try await store.listProviderConfigs().first { $0.vendor == .openai })
         openaiConfig.baseURL = "https://mirror.example.com/v1"
@@ -125,8 +125,8 @@ struct PersistenceConcurrencyTests {
 
         let agents = try await store.listAgents()
         #expect(agents.count == AgentProfile.builtInPresets.count)
-        let reloadedReviewer = try #require(try await store.loadAgent(id: AgentProfile.codeReviewerID))
-        #expect(reloadedReviewer.systemPrompt == "Custom Reviewer Prompt")
+        let reloadedPlanner = try #require(try await store.loadAgent(id: AgentProfile.plannerID))
+        #expect(reloadedPlanner.systemPrompt == "Custom Plan Prompt")
 
         let providers = try await store.listProviderConfigs()
         #expect(providers.count == VendorID.allCases.count)

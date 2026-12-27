@@ -4,14 +4,13 @@ import TietiezhiHarnessCore
 @MainActor
 private final class SidebarUIState: ObservableObject {
     @Published var hoveredRowID: String?
-    @Published var isAgentPopoverPresented = false
-    @Published var hoveredAgentID: UUID?
 }
 
 /// Minimal native macOS 26 left sidebar:
-/// - Primary nav contains ONLY "新建对话" and "定时自动化".
-/// - Clean borderless conversation list for the active workspace (project files live on the RIGHT).
-/// - Bottom left Agent role switcher (switchable before & during conversations) + Settings footer.
+/// - Top-left app brand title (`Tietiezhi Harness` + transparent octopus mascot).
+/// - Unified 18px icon-column alignment grid across title, primary nav, workspace folder header, conversations, and Settings.
+/// - Primary nav strictly contains ONLY "新建对话" and "定时自动化".
+/// - Zero bottom divider line (floating cleanly like Antigravity / OpenCode).
 public struct WorkspaceSidebarView: View {
     @Bindable var viewModel: AppViewModel
     let onOpenSettings: (SettingsTab) -> Void
@@ -33,28 +32,35 @@ public struct WorkspaceSidebarView: View {
         URL(fileURLWithPath: viewModel.workspacePath).lastPathComponent
     }
 
-    private var activeAgent: AgentProfile {
-        if let activeID = viewModel.activeConversation?.agentID,
-           let match = viewModel.agents.first(where: { $0.id == activeID }) {
-            return match
-        }
-        return viewModel.agents.first ?? AgentProfile.builtInPresets[0]
-    }
-
-    private var readyVendorCount: Int {
-        viewModel.discoveredCredentials.count
+    private var enabledVendorCount: Int {
+        viewModel.enabledModelVendors.count
     }
 
     private var activeProviderLabel: String {
         if let active = viewModel.activeConversation,
+           viewModel.isVendorEnabledInModelPicker(active.vendor),
            let cred = viewModel.discoveredCredentials[active.vendor] {
             return cred.sourceKind.displayName
         }
-        return readyVendorCount > 0 ? "\(readyVendorCount) 已就绪" : "未配置"
+        return enabledVendorCount > 0 ? "\(enabledVendorCount) 已就绪" : "未配置"
     }
 
     public var body: some View {
         VStack(spacing: 0) {
+            // 0. Top-left Brand Title (strict 18px left grid)
+            HStack(spacing: 8) {
+                AppMascotView(size: 18)
+                    .frame(width: 18, alignment: .center)
+                Text("Tietiezhi Harness")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 4)
+            .padding(.bottom, 10)
+
             // 1. Pinned Primary Nav — strictly ONLY "新建对话" & "定时自动化"
             VStack(spacing: 2) {
                 sidebarNavRow(
@@ -77,220 +83,103 @@ public struct WorkspaceSidebarView: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.top, 8)
             .padding(.bottom, 12)
 
-            // 2. Conversations for Current Workspace
+            // 2. Workspace Directory Header + Conversations (same 18px leading icon column)
             ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(workspaceName)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        Button {
-                            viewModel.chooseWorkspaceFolder()
-                        } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Button {
+                        viewModel.chooseWorkspaceFolder()
+                    } label: {
+                        HStack(spacing: 8) {
                             Image(systemName: "folder")
-                                .font(.system(size: 11.5))
+                                .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
+                                .frame(width: 18, alignment: .center)
+                            Text(workspaceName)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 4)
+                            if ui.hoveredRowID == "workspace-header" {
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .help("切换工作区目录：\(viewModel.workspacePath)")
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(ui.hoveredRowID == "workspace-header" ? HarnessTheme.hoverRowFill : Color.clear)
+                        )
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 2)
+                    .buttonStyle(.plain)
+                    .onHover { hovering in ui.hoveredRowID = hovering ? "workspace-header" : nil }
+                    .help("点击切换当前工作区目录：\(viewModel.workspacePath)")
 
-                    VStack(spacing: 1) {
-                        ForEach(viewModel.conversations) { conv in
-                            conversationRow(conv)
-                        }
+                    ForEach(viewModel.conversations) { conv in
+                        conversationRow(conv)
                     }
-                    .padding(.horizontal, 10)
                 }
+                .padding(.horizontal, 10)
                 .padding(.bottom, 12)
             }
             .scrollIndicators(.hidden)
             .scrollContentBackground(.hidden)
             .scrollEdgeEffectStyle(.none, for: .all)
 
-            Divider().overlay(HarnessTheme.hairlineBorder)
-
-            // 3. Left Agent Role Switcher (left-aligned popover) + Settings Footer (Borderless, zero capsules)
-            VStack(spacing: 2) {
+            // 3. Borderless Settings Footer (ZERO divider line above, unified 18px left icon grid)
+            HStack(spacing: 8) {
                 Button {
-                    ui.isAgentPopoverPresented.toggle()
+                    onOpenSettings(.providers)
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "sparkles")
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18, alignment: .center)
+                        Text("设置")
                             .font(.system(size: 12.5))
-                            .foregroundStyle(HarnessTheme.mintAccent)
-                            .frame(width: 16)
-                        Text(activeAgent.name)
-                            .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        Spacer()
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.tertiary)
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 7)
                     .background(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(
-                                ui.isAgentPopoverPresented
-                                    ? HarnessTheme.selectedRowFill
-                                    : (ui.hoveredRowID == "footer-agent" ? HarnessTheme.hoverRowFill : Color.clear)
-                            )
+                            .fill(ui.hoveredRowID == "footer-settings" ? HarnessTheme.hoverRowFill : Color.clear)
                     )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .onHover { hovering in ui.hoveredRowID = hovering ? "footer-agent" : nil }
-                .help("切换当前对话的 Agent 角色（对话进行中也可随时切换）")
-                .popover(isPresented: $ui.isAgentPopoverPresented, arrowEdge: .trailing) {
-                    agentRolePopover
-                }
+                .onHover { hovering in ui.hoveredRowID = hovering ? "footer-settings" : nil }
+                .help("偏好设置 (⌘,)")
 
-                HStack(spacing: 8) {
-                    Button {
-                        onOpenSettings(.providers)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "gearshape")
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 16)
-                            Text("设置")
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(.primary)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(ui.hoveredRowID == "footer-settings" ? HarnessTheme.hoverRowFill : Color.clear)
-                        )
-                        .contentShape(Rectangle())
+                Spacer()
+
+                Button {
+                    onOpenSettings(.providers)
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(enabledVendorCount > 0 ? HarnessTheme.statusSuccess : HarnessTheme.statusWarning)
+                            .frame(width: 6, height: 6)
+                        Text(activeProviderLabel)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
-                    .buttonStyle(.plain)
-                    .onHover { hovering in ui.hoveredRowID = hovering ? "footer-settings" : nil }
-                    .help("偏好设置 (⌘,)")
-
-                    Spacer()
-
-                    Button {
-                        onOpenSettings(.providers)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(readyVendorCount > 0 ? HarnessTheme.statusSuccess : HarnessTheme.statusWarning)
-                                .frame(width: 6, height: 6)
-                            Text(activeProviderLabel)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 4)
-                    }
-                    .buttonStyle(.plain)
-                    .help("查看厂商凭据与配置")
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
                 }
+                .buttonStyle(.plain)
+                .help("查看厂商凭据与 API 配置")
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.vertical, 8)
         }
-    }
-
-    private var agentRolePopover: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("切换 Agent 角色")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
-                .padding(.bottom, 6)
-
-            Divider().overlay(HarnessTheme.hairlineBorder)
-
-            ScrollView {
-                VStack(spacing: 2) {
-                    ForEach(viewModel.agents) { agent in
-                        let isSelected = agent.id == activeAgent.id
-                        Button {
-                            ui.isAgentPopoverPresented = false
-                            Task {
-                                await viewModel.updateActiveSelection(agentID: agent.id)
-                            }
-                        } label: {
-                            HStack(spacing: 9) {
-                                VendorLogoView(vendor: agent.defaultVendor, size: 15)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(agent.name)
-                                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    Text(agent.summary)
-                                        .font(.system(size: 10.5))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer(minLength: 6)
-                                if isSelected {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(HarnessTheme.mintAccent)
-                                }
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6.5)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(
-                                        isSelected
-                                            ? HarnessTheme.selectedRowFill
-                                            : (ui.hoveredAgentID == agent.id ? HarnessTheme.hoverRowFill : Color.clear)
-                                    )
-                            )
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .onHover { hovering in ui.hoveredAgentID = hovering ? agent.id : nil }
-                    }
-                }
-                .padding(6)
-            }
-            .scrollIndicators(.hidden)
-            .frame(maxHeight: 240)
-
-            Divider().overlay(HarnessTheme.hairlineBorder)
-
-            Button {
-                ui.isAgentPopoverPresented = false
-                onOpenSettings(.agents)
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                    Text("在设置中管理 Agent 与技能…")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.primary)
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(width: 268)
-        .background(HarnessTheme.canvasBackground)
     }
 
     private func sidebarNavRow(
@@ -306,7 +195,7 @@ public struct WorkspaceSidebarView: View {
                 Image(systemName: icon)
                     .font(.system(size: 13))
                     .foregroundStyle(isActive ? Color.primary : Color.secondary)
-                    .frame(width: 18)
+                    .frame(width: 18, alignment: .center)
                 Text(title)
                     .font(.system(size: 13, weight: isActive ? .medium : .regular))
                     .foregroundStyle(.primary)
@@ -317,7 +206,7 @@ public struct WorkspaceSidebarView: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 8)
             .padding(.vertical, 6.5)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -342,13 +231,15 @@ public struct WorkspaceSidebarView: View {
             Task { await viewModel.selectConversation(conv.id) }
         } label: {
             HStack(spacing: 8) {
-                if isRunning {
-                    ProgressView()
-                        .scaleEffect(0.42)
-                        .frame(width: 14, height: 14)
-                } else {
-                    VendorLogoView(vendor: conv.vendor, size: 14)
+                Group {
+                    if isRunning {
+                        ProgressView()
+                            .scaleEffect(0.42)
+                    } else {
+                        VendorLogoView(vendor: conv.vendor, size: 14)
+                    }
                 }
+                .frame(width: 18, height: 14, alignment: .center)
 
                 Text(conv.title)
                     .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
@@ -363,7 +254,7 @@ public struct WorkspaceSidebarView: View {
                     .foregroundStyle(.tertiary)
                     .fixedSize()
             }
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 8)
             .padding(.vertical, 6.5)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)

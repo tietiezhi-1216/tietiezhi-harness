@@ -49,7 +49,8 @@ struct SmokeTests {
         )
         #expect(metrics.contextUtilization == 1.0)
         #expect(metrics.sessionTotalTokens == 450)
-        #expect(AgentProfile.builtInPresets.count == 3)
+        #expect(AgentProfile.builtInPresets.count == 2)
+        #expect(AgentProfile.builtInPresets.map(\.name) == ["Build", "Plan"])
         #expect(AgentProfile.builtInPresets.map(\.id).contains(AgentProfile.defaultDeveloperID))
     }
 
@@ -69,7 +70,7 @@ struct SmokeTests {
         try await store.seedDefaults() // idempotent second call
 
         let agents = try await store.listAgents()
-        #expect(agents.count == 3)
+        #expect(agents.count == 2)
         let providers = try await store.listProviderConfigs()
         #expect(providers.count == VendorID.allCases.count)
         let tools = try await store.listToolSettings()

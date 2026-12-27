@@ -14,17 +14,17 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
   - `rightInspectorMode: RightInspectorMode?`（`.files` / `.browser`，初始 `nil`）、`isSearchPopoverPresented`（`⌘K`）、`isTerminalDrawerVisible`（`⌘J`）、`isShowingAutomations` 以及 `isShowingActiveUsage`（仅在当前对话已有消息或正在运行时返回 `true`）。
 - **`Views/MainWorkspaceView.swift` & `Views/WorkspaceSidebarView.swift`**：
   - **原生 `NavigationSplitView` + 统一 `.toolbar`**：右上角工具栏统一对齐放置 `搜索对话 (⌘K)`、`新建对话 (⌘N)`、`右侧项目文件 (⌘E)`、`内置浏览器 (⌘B)`、`交互式终端 (⌘J)`，无拖拽栏阴影遮挡问题。
-  - **极简左侧栏（Liquid Glass）**：顶部固定仅保留 **`新建对话`** 与 **`定时自动化`** 两项主导航（`Agent 与技能` 移至设置面板）；下方独立 `ScrollView`（禁用 `.scrollEdgeEffectStyle(.none, for: .all)` 防止 macOS 26 `NSScrollPocket` 遮挡）展示当前工作区历史对话；底部固定左对齐 **Agent 角色快速切换弹出框**（对话开始前和进行中均可随时切换）与 `设置` / 凭据状态底栏。
+  - **极简左侧栏（Liquid Glass + 统一 18px 左对齐栅格）**：顶部左上角展示透明章鱼图标 + `Tietiezhi Harness` 应用标题；下方固定仅保留 **`新建对话`** 与 **`定时自动化`** 两项主导航（`Agent 与技能` 位于设置面板）；工作区目录标题与历史对话列表沿同一 18px 图标列精准对齐（禁用 `.scrollEdgeEffectStyle(.none, for: .all)` 防止 `NSScrollPocket` 遮挡）；底部仅留无分割线的 `设置` 与就绪凭据状态。
   - **右侧 `.inspector`（`Views/RightWorkspacePanelView.swift`）**：项目目录树（`FileBrowserSidebarView`，自动跳过 `.git` 文件/目录、`.build`、`node_modules`、`.worktrees`）与 `FileEditorView`（宽屏并排、窄屏一键切换）以及 `BrowserView` 全部收纳于右侧按需展开面板。
 
 ## 2. 关键视图与组件
 
-- **`Views/ChatView.swift` & `Components/MarkdownContentView.swift`**：
-  - 空白新对话极简居中展示 `AppMascotView`（白底小章鱼）、`今天想构建什么？` 与工作区目录切换按钮（**零卡片、不展示上下文额度**）。
+- **`Views/ChatView.swift` & `Components/ComposerTextView.swift` & `Components/MarkdownContentView.swift`**：
+  - 空白新对话极简居中展示透明章鱼 `AppMascotView`（无白底外框）、`今天想构建什么？` 与工作区目录切换按钮（**零卡片、不展示上下文额度**）。
   - 助手回复采用无冗余外框的排版本文 + 原生 `MarkdownContentView`、极简折叠思考块与单行工具记录。
-  - 底部浮动输入框集成 `ModelSelectorPopover`；**上下文占用环形指示器（`TokenUsageMeterView`，无胶囊）仅在对话开始后显示于输入框右侧操作栏内**。
-- **`Components/VendorLogoView.swift`**：使用打包在 `Bundle.module` 内的 `lobehub/lobe-icons`（MIT）官方 640×640 PNG 资产（`openai`/`grok`/`groq`/`openrouter`/`ollama` 提供深/浅双色版，`claude`/`gemini`/`deepseek`/`qwen`/`zhipu`/`kimi`/`mistral` 使用官方彩色版），零外框、无手绘近似矢量。
-- **`Components/ModelSelectorPopover.swift`**：对标 GPT / Codex 的单列表统一模型选择器，直接平铺渲染全部 13 家厂商的所有模型（已就绪厂商优先排前，支持实时搜索），点击/展开支持推理的模型即在其正下方内联展开该模型支持的思考等级按钮。
+  - 底部浮动输入框使用原生 AppKit `ComposerTextView`（在 `NSTextView.textContainerOrigin` 同坐标绘制占位符确保光标 100% 对齐，内容未超 `140pt` 时关闭 `hasVerticalScroller` 杜绝预设滚动条）；底部左侧并排集成 **`AgentModeSelector`**（默认内置 `Build` 执行与 `Plan` 规划两个 Agent，对话前后均可切换）与 **`ModelSelectorPopover`**；右侧仅在对话开始后显示无胶囊 `TokenUsageMeterView`。
+- **`Components/VendorLogoView.swift`**：使用打包在 `Bundle.module` 内的 `lobehub/lobe-icons`（MIT）官方 640×640 PNG 资产（支持深/浅双色自适应与 `NSMenuItem` 高清缩略图），零外框、无手绘近似矢量。
+- **`Components/ModelSelectorPopover.swift` & `Components/AgentModeSelector.swift`**：基于原生 macOS 26 级联 `NSMenu`（无滚动条、Liquid Glass 材质），模型选择器**严格只展示已添加/已启用 API 或本地 CLI 的厂商**（`enabledModelVendors`，本地 Ollama 默认关闭需在设置显式开启），鼠标悬停支持思考的模型时在**右侧原生子菜单**展开对应思考等级。
 - **`Views/TerminalDrawerView.swift` & `Views/BrowserView.swift`**：底部 `VSplitView` 抽屉内嵌 `SwiftTerm` `LocalProcessTerminalView` 直接键入操控 `/bin/zsh -l`；右侧 `WKWebView` 内置浏览器支持选中文本直接引用到对话。
 - **`Views/SettingsView.swift` & `Views/SettingsProvidersAndAgentsViews.swift` & `Views/AutomationsView.swift`**：原生 macOS 26 `NavigationSplitView` 设置窗口，彻底无卡片、无胶囊，以 `Divider()` 细线与留白分隔，包含 `厂商与凭据`、`Agent 与技能`（含本地 `.agents/skills/` 列表）、`工具与 macOS`、`诊断与性能` 四个分区；所有滚动容器均隐藏浮动滚动条以免遮挡文字。
 

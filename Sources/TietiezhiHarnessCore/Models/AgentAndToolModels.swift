@@ -54,11 +54,11 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
         return [
             AgentProfile(
                 id: defaultDeveloperID,
-                name: "默认开发助手",
-                summary: "全能型本地开发与 macOS 日常协作 Agent，启用全部工作区与系统工具。",
+                name: "Build",
+                summary: "执行开发与日常任务：直接读写代码、运行命令并调用 macOS 原生工具。",
                 systemPrompt: """
-                你是 Tietiezhi Harness 的原生 macOS 智能开发与效率助手。
-                在代码库中直接阅读、定位、修改与验证；无权限弹窗阻断，保持改动精准、安全且可验证。
+                你是 Tietiezhi Harness 的 Build 执行型 Agent。
+                直接阅读、定位、编写与修改代码并运行验证命令；无权限弹窗阻断，保持改动精准、安全且可验证。
                 涉及日程、提醒或通知需求时，可直接调用对应的 macOS 原生工具。
                 """,
                 defaultVendor: .openai,
@@ -73,15 +73,15 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
             ),
             AgentProfile(
                 id: plannerID,
-                name: "日程与规划专家",
-                summary: "专注需求拆解、任务规划以及 macOS 日历/提醒/通知协同。",
+                name: "Plan",
+                summary: "专注需求拆解、方案规划与只读代码分析，不直接修改文件。",
                 systemPrompt: """
-                你是专注任务规划与个人效率管理的助手。
-                优先梳理目标、依赖与时间安排，可只读查看工作区上下文，并调用日历、提醒事项和通知工具落地计划。
+                你是 Tietiezhi Harness 的 Plan 规划型 Agent。
+                以只读方式调研代码库、拆解目标与风险、制定清晰的执行方案与验收标准，不直接修改代码文件；必要时可调用日历、提醒事项与通知工具落地计划。
                 """,
-                defaultVendor: .anthropic,
-                defaultModelID: "claude-sonnet-4-6",
-                defaultThinkingLevel: .medium,
+                defaultVendor: .openai,
+                defaultModelID: "gpt-5.4",
+                defaultThinkingLevel: .high,
                 enabledToolIDs: [
                     "read_file",
                     "list_directory",
@@ -93,29 +93,6 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
                     "schedule_notification",
                 ],
                 maxToolIterations: 8,
-                compactionThresholdRatio: 0.75,
-                isBuiltIn: true,
-                createdAt: baselineDate,
-                updatedAt: baselineDate
-            ),
-            AgentProfile(
-                id: codeReviewerID,
-                name: "代码审查专家",
-                summary: "专注架构审计、并发安全检查与只读代码审查。",
-                systemPrompt: """
-                你是资深 macOS / Swift 与全栈代码审查专家。
-                以只读检查为主，重点核查并发安全、错误处理、边界条件、性能隐患与规范一致性，并给出具体文件与行级建议。
-                """,
-                defaultVendor: .anthropic,
-                defaultModelID: "claude-opus-4-6",
-                defaultThinkingLevel: .high,
-                enabledToolIDs: [
-                    "read_file",
-                    "list_directory",
-                    "search_text",
-                    "run_shell",
-                ],
-                maxToolIterations: 10,
                 compactionThresholdRatio: 0.75,
                 isBuiltIn: true,
                 createdAt: baselineDate,

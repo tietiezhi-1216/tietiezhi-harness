@@ -10,7 +10,7 @@ enum UIPreviewRenderer {
         let dir = URL(fileURLWithPath: directoryPath, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-        // 1. Main Welcome Screen (Dark — no token usage, no 3 cards, only 新建对话 & 定时自动化)
+        // 1. Main Welcome Screen (Dark — top-left title, transparent octopus, aligned sidebar, Build + GPT-5.4 in composer)
         viewModel.rightInspectorMode = nil
         viewModel.isTerminalDrawerVisible = false
         await render(
@@ -30,7 +30,7 @@ enum UIPreviewRenderer {
             to: dir.appendingPathComponent("04-main-welcome-light.png")
         )
 
-        // 3. Settings Center — Providers (Dark — completely borderless, official lobe-icons logos)
+        // 3. Settings Center — Providers (Dark — Ollama off by default, explicit enable switches)
         viewModel.selectedSettingsTab = .providers
         await render(
             SettingsView(viewModel: viewModel),
@@ -40,35 +40,17 @@ enum UIPreviewRenderer {
             to: dir.appendingPathComponent("03-settings-providers-dark.png")
         )
 
-        // 4. Settings Center — Agents & Skills (Dark)
+        // 4. Settings Center — Agents & Skills (Dark — Build & Plan built-in presets)
         viewModel.selectedSettingsTab = .agents
         await render(
             SettingsView(viewModel: viewModel),
             size: NSSize(width: 860, height: 580),
             appearance: .darkAqua,
             captureWindowFrame: true,
-            to: dir.appendingPathComponent("06-settings-agents-dark.png")
+            to: dir.appendingPathComponent("05-settings-agents-dark.png")
         )
 
-        // 5. GPT/Codex Unified Model Selector with inline expanded Thinking Levels (Dark)
-        if let conv = viewModel.activeConversation {
-            let pickerState = ModelPickerState()
-            pickerState.expandedModelKey = "\(conv.vendor.rawValue)::\(conv.modelID)"
-            await render(
-                UnifiedModelListPopover(
-                    viewModel: viewModel,
-                    conversation: conv,
-                    state: pickerState,
-                    onDismiss: {}
-                ),
-                size: NSSize(width: 360, height: 460),
-                appearance: .darkAqua,
-                captureWindowFrame: false,
-                to: dir.appendingPathComponent("05-model-selector-dark.png")
-            )
-        }
-
-        // 6. Active Chat with in-composer context usage + Right-side Project Directory Tree
+        // 5. Active Chat with in-composer context usage + Right-side Project Directory Tree
         let originalWorkspace = viewModel.workspacePath
         let cwd = FileManager.default.currentDirectoryPath
         if FileManager.default.fileExists(atPath: "\(cwd)/Package.swift") {

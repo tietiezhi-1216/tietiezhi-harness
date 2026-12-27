@@ -174,7 +174,10 @@ public struct MainWorkspaceView: View {
         if viewModel.isShowingAutomations {
             AutomationsView(viewModel: viewModel)
         } else {
-            ChatView(viewModel: viewModel)
+            ChatView(viewModel: viewModel) { tab in
+                viewModel.selectedSettingsTab = tab
+                openSettings()
+            }
         }
     }
 }

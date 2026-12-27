@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Renders the signature Tietiezhi white-background octopus icon natively from AppIcon.icns.
+/// Renders the transparent Tietiezhi octopus mascot (no white square icon frame) from `Bundle.module`.
 public struct AppMascotView: View {
     public var size: CGFloat = 48
 
@@ -10,6 +10,10 @@ public struct AppMascotView: View {
     }
 
     private static let cachedImage: NSImage? = {
+        if let url = Bundle.module.url(forResource: "octopus-mascot", withExtension: "png", subdirectory: "Brand"),
+           let img = NSImage(contentsOf: url) {
+            return img
+        }
         if let icnsURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
            let img = NSImage(contentsOf: icnsURL) {
             return img
@@ -25,14 +29,10 @@ public struct AppMascotView: View {
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
         } else {
-            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-                .fill(HarnessTheme.mintAccent.opacity(0.18))
+            Image(systemName: "sparkles")
+                .font(.system(size: size * 0.52, weight: .semibold))
+                .foregroundStyle(HarnessTheme.mintAccent)
                 .frame(width: size, height: size)
-                .overlay(
-                    Image(systemName: "sparkles")
-                        .font(.system(size: size * 0.42, weight: .semibold))
-                        .foregroundStyle(HarnessTheme.mintAccent)
-                )
         }
     }
 }

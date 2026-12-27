@@ -37,6 +37,7 @@ let package = Package(
             path: "Sources/TietiezhiHarness",
             resources: [
                 .copy("Resources/VendorLogos"),
+                .copy("Resources/Brand"),
             ]
         ),
         .testTarget(

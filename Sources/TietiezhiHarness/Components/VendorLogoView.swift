@@ -36,7 +36,7 @@ public struct VendorLogoView: View {
     private static var imageCache: [String: NSImage] = [:]
 
     @MainActor
-    private static func logoImage(for vendor: VendorID, isDark: Bool) -> NSImage? {
+    static func logoImage(for vendor: VendorID, isDark: Bool) -> NSImage? {
         guard let resourceName = assetName(for: vendor, isDark: isDark) else {
             return nil
         }
@@ -52,6 +52,23 @@ public struct VendorLogoView: View {
         }
         imageCache[resourceName] = img
         return img
+    }
+
+    @MainActor
+    static func menuIcon(for vendor: VendorID, isDark: Bool, pointSize: CGFloat = 15) -> NSImage? {
+        guard let source = logoImage(for: vendor, isDark: isDark) else { return nil }
+        let resized = NSImage(size: NSSize(width: pointSize, height: pointSize))
+        resized.lockFocus()
+        NSGraphicsContext.current?.imageInterpolation = .high
+        source.draw(
+            in: NSRect(x: 0, y: 0, width: pointSize, height: pointSize),
+            from: NSRect(origin: .zero, size: source.size),
+            operation: .sourceOver,
+            fraction: 1.0
+        )
+        resized.unlockFocus()
+        resized.isTemplate = false
+        return resized
     }
 
     private static func assetName(for vendor: VendorID, isDark: Bool) -> String? {

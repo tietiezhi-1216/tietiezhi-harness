@@ -45,6 +45,16 @@ struct ProvidersSettingsPane: View {
                         ForEach(VendorID.allCases) { vendor in
                             let isSelected = draft.selectedVendor == vendor
                             let cred = viewModel.discoveredCredentials[vendor]
+                            let isEnabledInPicker = viewModel.isVendorEnabledInModelPicker(vendor)
+                            let statusLabel: String = {
+                                if vendor == .ollama {
+                                    return isEnabledInPicker ? "已启用 · 本地" : "未启用"
+                                }
+                                if let cred {
+                                    return isEnabledInPicker ? cred.sourceKind.displayName : "已停用"
+                                }
+                                return "未配置"
+                            }()
                             Button {
                                 draft.selectedVendor = vendor
                             } label: {
@@ -55,13 +65,13 @@ struct ProvidersSettingsPane: View {
                                             .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
                                             .foregroundStyle(.primary)
                                             .lineLimit(1)
-                                        Text(cred?.sourceKind.displayName ?? "未配置")
+                                        Text(statusLabel)
                                             .font(.system(size: 10))
-                                            .foregroundStyle(cred != nil ? HarnessTheme.statusSuccess : Color.secondary)
+                                            .foregroundStyle(isEnabledInPicker ? HarnessTheme.statusSuccess : Color.secondary)
                                             .lineLimit(1)
                                     }
                                     Spacer(minLength: 4)
-                                    if cred != nil {
+                                    if isEnabledInPicker {
                                         Circle()
                                             .fill(HarnessTheme.statusSuccess)
                                             .frame(width: 5.5, height: 5.5)
@@ -106,7 +116,20 @@ struct ProvidersSettingsPane: View {
                                     .font(.system(size: 11, design: .monospaced))
                                     .foregroundStyle(.tertiary)
                             }
-                            if let cred = viewModel.discoveredCredentials[draft.selectedVendor] {
+                            if draft.selectedVendor == .ollama {
+                                if viewModel.isVendorEnabledInModelPicker(.ollama) {
+                                    HStack(spacing: 5) {
+                                        Circle().fill(HarnessTheme.statusSuccess).frame(width: 5.5, height: 5.5)
+                                        Text("已启用 · 本地 Ollama 模型已加入选择器")
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(HarnessTheme.statusSuccess)
+                                    }
+                                } else {
+                                    Text("默认关闭；打开右侧开关后才会出现在模型选择器中。")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(.secondary)
+                                }
+                            } else if let cred = viewModel.discoveredCredentials[draft.selectedVendor] {
                                 HStack(spacing: 5) {
                                     Circle().fill(HarnessTheme.statusSuccess).frame(width: 5.5, height: 5.5)
                                     Text("已就绪 · \(cred.sourceKind.displayName)（\(cred.maskedPreview)）")
@@ -114,12 +137,37 @@ struct ProvidersSettingsPane: View {
                                         .foregroundStyle(HarnessTheme.statusSuccess)
                                 }
                             } else {
-                                Text("暂未检测到凭据，可在下方填写 API Key 或通过本地 CLI 登录。")
+                                Text("暂未添加 API Key 或本地 CLI 登录，该厂商不会出现在模型选择器中。")
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
+
+                        if draft.selectedVendor == .ollama {
+                            Toggle("启用", isOn: Binding(
+                                get: { viewModel.isOllamaExplicitlyEnabled },
+                                set: { viewModel.setOllamaEnabled($0) }
+                            ))
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .labelsHidden()
+                            .help("在模型选择器中启用或关闭本地 Ollama")
+                        } else if viewModel.discoveredCredentials[draft.selectedVendor] != nil {
+                            let cfg = viewModel.providerConfigs.first { $0.vendor == draft.selectedVendor } ?? ProviderConfig(vendor: draft.selectedVendor)
+                            Toggle("启用", isOn: Binding(
+                                get: { cfg.isEnabled },
+                                set: { enabled in
+                                    var updated = cfg
+                                    updated.isEnabled = enabled
+                                    Task { await viewModel.saveProviderConfig(updated) }
+                                }
+                            ))
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .labelsHidden()
+                            .help("在模型选择器中显示或隐藏此厂商")
+                        }
                     }
 
                     Divider().overlay(HarnessTheme.hairlineBorder)

@@ -47,6 +47,7 @@ public struct MacOSIntegrationStatus: Equatable {
 @Observable
 public final class AppViewModel {
     private static let workspaceDefaultsKey = "TietiezhiHarness.ActiveWorkspacePath"
+    private static let ollamaEnabledDefaultsKey = "TietiezhiHarness.OllamaExplicitlyEnabled"
     private static let maxEditableFileBytes = 1_048_576
 
     public private(set) var store: HarnessStore?
@@ -78,6 +79,7 @@ public final class AppViewModel {
     public var providerConfigs: [ProviderConfig] = VendorID.allCases.map { ProviderConfig(vendor: $0) }
     public var toolSettings: [ToolSettingItem] = ToolSettingItem.builtInDefaults
     public var discoveredCredentials: [VendorID: DiscoveredCredential] = [:]
+    public var isOllamaExplicitlyEnabled: Bool
     public var totalUsageSummary = UsageLedgerSummary()
     public var automationJobs: [AutomationJob] = []
     public var automationRuns: [AutomationRunLog] = []
@@ -125,6 +127,7 @@ public final class AppViewModel {
         var isDir: ObjCBool = false
         let valid = FileManager.default.fileExists(atPath: candidate, isDirectory: &isDir) && isDir.boolValue
         self.workspacePath = valid ? candidate : FileManager.default.homeDirectoryForCurrentUser.path
+        self.isOllamaExplicitlyEnabled = UserDefaults.standard.bool(forKey: Self.ollamaEnabledDefaultsKey)
     }
 
     public func bootstrap(isSmokeMode: Bool = false) async {
@@ -167,6 +170,29 @@ public final class AppViewModel {
     public var activeToolCalls: [ToolCallRecord] { selectedConversationID.flatMap { activeToolCallsByConversation[$0] } ?? [] }
     public var isActiveConversationRunning: Bool { selectedConversationID.map { runningConversationIDs.contains($0) } ?? false }
     public var isShowingActiveUsage: Bool { !activeMessages.isEmpty || isActiveConversationRunning }
+
+    public func isVendorEnabledInModelPicker(_ vendor: VendorID) -> Bool {
+        let cfg = providerConfigs.first { $0.vendor == vendor }
+        guard cfg?.isEnabled ?? true else { return false }
+        if vendor == .ollama {
+            let hasCustomConfig = !(cfg?.customModelIDs.isEmpty ?? true)
+                || (cfg != nil && cfg!.baseURL != VendorID.ollama.defaultBaseURL)
+            return isOllamaExplicitlyEnabled || hasCustomConfig
+        }
+        return discoveredCredentials[vendor] != nil
+    }
+
+    public var enabledModelVendors: [VendorID] {
+        VendorID.allCases.filter { isVendorEnabledInModelPicker($0) }
+    }
+
+    public func setOllamaEnabled(_ enabled: Bool) {
+        isOllamaExplicitlyEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.ollamaEnabledDefaultsKey)
+        var cfg = providerConfigs.first { $0.vendor == .ollama } ?? ProviderConfig(vendor: .ollama)
+        cfg.isEnabled = enabled
+        Task { await saveProviderConfig(cfg) }
+    }
 
     public func modelDescriptor(for conversation: Conversation) -> ModelDescriptor {
         let customIDs = providerConfigs.first { $0.vendor == conversation.vendor }?.customModelIDs ?? []

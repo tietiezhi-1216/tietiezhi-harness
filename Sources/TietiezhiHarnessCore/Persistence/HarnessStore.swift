@@ -45,6 +45,49 @@ public actor HarnessStore {
     public func seedDefaults() async throws {
         try await database.inTransaction { db in
             for agent in AgentProfile.builtInPresets { try Self.insertAgent(agent, conflictAction: "IGNORE", on: db) }
+            // Migrate legacy Chinese built-in agent presets to the default Build & Plan pair on existing databases.
+            if let buildPreset = AgentProfile.builtInPresets.first(where: { $0.id == AgentProfile.defaultDeveloperID }) {
+                try SQLiteDatabase.execute(
+                    "UPDATE agents SET name = ?, summary = ?, system_prompt = ? WHERE id = ? AND is_built_in = 1 AND name = ?;",
+                    params: [
+                        .text(buildPreset.name),
+                        .text(buildPreset.summary),
+                        .text(buildPreset.systemPrompt),
+                        .text(buildPreset.id.uuidString),
+                        .text("默认开发助手"),
+                    ],
+                    on: db
+                )
+            }
+            if let planPreset = AgentProfile.builtInPresets.first(where: { $0.id == AgentProfile.plannerID }) {
+                try SQLiteDatabase.execute(
+                    "UPDATE agents SET name = ?, summary = ?, system_prompt = ? WHERE id = ? AND is_built_in = 1 AND name = ?;",
+                    params: [
+                        .text(planPreset.name),
+                        .text(planPreset.summary),
+                        .text(planPreset.systemPrompt),
+                        .text(planPreset.id.uuidString),
+                        .text("日程与规划专家"),
+                    ],
+                    on: db
+                )
+            }
+            try SQLiteDatabase.execute(
+                "UPDATE conversations SET agent_id = ? WHERE agent_id = ?;",
+                params: [
+                    .text(AgentProfile.defaultDeveloperID.uuidString),
+                    .text(AgentProfile.codeReviewerID.uuidString),
+                ],
+                on: db
+            )
+            try SQLiteDatabase.execute(
+                "DELETE FROM agents WHERE id = ? AND is_built_in = 1 AND name = ?;",
+                params: [
+                    .text(AgentProfile.codeReviewerID.uuidString),
+                    .text("代码审查专家"),
+                ],
+                on: db
+            )
             for vendor in VendorID.allCases { try Self.insertProvider(ProviderConfig(vendor: vendor), conflictAction: "IGNORE", on: db) }
             for tool in ToolSettingItem.builtInDefaults { try Self.insertTool(tool, conflictAction: "IGNORE", on: db) }
         }

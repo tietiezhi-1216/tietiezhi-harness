@@ -222,19 +222,19 @@ struct ToolsAndMacOSIntegrationTests {
             reminderService: MockReminderService(),
             notificationService: MockNotificationService()
         )
-        let reviewer = try #require(AgentProfile.builtInPresets.first { $0.id == AgentProfile.codeReviewerID })
+        let planner = try #require(AgentProfile.builtInPresets.first { $0.id == AgentProfile.plannerID })
         var settings = ToolSettingItem.builtInDefaults
 
-        // CodeReviewer does NOT have write_file or calendar_create_event enabled
-        let reviewerSchemas = registry.enabledToolSchemas(for: reviewer, settings: settings).map(\.name)
-        #expect(reviewerSchemas.contains("read_file"))
-        #expect(!reviewerSchemas.contains("write_file"))
-        #expect(!reviewerSchemas.contains("calendar_create_event"))
+        // Plan agent does NOT have write_file or run_shell enabled
+        let plannerSchemas = registry.enabledToolSchemas(for: planner, settings: settings).map(\.name)
+        #expect(plannerSchemas.contains("read_file"))
+        #expect(!plannerSchemas.contains("write_file"))
+        #expect(!plannerSchemas.contains("run_shell"))
 
         let deniedByAgent = await registry.execute(
             toolName: "write_file",
             argumentsJSON: #"{"path":"blocked.txt","content":"nope"}"#,
-            agent: reviewer,
+            agent: planner,
             settings: settings,
             context: ToolExecutionContext(workspacePath: fixture.path, settingsList: settings)
         )

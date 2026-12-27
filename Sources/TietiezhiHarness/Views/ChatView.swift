@@ -8,9 +8,11 @@ import TietiezhiHarnessCore
 /// - Floating Composer: GPT/Codex unified model selector + conditional in-composer context usage (shown ONLY after chat starts).
 public struct ChatView: View {
     @Bindable var viewModel: AppViewModel
+    let onOpenSettings: (SettingsTab) -> Void
 
-    public init(viewModel: AppViewModel) {
+    public init(viewModel: AppViewModel, onOpenSettings: @escaping (SettingsTab) -> Void = { _ in }) {
         self.viewModel = viewModel
+        self.onOpenSettings = onOpenSettings
     }
 
     public var body: some View {
@@ -48,7 +50,7 @@ public struct ChatView: View {
                             VStack(spacing: 14) {
                                 Spacer(minLength: 40)
 
-                                AppMascotView(size: 54)
+                                AppMascotView(size: 64)
 
                                 Text("今天想构建什么？")
                                     .font(.system(size: 24, weight: .medium))
@@ -134,7 +136,7 @@ public struct ChatView: View {
                 }
 
                 // Centered Floating Composer
-                ChatComposerView(viewModel: viewModel, conversation: conversation)
+                ChatComposerView(viewModel: viewModel, conversation: conversation, onOpenSettings: onOpenSettings)
                     .frame(maxWidth: HarnessTheme.chatMaxWidth)
                     .padding(.horizontal, 24)
                     .padding(.top, 6)
@@ -144,7 +146,7 @@ public struct ChatView: View {
             .background(HarnessTheme.canvasBackground)
         } else {
             VStack(spacing: 14) {
-                AppMascotView(size: 52)
+                AppMascotView(size: 60)
                 Text("暂无选中的对话")
                     .font(.system(size: 15, weight: .medium))
                 Button("新建对话") {
@@ -474,6 +476,9 @@ private struct ToolResultRow: View {
 private struct ChatComposerView: View {
     @Bindable var viewModel: AppViewModel
     let conversation: Conversation
+    let onOpenSettings: (SettingsTab) -> Void
+
+    @StateObject private var measuredHeight = LocalState<CGFloat>(24)
 
     private var draftText: String {
         viewModel.draftByConversation[conversation.id] ?? ""
@@ -490,49 +495,60 @@ private struct ChatComposerView: View {
         )
     }
 
-    private var editorHeight: CGFloat {
-        let lines = draftText.isEmpty ? 1 : max(1, min(7, draftText.components(separatedBy: "\n").count))
-        return CGFloat(lines) * 20 + 24
+    private func submitCurrentDraft() {
+        let text = draftText
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        Task { await viewModel.sendMessage(text, conversationID: conversation.id) }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                if draftText.isEmpty {
-                    Text("向 Tietiezhi 提问、编辑文件或运行任务…")
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-                        .allowsHitTesting(false)
-                }
+            ComposerTextView(
+                text: draftBinding,
+                placeholder: "向 Tietiezhi 提问、编辑文件或运行任务…",
+                measuredHeight: $measuredHeight.value,
+                minHeight: 24,
+                maxHeight: 140,
+                onSubmit: submitCurrentDraft
+            )
+            .frame(height: measuredHeight.value)
+            .padding(.horizontal, 15)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
 
-                TextEditor(text: draftBinding)
-                    .font(.system(size: 13.5))
-                    .lineSpacing(3.5)
-                    .scrollContentBackground(.hidden)
-                    .padding(.horizontal, 11)
-                    .padding(.top, 8)
-                    .padding(.bottom, 4)
-                    .frame(height: editorHeight)
-            }
+            HStack(spacing: 4) {
+                AgentModeSelector(
+                    viewModel: viewModel,
+                    conversation: conversation,
+                    onOpenSettings: onOpenSettings
+                )
 
-            HStack(spacing: 8) {
-                ModelSelectorPopover(viewModel: viewModel, conversation: conversation)
+                Rectangle()
+                    .fill(HarnessTheme.hairlineBorder)
+                    .frame(width: 1, height: 13)
+                    .padding(.horizontal, 2)
+
+                ModelSelectorPopover(
+                    viewModel: viewModel,
+                    conversation: conversation,
+                    onOpenSettings: onOpenSettings
+                )
 
                 Spacer()
 
-                // Context usage ONLY shown once conversation has started (Point 7)
+                // Context usage ONLY shown once conversation has started
                 if viewModel.isShowingActiveUsage {
                     TokenUsageMeterView(
                         metrics: viewModel.activeUsageMetrics,
                         totalLedger: viewModel.totalUsageSummary
                     )
+                    .padding(.trailing, 4)
                 }
 
                 Text("⌘↵")
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
+                    .padding(.trailing, 4)
 
                 if viewModel.isActiveConversationRunning {
                     Button {
@@ -548,10 +564,7 @@ private struct ChatComposerView: View {
                     .help("停止生成")
                 }
 
-                Button {
-                    let text = draftText
-                    Task { await viewModel.sendMessage(text, conversationID: conversation.id) }
-                } label: {
+                Button(action: submitCurrentDraft) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(canSend ? HarnessTheme.primaryActionForeground : Color.secondary)
@@ -566,9 +579,8 @@ private struct ChatComposerView: View {
                 .disabled(!canSend)
                 .help("发送消息 (⌘Return)")
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 10)
-            .padding(.top, 2)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 9)
         }
         .background(
             RoundedRectangle(cornerRadius: HarnessTheme.composerCornerRadius, style: .continuous)
