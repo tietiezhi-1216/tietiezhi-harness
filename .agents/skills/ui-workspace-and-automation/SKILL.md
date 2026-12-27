@@ -14,9 +14,11 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
   - **通知与 MCP 配置（`AppViewModel+Settings.swift`、`Models/AppSettingsModels.swift`）**：持久化 `NotificationPreferences`（桌面完成通知、提示音与音量），在智能体完成/失败时按配置触发系统通知与提示音；`MCPConfigStore` 读写标准 `~/.tietiezhi/mcp.json`。
   - **零预装模型与显式供应商管理（`addedVendors`）**：初始状态不自动启用任何模型供应商；在设置中通过「+ 添加供应商」显式添加后才出现在模型选择器，并支持 `LiveModelFetcher` 调用 `/models` 实时拉取在线模型列表。
 - **`Views/MainWorkspaceView.swift`、`Views/WorkspaceSidebarView.swift`、`Views/SidebarProjectRowView.swift`、`Views/CreateProjectSheetView.swift`、`Components/AnimatedFolderIcon.swift`、`Models/SidebarWorkspaceModel.swift`**：
-  - **原生 `NavigationSplitView` + 无缝透明顶栏**：通过 `.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)` + `.containerBackground(HarnessTheme.canvasBackground, for: .window)` + `SeamlessTitlebarBridge`（`titlebarAppearsTransparent = true`、`titlebarSeparatorStyle = .none`）彻底消除顶栏深色条、1px 分割线与 hover 变暗效果；右上角工具栏保留 `新建对话 (⌘N)`、`右侧项目文件 (⌘E)`、`内置浏览器 (⌘B)`、`交互式终端 (⌘J)`。
+  - **原生 `NavigationSplitView` + 无缝透明顶栏 + 统一无框纯图标工具按钮**：
+    - 通过 `.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)` + `.containerBackground(HarnessTheme.canvasBackground, for: .window)` + `SeamlessTitlebarBridge`（`titlebarAppearsTransparent = true`、`titlebarSeparatorStyle = .none`）彻底消除顶栏深色条、1px 分割线与 hover 变暗效果。
+    - **左右顶栏按钮样式完全统一（无框普通按钮）**：左侧栏移除系统独立圆形折叠按钮（注意：`.toolbar(removing: .sidebarToggle)` 必须放在 `.navigationSplitViewColumnWidth(min: 220, ideal: 244, max: 290)` **之前**，否则 macOS 26 `NavigationSplitView` 会丢失列宽约束并把侧边栏挤窄至 ~145pt，且禁止向侧边栏直接添加 `.toolbar { ToolbarItemGroup }` 以免触发 `>>` 溢出），改由 `WorkspaceSidebarView` 顶栏右侧统一渲染 `28×28` 无框普通按钮组 **`[🔍  ◫]`**（`14.5pt` `.secondary`、圆角 `7pt` hover 高亮）；右侧详情顶栏 `ToolbarItemGroup(placement: .primaryAction)`（`新建对话 (⌘N)`、`右侧项目文件 (⌘E)`、`内置浏览器 (⌘B)`、`交互式终端 (⌘J)`）与侧栏折叠态恢复按钮 `ToolbarItem(placement: .navigation)` 均通过 `.sharedBackgroundVisibility(.hidden)` 移除 Liquid Glass 胶囊底框，实现左右完全一致的极简无框图标按钮体验。
   - **双模式多项目 + 独立对话左侧栏（Liquid Glass + 统一 18px 左对齐栅格）**：
-    - 顶栏右侧紧邻侧边栏开关放置 **`🔍` 搜索对话（`⌘K`）**（无冗余品牌 Logo/Title）；主导航紧贴顶部且严格仅保留 **`新建对话`** 与 **`定时自动化`**。
+    - 顶栏右侧统一并排放置无框 **`🔍` 搜索对话（`⌘K`）** 与 **`◫` 隐藏/显示边栏**（无冗余品牌 Logo/Title）；主导航紧贴顶部且严格仅保留 **`新建对话`** 与 **`定时自动化`**。
     - **可折叠 `项目` 分区**（仅收起时显示 `>`，展开时不显示多余向下箭头；右侧提供 **`+`** 弹出统一 `创建项目` 弹窗，以及 **`slider.horizontal.3`** 自定义边栏菜单）：
       - **Antigravity 文件夹样式（默认）**：项目行无多余箭头，点击项目时通过 `AnimatedFolderIcon` 弹簧动画开合文件夹，并支持多目录工作区。
       - **OpenCode 项目图标样式**：自动探测项目本地图标（`ProjectLogoDiscoverer`）或渲染首字母徽章，并在子对话左侧绘制 1px 竖向引导线。

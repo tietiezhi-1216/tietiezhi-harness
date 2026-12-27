@@ -22,6 +22,7 @@ public struct WorkspaceSidebarView: View {
     let onRequestRename: (Conversation) -> Void
     let onRequestRenameProject: (SidebarProject) -> Void
     let onRequestCreateProject: () -> Void
+    let onToggleSidebar: () -> Void
 
     @StateObject private var ui = SidebarUIState()
     @StateObject private var dragCoordinator = ProjectDragCoordinator()
@@ -32,13 +33,15 @@ public struct WorkspaceSidebarView: View {
         onOpenSettings: @escaping (SettingsTab) -> Void,
         onRequestRename: @escaping (Conversation) -> Void,
         onRequestRenameProject: @escaping (SidebarProject) -> Void = { _ in },
-        onRequestCreateProject: @escaping () -> Void = {}
+        onRequestCreateProject: @escaping () -> Void = {},
+        onToggleSidebar: @escaping () -> Void = {}
     ) {
         self.viewModel = viewModel
         self.onOpenSettings = onOpenSettings
         self.onRequestRename = onRequestRename
         self.onRequestRenameProject = onRequestRenameProject
         self.onRequestCreateProject = onRequestCreateProject
+        self.onToggleSidebar = onToggleSidebar
     }
 
     public var body: some View {
@@ -114,26 +117,45 @@ public struct WorkspaceSidebarView: View {
             .help("偏好设置 (⌘,)")
         }
         .overlay(alignment: .topTrailing) {
-            Button {
-                viewModel.isSearchPopoverPresented.toggle()
-            } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(ui.hoveredRowID == "sidebar-search" ? HarnessTheme.hoverRowFill : Color.clear)
-                    )
-                    .contentShape(Rectangle())
+            HStack(spacing: 4) {
+                Button {
+                    viewModel.isSearchPopoverPresented.toggle()
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14.5, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(ui.hoveredRowID == "sidebar-search" ? HarnessTheme.hoverRowFill : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-search" : nil }
+                .help("搜索历史对话 (⌘K)")
+                .popover(isPresented: $viewModel.isSearchPopoverPresented, arrowEdge: .bottom) {
+                    ConversationSearchPopover(viewModel: viewModel)
+                }
+
+                Button {
+                    onToggleSidebar()
+                } label: {
+                    Image(systemName: "sidebar.leading")
+                        .font(.system(size: 14.5, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(ui.hoveredRowID == "sidebar-toggle" ? HarnessTheme.hoverRowFill : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-toggle" : nil }
+                .help("隐藏或显示边栏")
             }
-            .buttonStyle(.plain)
-            .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-search" : nil }
-            .help("搜索历史对话 (⌘K)")
-            .popover(isPresented: $viewModel.isSearchPopoverPresented, arrowEdge: .bottom) {
-                ConversationSearchPopover(viewModel: viewModel)
-            }
-            .padding(.trailing, 52)
+            .padding(.trailing, 10)
             .frame(height: 52, alignment: .center)
             .ignoresSafeArea(.container, edges: .top)
         }

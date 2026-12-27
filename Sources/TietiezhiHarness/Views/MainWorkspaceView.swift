@@ -84,9 +84,15 @@ public struct MainWorkspaceView: View {
                 },
                 onRequestCreateProject: {
                     dialogState.isCreateProjectSheetPresented = true
+                },
+                onToggleSidebar: {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        dialogState.columnVisibility = (dialogState.columnVisibility == .detailOnly) ? .all : .detailOnly
+                    }
                 }
             )
             .environment(\.colorScheme, colorScheme)
+            .toolbar(removing: .sidebarToggle)
             .navigationSplitViewColumnWidth(min: 220, ideal: 244, max: 290)
         } detail: {
             VSplitView {
@@ -103,6 +109,20 @@ public struct MainWorkspaceView: View {
             .navigationTitle(detailTitle)
             .navigationSubtitle(workspaceBasename)
             .toolbar {
+                if dialogState.columnVisibility == .detailOnly {
+                    ToolbarItem(placement: .navigation) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                dialogState.columnVisibility = .all
+                            }
+                        } label: {
+                            Label("显示边栏", systemImage: "sidebar.leading")
+                        }
+                        .help("显示边栏")
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
                         Task { await viewModel.createNewConversation() }
@@ -132,6 +152,7 @@ public struct MainWorkspaceView: View {
                     }
                     .help("显示/隐藏交互式终端 (⌘J)")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
         .navigationSplitViewStyle(.balanced)
