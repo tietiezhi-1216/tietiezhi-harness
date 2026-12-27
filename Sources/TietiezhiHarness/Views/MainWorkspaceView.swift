@@ -9,7 +9,6 @@ private final class WorkspaceDialogState: ObservableObject {
     @Published var renamingProject: SidebarProject?
     @Published var projectRenameDraft = ""
     @Published var isCreateProjectSheetPresented = false
-    @Published var windowWidth: CGFloat = 1260
     @Published var rightTreeWidth: CGFloat = 280
     @Published var rightWideWidth: CGFloat = 480
 }
@@ -50,113 +49,151 @@ public struct MainWorkspaceView: View {
         isEditingFileInInspector || viewModel.rightInspectorMode == .browser
     }
 
-    private var effectiveRightPanelWidth: CGFloat {
-        let minW: CGFloat = isWideRightPanel ? 380 : 260
-        let maxByWindow = max(minW, dialogState.windowWidth - sidebarMotion.displayedWidth - 380)
-        let maxW = min(isWideRightPanel ? 720 : 440, maxByWindow)
-        let preferred = isWideRightPanel ? dialogState.rightWideWidth : dialogState.rightTreeWidth
-        return min(maxW, max(minW, preferred))
+    private struct WorkspaceColumnMetrics {
+        let totalWidth: CGFloat
+        let hasSidebar: Bool
+        let hasRight: Bool
+        let maxAllowedSidebarW: CGFloat
+        let sidebarW: CGFloat
+        let sidebarInnerW: CGFloat
+        let rightMinW: CGFloat
+        let rightCap: CGFloat
+        let rightW: CGFloat
+        let centerW: CGFloat
+    }
+
+    private func computeColumnMetrics(totalWidth rawWidth: CGFloat) -> WorkspaceColumnMetrics {
+        let totalWidth = max(1, rawWidth)
+        let hasSidebar = sidebarMotion.displayedWidth > 0.5
+        let hasRight = viewModel.rightInspectorMode != nil
+        let dividerCount: CGFloat = (hasSidebar ? 1 : 0) + (hasRight ? 1 : 0)
+        let minCenterWidth: CGFloat = 340
+        let rightMinW: CGFloat = hasRight ? (isWideRightPanel ? 360 : 260) : 0
+        let maxAllowedSidebarW = max(0, totalWidth - dividerCount - minCenterWidth - rightMinW)
+        let sidebarW: CGFloat = hasSidebar ? min(sidebarMotion.displayedWidth, maxAllowedSidebarW) : 0
+        let sidebarInnerW: CGFloat = sidebarW >= sidebarMotion.minWidth ? sidebarW : sidebarMotion.innerLayoutWidth
+        let maxAllowedRightW = max(0, totalWidth - dividerCount - minCenterWidth - sidebarW)
+        let rightCap = min(isWideRightPanel ? 720 : 440, maxAllowedRightW)
+        let rightW: CGFloat
+        if hasRight {
+            let preferred = isWideRightPanel ? dialogState.rightWideWidth : dialogState.rightTreeWidth
+            rightW = max(min(rightMinW, rightCap), min(rightCap, preferred))
+        } else {
+            rightW = 0
+        }
+        let centerW = max(1, totalWidth - dividerCount - sidebarW - rightW)
+        return WorkspaceColumnMetrics(
+            totalWidth: totalWidth,
+            hasSidebar: hasSidebar,
+            hasRight: hasRight,
+            maxAllowedSidebarW: maxAllowedSidebarW,
+            sidebarW: sidebarW,
+            sidebarInnerW: sidebarInnerW,
+            rightMinW: rightMinW,
+            rightCap: rightCap,
+            rightW: rightW,
+            centerW: centerW
+        )
     }
 
     public var body: some View {
-        HStack(spacing: 0) {
-            if sidebarMotion.displayedWidth > 0.5 {
-                WorkspaceSidebarView(
-                    viewModel: viewModel,
-                    onOpenSettings: { tab in
-                        viewModel.openSettings(tab)
-                    },
-                    onRequestRename: { conv in
-                        dialogState.renameDraft = conv.title
-                        dialogState.renamingConversation = conv
-                    },
-                    onRequestRenameProject: { project in
-                        dialogState.projectRenameDraft = project.name
-                        dialogState.renamingProject = project
-                    },
-                    onRequestCreateProject: {
-                        dialogState.isCreateProjectSheetPresented = true
-                    },
-                    onToggleSidebar: {
-                        sidebarMotion.setCollapsed(true)
-                    }
-                )
-                .frame(width: sidebarMotion.innerLayoutWidth, alignment: .trailing)
-                .opacity(sidebarMotion.contentOpacity)
-                .frame(width: sidebarMotion.displayedWidth, alignment: .trailing)
-                .clipped()
-                .background(SidebarMaterialBackground())
-                .ignoresSafeArea(.container, edges: .top)
-                .environment(\.colorScheme, colorScheme)
+        GeometryReader { rootGeo in
+            let m = computeColumnMetrics(totalWidth: rootGeo.size.width)
 
-                Rectangle()
-                    .fill(HarnessTheme.hairlineBorder)
-                    .frame(width: 1)
-                    .ignoresSafeArea(.container, edges: .top)
-                    .overlay {
-                        if !sidebarMotion.isCollapsed {
-                            SidebarResizeHandle(motion: sidebarMotion)
-                                .frame(width: 9)
-                                .ignoresSafeArea(.container, edges: .top)
+            HStack(spacing: 0) {
+                if m.hasSidebar {
+                    WorkspaceSidebarView(
+                        viewModel: viewModel,
+                        onOpenSettings: { tab in
+                            viewModel.openSettings(tab)
+                        },
+                        onRequestRename: { conv in
+                            dialogState.renameDraft = conv.title
+                            dialogState.renamingConversation = conv
+                        },
+                        onRequestRenameProject: { project in
+                            dialogState.projectRenameDraft = project.name
+                            dialogState.renamingProject = project
+                        },
+                        onRequestCreateProject: {
+                            dialogState.isCreateProjectSheetPresented = true
+                        },
+                        onToggleSidebar: {
+                            sidebarMotion.setCollapsed(true)
                         }
-                    }
-                    .zIndex(10)
-            }
-
-            VSplitView {
-                primaryStage
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                if viewModel.isTerminalDrawerVisible {
-                    TerminalDrawerView(viewModel: viewModel)
-                        .frame(minHeight: 180, idealHeight: 240, maxHeight: 420)
-                }
-            }
-            .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
-            .background(HarnessTheme.canvasBackground.ignoresSafeArea(.container, edges: .top))
-            .overlay(alignment: .topLeading) {
-                detailTitlebarHeader
-                    .frame(height: 52, alignment: .center)
-                    .ignoresSafeArea(.container, edges: .top)
-            }
-
-            if viewModel.rightInspectorMode != nil {
-                Rectangle()
-                    .fill(HarnessTheme.hairlineBorder)
-                    .frame(width: 1)
-                    .ignoresSafeArea(.container, edges: .top)
-                    .overlay {
-                        RightPanelResizeHandle(
-                            currentWidth: { effectiveRightPanelWidth },
-                            onUpdateWidth: { newWidth in
-                                let minW: CGFloat = isWideRightPanel ? 380 : 260
-                                let maxByWindow = max(minW, dialogState.windowWidth - sidebarMotion.displayedWidth - 380)
-                                let maxW = min(isWideRightPanel ? 720 : 440, maxByWindow)
-                                let clamped = min(maxW, max(minW, newWidth))
-                                if isWideRightPanel {
-                                    dialogState.rightWideWidth = clamped
-                                } else {
-                                    dialogState.rightTreeWidth = clamped
-                                }
-                            }
-                        )
-                        .frame(width: 9)
-                        .ignoresSafeArea(.container, edges: .top)
-                    }
-                    .zIndex(10)
-
-                RightWorkspacePanelView(viewModel: viewModel)
-                    .frame(width: effectiveRightPanelWidth)
-                    .frame(maxHeight: .infinity)
+                    )
+                    .frame(width: m.sidebarInnerW, alignment: .trailing)
+                    .opacity(sidebarMotion.contentOpacity)
+                    .frame(width: m.sidebarW, alignment: .trailing)
                     .clipped()
+                    .background(SidebarMaterialBackground())
                     .ignoresSafeArea(.container, edges: .top)
                     .environment(\.colorScheme, colorScheme)
+
+                    Rectangle()
+                        .fill(HarnessTheme.hairlineBorder)
+                        .frame(width: 1)
+                        .ignoresSafeArea(.container, edges: .top)
+                        .overlay {
+                            if !sidebarMotion.isCollapsed {
+                                SidebarResizeHandle(motion: sidebarMotion, maxAllowedWidth: m.maxAllowedSidebarW)
+                                    .frame(width: 9)
+                                    .ignoresSafeArea(.container, edges: .top)
+                            }
+                        }
+                        .zIndex(10)
+                }
+
+                VSplitView {
+                    primaryStage
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    if viewModel.isTerminalDrawerVisible {
+                        TerminalDrawerView(viewModel: viewModel)
+                            .frame(minHeight: 180, idealHeight: 240, maxHeight: 420)
+                    }
+                }
+                .frame(width: m.centerW)
+                .frame(maxHeight: .infinity)
+                .clipped()
+                .background(HarnessTheme.canvasBackground.ignoresSafeArea(.container, edges: .top))
+                .overlay(alignment: .topLeading) {
+                    detailTitlebarHeader
+                        .frame(height: 52, alignment: .center)
+                        .ignoresSafeArea(.container, edges: .top)
+                }
+
+                if m.hasRight {
+                    Rectangle()
+                        .fill(HarnessTheme.hairlineBorder)
+                        .frame(width: 1)
+                        .ignoresSafeArea(.container, edges: .top)
+                        .overlay {
+                            RightPanelResizeHandle(
+                                currentWidth: { m.rightW },
+                                onUpdateWidth: { newWidth in
+                                    let clamped = max(min(m.rightMinW, m.rightCap), min(m.rightCap, newWidth))
+                                    if isWideRightPanel {
+                                        dialogState.rightWideWidth = clamped
+                                    } else {
+                                        dialogState.rightTreeWidth = clamped
+                                    }
+                                }
+                            )
+                            .frame(width: 9)
+                            .ignoresSafeArea(.container, edges: .top)
+                        }
+                        .zIndex(10)
+
+                    RightWorkspacePanelView(viewModel: viewModel)
+                        .frame(width: m.rightW)
+                        .frame(maxHeight: .infinity)
+                        .clipped()
+                        .ignoresSafeArea(.container, edges: .top)
+                        .environment(\.colorScheme, colorScheme)
+                }
             }
-        }
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.width
-        } action: { _, newWidth in
-            dialogState.windowWidth = newWidth
+            .frame(width: m.totalWidth, height: rootGeo.size.height, alignment: .leading)
         }
         .coordinateSpace(name: "workspace-root")
         .navigationTitle("")

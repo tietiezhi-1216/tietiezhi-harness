@@ -100,12 +100,12 @@ public struct RightWorkspacePanelView: View {
             if hasOpenFile {
                 HStack(spacing: 0) {
                     FileEditorView(viewModel: viewModel)
-                        .frame(minWidth: 180, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: 160, maxWidth: .infinity, maxHeight: .infinity)
                         .layoutPriority(1)
 
                     if panelState.isFileTreeVisibleWhenEditing {
                         directoryTreeScroll
-                            .frame(width: 186)
+                            .frame(width: 176)
                             .background(HarnessTheme.subtleSurface.opacity(0.45))
                             .clipped()
                     }

@@ -64,9 +64,10 @@ public final class SidebarMotionController: ObservableObject {
         startTimerIfNeeded()
     }
 
-    public func updateResizeDrag(rawWidth: CGFloat) {
+    public func updateResizeDrag(rawWidth: CGFloat, maxAllowedWidth: CGFloat? = nil) {
         guard isDraggingDivider, !collapseCommittedDuringDrag else { return }
         lastRawDragWidth = rawWidth
+        let effectiveMax = min(maxWidth, max(minWidth, maxAllowedWidth ?? maxWidth))
 
         if rawWidth < minWidth {
             // Elastic resistance below minWidth before committing collapse
@@ -77,7 +78,7 @@ public final class SidebarMotionController: ObservableObject {
                 return
             }
         } else {
-            let clamped = min(maxWidth, rawWidth)
+            let clamped = min(effectiveMax, rawWidth)
             targetWidth = clamped
             lastExpandedWidth = clamped
         }
@@ -165,20 +166,24 @@ public final class SidebarMotionController: ObservableObject {
 /// (never overlapping the sidebar `[◫]` button).
 struct SidebarResizeHandle: NSViewRepresentable {
     @ObservedObject var motion: SidebarMotionController
+    var maxAllowedWidth: CGFloat? = nil
 
     func makeNSView(context: Context) -> SidebarResizeHandleNSView {
         let view = SidebarResizeHandleNSView()
         view.motion = motion
+        view.maxAllowedWidth = maxAllowedWidth
         return view
     }
 
     func updateNSView(_ nsView: SidebarResizeHandleNSView, context: Context) {
         nsView.motion = motion
+        nsView.maxAllowedWidth = maxAllowedWidth
     }
 }
 
 final class SidebarResizeHandleNSView: NSView {
     weak var motion: SidebarMotionController?
+    var maxAllowedWidth: CGFloat?
     private var dragStartWindowX: CGFloat = 0
     private var dragStartWidth: CGFloat = 244
 
@@ -200,7 +205,7 @@ final class SidebarResizeHandleNSView: NSView {
     override func mouseDragged(with event: NSEvent) {
         guard let motion else { return }
         let rawWidth = dragStartWidth + (event.locationInWindow.x - dragStartWindowX)
-        motion.updateResizeDrag(rawWidth: rawWidth)
+        motion.updateResizeDrag(rawWidth: rawWidth, maxAllowedWidth: maxAllowedWidth)
     }
 
     override func mouseUp(with event: NSEvent) {
