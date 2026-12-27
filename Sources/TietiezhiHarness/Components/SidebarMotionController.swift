@@ -131,17 +131,17 @@ public final class SidebarMotionController: ObservableObject {
         let dt = CGFloat(min(max(rawDt, 1.0 / 240.0), 1.0 / 30.0))
 
         if isDraggingDivider {
-            // Smooth frame-rate-independent exponential drag lag ("不跟手、带柔和延迟")
-            let alpha = 1.0 - pow(1.0 - 0.14, dt * 120.0)
+            // Subtle frame-rate-independent exponential drag lag
+            let alpha = 1.0 - pow(1.0 - 0.24, dt * 120.0)
             let previous = displayedWidth
             displayedWidth += (targetWidth - displayedWidth) * alpha
             widthVelocity = (displayedWidth - previous) / max(dt, 0.001)
             return
         }
 
-        // Critically/gently damped 2nd-order spring for silky collapse & expand
-        let stiffness: CGFloat = 170
-        let damping: CGFloat = 25
+        // Crisp critically-damped 2nd-order spring for smooth collapse & expand (~0.28s)
+        let stiffness: CGFloat = 260
+        let damping: CGFloat = 32
         let displacement = displayedWidth - targetWidth
         let force = -stiffness * displacement - damping * widthVelocity
         widthVelocity += force * dt
@@ -228,8 +228,8 @@ public final class CenterInertiaState: ObservableObject {
 
     private var value: CGFloat = 0
     private var velocity: CGFloat = 0
-    private let stiffness: CGFloat = 135
-    private let damping: CGFloat = 23
+    private let stiffness: CGFloat = 290
+    private let damping: CGFloat = 34
 
     private var lastMidX: CGFloat?
     private var lastStepTimestamp: TimeInterval?
@@ -249,8 +249,8 @@ public final class CenterInertiaState: ObservableObject {
         lastMidX = newMidX
         let jump = previous - newMidX
         guard abs(jump) > 0.5 else { return }
-        let clamped = max(-220, min(220, jump))
-        value = max(-240, min(240, value + clamped))
+        let clamped = max(-90, min(90, jump * 0.45))
+        value = max(-100, min(100, value + clamped))
         contentOffset = value
         startPhysicsIfNeeded()
     }

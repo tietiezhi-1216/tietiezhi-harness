@@ -9,7 +9,6 @@ private final class WorkspaceDialogState: ObservableObject {
     @Published var renamingProject: SidebarProject?
     @Published var projectRenameDraft = ""
     @Published var isCreateProjectSheetPresented = false
-    @Published var isRestoreButtonHovered = false
 }
 
 /// Native macOS 26/27 root window using `NavigationSplitView` + `.toolbar` + `.inspector`.
@@ -131,7 +130,21 @@ public struct MainWorkspaceView: View {
             }
         }
         .coordinateSpace(name: "workspace-root")
+        .navigationTitle("")
+        .toolbar(removing: .title)
         .toolbar {
+            if sidebarMotion.isCollapsed {
+                ToolbarItem(placement: .navigation) {
+                    Button {
+                        sidebarMotion.setCollapsed(false)
+                    } label: {
+                        Label("显示边栏", systemImage: "sidebar.leading")
+                    }
+                    .help("显示边栏")
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+
             ToolbarSpacer(.flexible)
 
             ToolbarItemGroup(placement: .primaryAction) {
@@ -269,40 +282,18 @@ public struct MainWorkspaceView: View {
 
     private var detailTitlebarHeader: some View {
         let reveal = sidebarMotion.collapsedRevealProgress
-        return HStack(spacing: 10) {
-            if reveal > 0.02 {
-                Button {
-                    sidebarMotion.setCollapsed(false)
-                } label: {
-                    Image(systemName: "sidebar.leading")
-                        .font(.system(size: 14.5, weight: .regular))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(dialogState.isRestoreButtonHovered ? HarnessTheme.hoverRowFill : Color.clear)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in dialogState.isRestoreButtonHovered = hovering }
-                .opacity(Double(reveal))
-                .allowsHitTesting(sidebarMotion.isCollapsed)
-                .help("显示边栏")
-            }
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(detailTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Text(workspaceBasename)
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(detailTitle)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Text(workspaceBasename)
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
-        .padding(.leading, 16 + 68 * reveal)
+        .padding(.leading, 16 + 106 * reveal)
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder

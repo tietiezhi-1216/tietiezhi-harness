@@ -15,11 +15,11 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
   - **零预装模型与显式供应商管理（`addedVendors`）**：初始状态不自动启用任何模型供应商；在设置中通过「+ 添加供应商」显式添加后才出现在模型选择器，并支持 `LiveModelFetcher` 调用 `/models` 实时拉取在线模型列表。
 - **`Views/MainWorkspaceView.swift`、`Views/WorkspaceSidebarView.swift`、`Views/SidebarProjectRowView.swift`、`Views/CreateProjectSheetView.swift`、`Components/AnimatedFolderIcon.swift`、`Models/SidebarWorkspaceModel.swift`**：
   - **纯 SwiftUI 弹性侧边栏 + 无缝透明顶栏 + 统一无框纯图标工具按钮**：
-    - 通过 `.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)` + `.containerBackground(HarnessTheme.canvasBackground, for: .window)` + `SeamlessTitlebarBridge`（`titleVisibility = .hidden`、`titlebarAppearsTransparent = true`、`titlebarSeparatorStyle = .none`）彻底消除顶栏深色条、1px 分割线与 hover 变暗效果。
-    - **侧边栏纯 SwiftUI 120Hz 阻尼拖拽、丝滑收起展开与右侧整体惯性居中（`Components/SidebarMotionController.swift`）**：
+    - 通过 `.navigationTitle("")` + `.toolbar(removing: .title)` + `.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)` + `.containerBackground(HarnessTheme.canvasBackground, for: .window)` + `SeamlessTitlebarBridge`（`titleVisibility = .hidden`、`titlebarAppearsTransparent = true`、`titlebarSeparatorStyle = .none`）彻底移除窗口默认标题并消除顶栏深色条、1px 分割线与 hover 变暗效果。
+    - **侧边栏纯 SwiftUI 120Hz 阻尼拖拽、丝滑收起展开与右侧整体微惯性居中（`Components/SidebarMotionController.swift`）**：
       - **严禁直接操纵 SwiftUI `NavigationSplitView` 底层 `NSSplitViewController`（会导致 macOS 26 `-[NSSplitViewController _collapse:splitViewItem:animated:]` AutoLayout 约束崩溃）**；主布局改由纯 SwiftUI `HStack(spacing: 0)` 驱动侧栏宽度 + 原生 `NSVisualEffectView(.sidebar)` 透底材质（`SidebarMaterialBackground`）+ 独立 `1px` 分割线居中叠加 `9pt` 透明拖拽条 `SidebarResizeHandle`（距 `[◫]` 留有安全间隙绝不遮挡按钮点击）。
-      - `SidebarMotionController` 在拖拽时以 120Hz 指数阻尼追随指针（`220...320pt`，带柔和滞后手感；向左拖过 `220pt` 产生弹性阻力并在越界后自动收起），全部收起（`244 -> 0`）与全部展开（`0 -> 244`）均使用 120Hz 临界阻尼二阶弹簧（`stiffness: 170, damping: 25`）丝滑过渡，静止自动停表 0% CPU 占用；展开/收起同步驱动详情顶栏标题与 `[◫]` 恢复按钮平滑避让红绿灯。
-      - `CenterInertiaState` 采用**单一统一惯性通道**（`contentOffset`，`stiffness: 135, damping: 23`）整体作用于 `ChatView` 内容区，确保章鱼 Logo、标题、工作区标签与输入框始终严格锁定对齐、作为右侧整体平滑缓冲居中。
+      - `SidebarMotionController` 在拖拽时以 120Hz 轻微指数阻尼追随指针（`alpha = 0.24`，`220...320pt`；向左拖过 `220pt` 产生弹性阻力并在越界后自动收起），全部收起（`244 -> 0`）与全部展开（`0 -> 244`）均使用 120Hz 利落临界阻尼二阶弹簧（`stiffness: 260, damping: 32`，~`0.28s`）平滑过渡，静止自动停表 0% CPU 占用；侧栏收起态的恢复按钮 `[◫]` 置于原生 `.toolbar` `ToolbarItem(placement: .navigation)`（配合 `.sharedBackgroundVisibility(.hidden)`）确保命中绝不被 `NSToolbar` 拦截，详情标题同步左移避让（`16pt -> 122pt`）。
+      - `CenterInertiaState` 采用**单一克制惯性通道**（吸收 `0.45x` 位移、`stiffness: 290, damping: 34`，~`0.24s` 快速回中）整体作用于 `ChatView` 内容区，确保章鱼 Logo、标题、工作区标签与输入框始终严格锁定对齐、作为右侧整体轻快自然地过渡居中。
     - **左右顶栏按钮样式完全统一（无框普通按钮）**：左侧栏在顶栏内嵌 `52pt` 高度行放置 `28×28` 无框按钮组 **`[🔍  ◫]`**（`14.5pt` `.secondary`、圆角 `7pt` hover 高亮）；右侧顶栏通过 `ToolbarSpacer(.flexible)` + `ToolbarItemGroup(placement: .primaryAction).sharedBackgroundVisibility(.hidden)` 将 `新建对话 (⌘N)`、`右侧项目文件 (⌘E)`、`内置浏览器 (⌘B)`、`交互式终端 (⌘J)` 推至窗口最右上角，与左侧风格完全一致。
   - **双模式多项目 + 独立对话左侧栏（Liquid Glass + 统一 18px 左对齐栅格）**：
     - 顶栏右侧统一并排放置无框 **`🔍` 搜索对话（`⌘K`）** 与 **`◫` 隐藏/显示边栏**（无冗余品牌 Logo/Title）；主导航紧贴顶部且严格仅保留 **`新建对话`** 与 **`定时自动化`**。

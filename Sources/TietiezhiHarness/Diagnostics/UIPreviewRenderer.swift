@@ -176,6 +176,7 @@ enum UIPreviewRenderer {
             defer: false
         )
         window.appearance = appearance
+        window.title = "Tietiezhi Harness"
         window.toolbarStyle = .unified
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
