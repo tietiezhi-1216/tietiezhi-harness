@@ -67,6 +67,13 @@ struct TietiezhiHarnessApp: App {
         }
         .defaultSize(width: 1180, height: 760)
         .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("设置…") {
+                    viewModel.openSettings(.providers)
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
+
             CommandGroup(replacing: .newItem) {
                 Button("新建对话") {
                     Task { await viewModel.createNewConversation() }
@@ -107,10 +114,6 @@ struct TietiezhiHarnessApp: App {
                 }
                 .keyboardShortcut("j", modifiers: .command)
             }
-        }
-
-        Settings {
-            SettingsView(viewModel: viewModel)
         }
     }
 }

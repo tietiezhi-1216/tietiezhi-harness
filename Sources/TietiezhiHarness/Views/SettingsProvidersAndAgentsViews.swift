@@ -45,6 +45,7 @@ struct ProvidersSettingsPane: View {
                     }
                     .buttonStyle(HarnessPrimaryButtonStyle())
                 }
+                .padding(.trailing, 32)
 
                 Divider().overlay(HarnessTheme.hairlineBorder)
 
@@ -379,7 +380,7 @@ struct AgentsSettingsPane: View {
             VStack(alignment: .leading, spacing: 20) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Agent 与技能")
+                        Text("Agent")
                             .font(.system(size: 18, weight: .semibold))
                         Text("默认内置 Build 与 Plan 两个模式，支持自定义系统提示词与工具组合。")
                             .font(.system(size: 12))
@@ -402,8 +403,9 @@ struct AgentsSettingsPane: View {
                     }
                     .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
                 }
+                .padding(.trailing, 32)
 
-                // Clean horizontal agent selector bar (no cramped 3rd column!)
+                // Equal-width fixed 15x15 icon slot across Build, Plan, and custom agents
                 HStack(spacing: 6) {
                     ForEach(viewModel.agents) { agent in
                         let isSelected = state.selectedAgentID == agent.id
@@ -412,8 +414,10 @@ struct AgentsSettingsPane: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: agent.id == AgentProfile.plannerID ? "list.bullet.clipboard" : (agent.id == AgentProfile.defaultDeveloperID ? "hammer" : "sparkles"))
-                                    .font(.system(size: 11.5))
+                                    .font(.system(size: 12, weight: .medium))
+                                    .imageScale(.medium)
                                     .foregroundStyle(isSelected ? HarnessTheme.mintAccent : .secondary)
+                                    .frame(width: 15, height: 15, alignment: .center)
                                 Text(agent.name)
                                     .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
                                     .foregroundStyle(isSelected ? .primary : .secondary)
@@ -498,65 +502,20 @@ struct AgentsSettingsPane: View {
                     }
                     .buttonStyle(HarnessPrimaryButtonStyle())
                 }
-
-                Divider().overlay(HarnessTheme.hairlineBorder)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("工作区技能记忆（.agents/skills）")
-                        .font(.system(size: 13, weight: .semibold))
-                    if state.workspaceSkillNames.isEmpty {
-                        Text("当前工作区未检测到 .agents/skills/*/SKILL.md 专题技能文件。")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.tertiary)
-                    } else {
-                        ForEach(state.workspaceSkillNames, id: \.self) { skill in
-                            HStack(spacing: 8) {
-                                Image(systemName: "book.closed")
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(HarnessTheme.mintAccent)
-                                Text(skill)
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                            }
-                            .padding(.vertical, 2)
-                        }
-                    }
-                }
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 22)
         }
         .scrollIndicators(.hidden)
         .scrollEdgeEffectStyle(.none, for: .top)
-        .onAppear {
-            syncDraft()
-            loadSkills()
-        }
+        .onAppear { syncDraft() }
         .onChange(of: state.selectedAgentID) { _, _ in syncDraft() }
-        .onChange(of: viewModel.workspacePath) { _, _ in loadSkills() }
     }
 
     private func syncDraft() {
         if let found = viewModel.agents.first(where: { $0.id == state.selectedAgentID }) {
             state.draftAgent = found
         }
-    }
-
-    private func loadSkills() {
-        let skillsRoot = URL(fileURLWithPath: viewModel.workspacePath).appendingPathComponent(".agents/skills")
-        guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: skillsRoot,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            state.workspaceSkillNames = []
-            return
-        }
-        state.workspaceSkillNames = entries
-            .filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("SKILL.md").path) }
-            .map(\.lastPathComponent)
-            .sorted()
     }
 }
 

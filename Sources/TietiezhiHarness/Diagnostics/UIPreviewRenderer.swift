@@ -27,7 +27,6 @@ enum UIPreviewRenderer {
             isCollapsed: false,
             sortOrder: 1
         )
-
         let conv1 = Conversation(
             title: "查看当前目录文件",
             workspacePath: primaryRepoPath,
@@ -47,7 +46,6 @@ enum UIPreviewRenderer {
             updatedAt: Date().addingTimeInterval(-3600 * 16)
         )
 
-        // 1. Fresh Dark Welcome (left 🔍 beside [◫], zero top-left title, full-width 设置, zero pre-added models -> "选择模型")
         viewModel.addedVendors = []
         viewModel.sidebarProjects = [project1, project2]
         viewModel.conversations = [conv1, standaloneConv]
@@ -59,69 +57,48 @@ enum UIPreviewRenderer {
         viewModel.rightInspectorMode = nil
         viewModel.isTerminalDrawerVisible = false
 
-        await render(
-            MainWorkspaceView(viewModel: viewModel),
-            size: NSSize(width: 1180, height: 740),
-            appearance: .darkAqua,
-            captureWindowFrame: true,
-            to: dir.appendingPathComponent("01-main-fresh-dark.png")
-        )
-
-        // 2. Clean 2-column Antigravity/OpenCode Settings (Dark — empty clean state OR with OpenAI added)
+        // 1. In-App Antigravity-Style Centered Settings Modal — 供应商与模型
         viewModel.selectedSettingsTab = .providers
-        await render(
-            SettingsView(viewModel: viewModel),
-            size: NSSize(width: 820, height: 580),
-            appearance: .darkAqua,
-            captureWindowFrame: true,
-            to: dir.appendingPathComponent("03-settings-providers-dark.png")
-        )
-
-        // 3. Light Mode Welcome
+        viewModel.isSettingsPresented = true
         await render(
             MainWorkspaceView(viewModel: viewModel),
             size: NSSize(width: 1180, height: 740),
-            appearance: .aqua,
-            captureWindowFrame: true,
-            to: dir.appendingPathComponent("04-main-welcome-light.png")
-        )
-
-        // 4. Active Chat + Compact Single-Row Right Directory Tree + Sleek Divider-Free Bottom Terminal
-        viewModel.addedVendors = [.openai]
-        viewModel.selectedConversationID = conv1.id
-        viewModel.draftConversation = nil
-        viewModel.messagesByConversation[conv1.id] = [
-            ChatMessage(
-                conversationID: conv1.id,
-                sequence: 1,
-                role: .user,
-                content: "帮我检查一下 Package.swift 的 macOS 26 配置。"
-            ),
-            ChatMessage(
-                conversationID: conv1.id,
-                sequence: 2,
-                role: .assistant,
-                content: """
-                ## macOS 26 原生架构概览
-
-                项目已配置为 `swift-tools-version: 6.2` 与 `.macOS(.v26)`，右侧目录树与底部终端均已无缝整合。
-                """,
-                usage: TokenUsage(inputTokens: 920, outputTokens: 180)
-            ),
-        ]
-        viewModel.selectedFileTabID = nil
-        viewModel.rightInspectorMode = .files
-        viewModel.isTerminalDrawerVisible = true
-
-        await render(
-            MainWorkspaceView(viewModel: viewModel),
-            size: NSSize(width: 1260, height: 760),
             appearance: .darkAqua,
             captureWindowFrame: true,
-            settleSeconds: 0.7,
-            to: dir.appendingPathComponent("02-main-chat-right-files-terminal-dark.png")
+            to: dir.appendingPathComponent("01-settings-modal-providers-dark.png")
         )
-        viewModel.isTerminalDrawerVisible = false
+
+        // 2. Settings Modal — Agent (equal-width Build / Plan icons)
+        viewModel.selectedSettingsTab = .agents
+        await render(
+            SettingsView(viewModel: viewModel, onClose: {}),
+            size: NSSize(width: 860, height: 580),
+            appearance: .darkAqua,
+            captureWindowFrame: false,
+            to: dir.appendingPathComponent("02-settings-agents-dark.png")
+        )
+
+        // 3. Settings Modal — Per-Project Layer (tietiezhi: folders, .agents/skills, project Tools overrides)
+        viewModel.selectedSettingsTab = .project(project1.id)
+        await render(
+            SettingsView(viewModel: viewModel, onClose: {}),
+            size: NSSize(width: 860, height: 580),
+            appearance: .darkAqua,
+            captureWindowFrame: false,
+            to: dir.appendingPathComponent("03-settings-project-dark.png")
+        )
+
+        // 4. Settings Modal — Global Tools (clean Tools naming, zero manual permission block)
+        viewModel.selectedSettingsTab = .tools
+        await render(
+            SettingsView(viewModel: viewModel, onClose: {}),
+            size: NSSize(width: 860, height: 580),
+            appearance: .darkAqua,
+            captureWindowFrame: false,
+            to: dir.appendingPathComponent("04-settings-tools-dark.png")
+        )
+
+        viewModel.isSettingsPresented = false
     }
 
     private static func render<V: View>(

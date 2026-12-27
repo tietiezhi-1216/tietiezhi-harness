@@ -342,6 +342,33 @@ extension AppViewModel {
                 workspacePath = next.primaryPath
             }
         }
+        if selectedSettingsTab == .project(projectID) {
+            selectedSettingsTab = .providers
+        }
+        saveSidebarPreferences()
+    }
+
+    public func setProjectToolEnabled(_ enabled: Bool, toolID: String, projectID: UUID) {
+        guard let idx = sidebarProjects.firstIndex(where: { $0.id == projectID }) else { return }
+        if enabled {
+            sidebarProjects[idx].disabledToolIDs.remove(toolID)
+        } else {
+            sidebarProjects[idx].disabledToolIDs.insert(toolID)
+        }
+        saveSidebarPreferences()
+    }
+
+    public func removeFolder(_ path: String, fromProjectID projectID: UUID) {
+        guard let idx = sidebarProjects.firstIndex(where: { $0.id == projectID }),
+              sidebarProjects[idx].rootPaths.count > 1 else {
+            return
+        }
+        let target = SidebarProject.standardize(path)
+        sidebarProjects[idx].rootPaths.removeAll { SidebarProject.standardize($0) == target }
+        if SidebarProject.standardize(workspacePath) == target,
+           let next = sidebarProjects[idx].rootPaths.first {
+            workspacePath = next
+        }
         saveSidebarPreferences()
     }
 

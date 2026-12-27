@@ -10,13 +10,16 @@ public struct SidebarProject: Identifiable, Codable, Equatable, Hashable, Sendab
     public var rootPaths: [String]
     public var isCollapsed: Bool
     public var sortOrder: Int
+    /// Tool IDs explicitly disabled strictly for this project (layered on top of Global Tools).
+    public var disabledToolIDs: Set<String>
 
     public init(
         id: UUID = UUID(),
         name: String? = nil,
         rootPaths: [String],
         isCollapsed: Bool = false,
-        sortOrder: Int = 0
+        sortOrder: Int = 0,
+        disabledToolIDs: Set<String> = []
     ) {
         let normalized = Self.normalizePaths(rootPaths)
         self.id = id
@@ -30,6 +33,21 @@ public struct SidebarProject: Identifiable, Codable, Equatable, Hashable, Sendab
         }
         self.isCollapsed = isCollapsed
         self.sortOrder = sortOrder
+        self.disabledToolIDs = disabledToolIDs
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, rootPaths, isCollapsed, sortOrder, disabledToolIDs
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(UUID.self, forKey: .id)
+        self.name = try container.decode(String.self, forKey: .name)
+        self.rootPaths = try container.decode([String].self, forKey: .rootPaths)
+        self.isCollapsed = try container.decodeIfPresent(Bool.self, forKey: .isCollapsed) ?? false
+        self.sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
+        self.disabledToolIDs = try container.decodeIfPresent(Set<String>.self, forKey: .disabledToolIDs) ?? []
     }
 
     public var primaryPath: String {

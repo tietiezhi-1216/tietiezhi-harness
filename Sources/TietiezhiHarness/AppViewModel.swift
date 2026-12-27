@@ -26,7 +26,13 @@ public enum RightInspectorMode: String, Equatable {
     case browser
 }
 
-public enum SettingsTab: Hashable { case providers, agents, tools, diagnostics }
+public enum SettingsTab: Hashable {
+    case providers
+    case agents
+    case skills
+    case tools
+    case project(UUID)
+}
 public enum BrowserNavAction: Equatable { case load(String), back, forward, reload }
 
 public struct OpenFileTab: Identifiable, Equatable {
@@ -37,10 +43,6 @@ public struct OpenFileTab: Identifiable, Equatable {
     public init(id: UUID = UUID(), path: String, content: String, blockedReason: String? = nil) {
         self.id = id; self.path = path; self.content = content; self.savedContent = content; self.blockedReason = blockedReason
     }
-}
-
-public struct MacOSIntegrationStatus: Equatable {
-    public var calendarStatus = "未检测（点击测试按钮按需检测）", reminderStatus = "未检测（点击测试按钮按需检测）", notificationStatus = "未检测（点击测试按钮按需检测）"
 }
 
 @MainActor
@@ -103,6 +105,7 @@ public final class AppViewModel {
     public var sidebarMode: SidebarMode = .conversations
     public var activeDetailTab: DetailWorkspaceTab = .chat
     public var selectedSettingsTab: SettingsTab = .providers
+    public var isSettingsPresented = false
     public var isSidebarVisible = true
     public var rightInspectorMode: RightInspectorMode?
     public var isShowingAutomations = false
@@ -127,10 +130,7 @@ public final class AppViewModel {
     private var ptySession: PTYSession?
     private var ptyTask: Task<Void, Never>?
 
-    public var lastBenchmarkReport: BenchmarkReport?
-    public var isRunningBenchmark = false
     public var credentialTestResults: [VendorID: String] = [:]
-    public var macOSStatus = MacOSIntegrationStatus()
     private var runnerEventsTask: Task<Void, Never>?
     private var automationPollTask: Task<Void, Never>?
     private var pendingRunStartsByConversation: [UUID: Int] = [:]
@@ -518,6 +518,11 @@ public final class AppViewModel {
         activeDetailTab = .chat
     }
 
+    public func openSettings(_ tab: SettingsTab = .providers) {
+        selectedSettingsTab = tab
+        isSettingsPresented = true
+    }
+
     public func saveSelectedFileTab() {
         guard let tabID = selectedFileTabID, let idx = openFileTabs.firstIndex(where: { $0.id == tabID }), openFileTabs[idx].blockedReason == nil else { return }
         do {
@@ -617,17 +622,6 @@ public final class AppViewModel {
         try? await store?.saveToolSetting(item)
     }
 
-    public func testMacOSIntegrations(requestAccessIfNeeded: Bool = true) async {
-        if requestAccessIfNeeded {
-            let now = Date()
-            _ = try? await calendarService.listEvents(start: now, end: now.addingTimeInterval(3600), calendarName: nil)
-            _ = try? await reminderService.listReminders(includeCompleted: false, listName: nil)
-        }
-        macOSStatus.calendarStatus = await calendarService.authorizationStatusDescription()
-        macOSStatus.reminderStatus = await reminderService.authorizationStatusDescription()
-        macOSStatus.notificationStatus = await notificationService.availabilityDescription()
-    }
-
     public func saveAutomationJob(_ job: AutomationJob) async {
         var updated = job; updated.updatedAt = Date()
         if updated.isEnabled, updated.nextRunAt == nil { updated.nextRunAt = try? CronParser.nextDate(after: Date(), schedule: updated.schedule) }
@@ -648,12 +642,6 @@ public final class AppViewModel {
         guard let store else { return }
         automationJobs = (try? await store.listAutomationJobs()) ?? []
         automationRuns = (try? await store.listAutomationRuns(limit: 100)) ?? []
-    }
-
-    public func runBenchmarks() async {
-        guard !isRunningBenchmark else { return }
-        isRunningBenchmark = true; defer { isRunningBenchmark = false }
-        lastBenchmarkReport = try? await BenchmarkRunner.runAll()
     }
 
     // MARK: - Private Sync & Event Stream

@@ -8,7 +8,7 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
 ## 1. 无界限 macOS 26/27 设计系统与窗口架构（`Sources/TietiezhiHarness/`）
 
 - **`Theme/HarnessTheme.swift`**：彻底移除 `.harnessCard()`、嵌套卡片、`Capsule()` 胶囊与自定义 `WindowChromeConfigurator` / `WindowDragArea` 拖拽栏黑科技；仅保留极简深/浅自适应底色（`canvasBackground`、`subtleSurface`、`codeBlockBackground`、`userBubbleFill`、`selectedRowFill`、`hoverRowFill`）、极细分割线（`hairlineBorder`）、显式自适应文本色（`primaryText`/`secondaryText`/`tertiaryText`，避免 macOS 26 `.inspector` `NSGlassEffectView` 活力层导致文字对比度异常）及无界限按钮样式（`HarnessPrimaryButtonStyle` / `HarnessSecondaryButtonStyle` / `HarnessGhostButtonStyle`）。
-- **`TietiezhiHarnessApp.swift`**：原生 macOS 26 `WindowGroup` 与 `Settings`（使用原生标题栏与最新红绿灯位置，不再使用 `.windowStyle(.hiddenTitleBar)`）；通过 `HarnessAppDelegate` 确保直接从终端调用 `--smoke-ui`、`--benchmark`、`--render-preview <dir>` 时立即激活 `.regular` 窗口会话。
+- **`TietiezhiHarnessApp.swift`**：原生 macOS 26 `WindowGroup`（使用原生标题栏与最新红绿灯位置，不再使用 `.windowStyle(.hiddenTitleBar)`）；`CommandGroup(replacing: .appSettings)` 将 `⌘,` 与左下角「设置」统一路由至应用内居中设置弹窗（不再弹出独立 `Settings` 窗口）；通过 `HarnessAppDelegate` 确保直接从终端调用 `--smoke-ui`、`--benchmark`、`--render-preview <dir>` 时立即激活 `.regular` 窗口会话。
 - **`AppViewModel.swift` & `AppViewModel+Projects.swift` & `Services/LiveModelFetcher.swift`**（`@MainActor`）：
   - **懒持久化草稿对话（`draftConversation`）**：点击「新建对话」仅在内存创建未落库草稿，同工作区重复点击不无限创建空对话；**仅在发送首条消息时才写入 SQLite 并出现在侧边栏**。
   - **零预装模型与显式供应商管理（`addedVendors`）**：初始状态不自动启用任何模型供应商；在设置中通过「+ 添加供应商」显式添加后才出现在模型选择器，并支持 `LiveModelFetcher` 调用 `/models` 实时拉取在线模型列表。
@@ -31,7 +31,11 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
   - 底部浮动输入框使用原生 AppKit `ComposerTextView`（精确光标对齐、内容未超 `140pt` 零滚动条）；左下角并排集成固定 `15×15` 等宽图标槽的 **`AgentModeSelector`** 与 **`ModelSelectorPopover`**（未添加供应商时显示「选择模型」）。
 - **`Components/VendorLogoView.swift`、`Components/ModelSelectorPopover.swift` & `Components/AgentModeSelector.swift`**：采用现代 `NSImage(size:flipped:drawingHandler:)` 渲染高清 16×16 官方 `lobe-icons` 菜单图标，通过 `popUpMenuAboveAnchor` **向上弹出**原生 macOS 26 级联菜单，悬停支持思考的模型时在右侧展开思考等级子菜单。
 - **`Views/TerminalDrawerView.swift` & `Views/BrowserView.swift`**：底部 `VSplitView` 抽屉仅在顶边保留 1 条细分割线，标题栏与 `SwiftTerm` `LocalProcessTerminalView` 统一无缝暗色底色（无双分割线、无绿灯）。
-- **`Views/SettingsView.swift` & `Views/SettingsProvidersAndAgentsViews.swift`**：对标 Antigravity / OpenCode 的**清爽双栏设置窗口**（无第三栏挤压、无底栏标题、无缝透明顶栏），支持显式 `+ 添加供应商`、展开配置 API Key/Base URL 与在线拉取 `/models`。
+- **`Views/SettingsView.swift`、`Views/SettingsProvidersAndAgentsViews.swift` & `Views/SettingsProjectAndSkillsViews.swift`**：
+  - 对标 Antigravity 的**应用内居中设置弹窗**（点击背景、`Esc` 或右上角 `✕` 关闭；左侧固定 `216px` 不可折叠栏 + 顶部 `🔍 搜索设置` 实时筛选；无侧栏折叠按钮、无漂浮窗体标题栏）。
+  - **全局 + 项目两层分层结构**：
+    - `全局配置`：`供应商与模型`（显式 `+ 添加供应商`、无预装模型、在线拉取 `/models`）、`Agent`（`Build` / `Plan` 固定 `15×15` 等宽图标槽 + 系统提示词与工具集）、独立 `Skills`（`~/.tietiezhi/skills/*/SKILL.md` 扫描、新建与编辑）、`Tools`（仅保留全局工具开关与参数，彻底移除手动系统授权面板与用户不可见的「诊断与性能」页，TCC 权限仅在工具实际执行时按需触发）。
+    - `项目`：列出所有已添加的 `SidebarProject`，点入可管理该项目的工作区目录、项目专属 `.agents/skills/*/SKILL.md` 及项目级 `Tools` 覆盖开关（`SidebarProject.disabledToolIDs`）。
 
 ## 3. 定时自动化与 Cron 调度（`CronParser.swift`, `AutomationScheduler.swift`, `AutomationsView.swift`）
 

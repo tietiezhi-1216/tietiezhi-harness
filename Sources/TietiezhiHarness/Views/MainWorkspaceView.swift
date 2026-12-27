@@ -17,7 +17,6 @@ private final class WorkspaceDialogState: ObservableObject {
 /// right-side project directory tree & file editor, and aligned native toolbar actions.
 public struct MainWorkspaceView: View {
     @Bindable var viewModel: AppViewModel
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.colorScheme) private var colorScheme
 
     @StateObject private var dialogState = WorkspaceDialogState()
@@ -55,8 +54,7 @@ public struct MainWorkspaceView: View {
             WorkspaceSidebarView(
                 viewModel: viewModel,
                 onOpenSettings: { tab in
-                    viewModel.selectedSettingsTab = tab
-                    openSettings()
+                    viewModel.openSettings(tab)
                 },
                 onRequestRename: { conv in
                     dialogState.renameDraft = conv.title
@@ -132,6 +130,35 @@ public struct MainWorkspaceView: View {
                 .environment(\.colorScheme, colorScheme)
                 .inspectorColumnWidth(min: 280, ideal: 380, max: 660)
         }
+        .overlay {
+            if viewModel.isSettingsPresented {
+                GeometryReader { geo in
+                    ZStack {
+                        Color.black.opacity(0.46)
+                            .ignoresSafeArea()
+                            .onTapGesture {
+                                withAnimation(.easeInOut(duration: 0.16)) {
+                                    viewModel.isSettingsPresented = false
+                                }
+                            }
+
+                        SettingsView(viewModel: viewModel) {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                viewModel.isSettingsPresented = false
+                            }
+                        }
+                        .frame(
+                            width: min(860, max(680, geo.size.width - 80)),
+                            height: min(580, max(460, geo.size.height - 72))
+                        )
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                .zIndex(50)
+            }
+        }
+        .animation(.easeInOut(duration: 0.16), value: viewModel.isSettingsPresented)
         .overlay(alignment: .bottomTrailing) {
             if let notice = viewModel.statusNotice {
                 HStack(spacing: 6) {
@@ -198,8 +225,7 @@ public struct MainWorkspaceView: View {
             AutomationsView(viewModel: viewModel)
         } else {
             ChatView(viewModel: viewModel) { tab in
-                viewModel.selectedSettingsTab = tab
-                openSettings()
+                viewModel.openSettings(tab)
             }
         }
     }
