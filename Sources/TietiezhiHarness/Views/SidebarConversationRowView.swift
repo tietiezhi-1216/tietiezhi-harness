@@ -1,0 +1,307 @@
+import AppKit
+import SwiftUI
+import TietiezhiHarnessCore
+
+/// Reusable Antigravity-style conversation row shared by project-nested and standalone `对话` threads:
+/// - Tight selection/hover pill (indentation applied OUTSIDE the pill background so there is zero wide left gap).
+/// - Isolated single-conversation `.onDrag` (dragging a conversation moves ONLY that conversation, never its parent project).
+/// - On hover, swaps timestamp for 2 quick buttons: Archive (`archivebox`) + More (`⋮`) native cascading menu
+///   featuring Rename, Pin conversation/project, Copy submenu (title / ID / project name / path), Archive, and Delete.
+struct SidebarConversationRowView: View {
+    @Bindable var viewModel: AppViewModel
+    let conversation: Conversation
+    let owningProject: SidebarProject?
+    let indented: Bool
+    let showVendorLogo: Bool
+    @Binding var hoveredRowID: String?
+    @ObservedObject var dragCoordinator: ProjectDragCoordinator
+    let onRequestRename: (Conversation) -> Void
+
+    @StateObject private var menuAnchor = NativeMenuAnchorBox()
+    @StateObject private var hoveredButton = LocalState<String?>(nil)
+
+    private var isSelected: Bool {
+        !viewModel.isShowingAutomations && viewModel.selectedConversationID == conversation.id
+    }
+
+    private var isRunning: Bool {
+        viewModel.runningConversationIDs.contains(conversation.id)
+    }
+
+    private var isPinned: Bool {
+        viewModel.pinnedConversationIDs.contains(conversation.id)
+    }
+
+    private var isArchived: Bool {
+        viewModel.archivedConversationIDs.contains(conversation.id)
+    }
+
+    private var rowID: String {
+        "conv-\(conversation.id.uuidString)"
+    }
+
+    private var isHovered: Bool {
+        hoveredRowID == rowID
+    }
+
+    private var isDraggingThis: Bool {
+        dragCoordinator.draggingConversationID == conversation.id
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button {
+                Task { await viewModel.selectConversation(conversation.id) }
+            } label: {
+                HStack(spacing: 6) {
+                    if isRunning {
+                        ProgressView()
+                            .scaleEffect(0.42)
+                            .frame(width: 14, height: 14)
+                    } else if showVendorLogo {
+                        VendorLogoView(vendor: conversation.vendor, size: 14)
+                            .frame(width: 16, height: 14, alignment: .center)
+                    }
+
+                    Text(conversation.title)
+                        .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
+                        .foregroundStyle(isArchived ? .tertiary : (isSelected ? .primary : .secondary))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isHovered {
+                HStack(spacing: 2) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            viewModel.toggleConversationArchived(conversation.id)
+                        }
+                    } label: {
+                        Image(systemName: isArchived ? "tray.and.arrow.up" : "archivebox")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(hoveredButton.value == "archive" ? .primary : .secondary)
+                            .frame(width: 22, height: 22)
+                            .background(
+                                Circle()
+                                    .fill(hoveredButton.value == "archive" ? HarnessTheme.selectedRowFill : Color.clear)
+                            )
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in hoveredButton.value = hovering ? "archive" : nil }
+                    .help(isArchived ? "取消归档" : "归档对话")
+
+                    Button {
+                        presentMoreMenu()
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .rotationEffect(.degrees(90))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(hoveredButton.value == "more" ? .primary : .secondary)
+                            .frame(width: 22, height: 22)
+                            .background(
+                                Circle()
+                                    .fill(hoveredButton.value == "more" ? HarnessTheme.selectedRowFill : Color.clear)
+                            )
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in hoveredButton.value = hovering ? "more" : nil }
+                    .background(NativeMenuAnchorView(box: menuAnchor))
+                    .help("更多操作")
+                }
+            } else {
+                HStack(spacing: 5) {
+                    if isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.tertiary)
+                    }
+                    if isArchived {
+                        Image(systemName: "archivebox")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Text(relativeTime(conversation.updatedAt))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                        .fixedSize()
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(
+                    isSelected
+                        ? HarnessTheme.selectedRowFill
+                        : (isHovered ? HarnessTheme.hoverRowFill : Color.clear)
+                )
+        )
+        .padding(.leading, indented ? 14 : 0)
+        .opacity(isDraggingThis ? 0.45 : 1.0)
+        .onHover { hovering in
+            if hovering {
+                hoveredRowID = rowID
+            } else if hoveredRowID == rowID {
+                hoveredRowID = nil
+            }
+        }
+        .onDrag {
+            dragCoordinator.draggingProjectID = nil
+            dragCoordinator.draggingConversationID = conversation.id
+            return NSItemProvider(object: "conv:\(conversation.id.uuidString)" as NSString)
+        }
+        .contextMenu {
+            Button("重命名") { onRequestRename(conversation) }
+            Button(isPinned ? "取消固定" : "固定此对话") {
+                viewModel.toggleConversationPinned(conversation.id)
+            }
+            if let project = owningProject {
+                Button(project.isPinned ? "取消固定整个项目" : "固定整个项目") {
+                    viewModel.toggleProjectPinned(project.id)
+                }
+            }
+            Divider()
+            Menu("复制") {
+                Button("对话名称") {
+                    viewModel.copyToPasteboard(conversation.title, notice: "已复制对话名称")
+                }
+                Button("对话 ID") {
+                    viewModel.copyToPasteboard(conversation.id.uuidString, notice: "已复制对话 ID")
+                }
+                Button("项目名称") {
+                    viewModel.copyToPasteboard(owningProject?.name ?? "独立对话", notice: "已复制项目名称")
+                }
+                Button("项目路径") {
+                    viewModel.copyToPasteboard(conversation.workspacePath, notice: "已复制项目路径")
+                }
+            }
+            Divider()
+            Button(isArchived ? "取消归档" : "归档") {
+                viewModel.toggleConversationArchived(conversation.id)
+            }
+            Button("删除", role: .destructive) {
+                Task { await viewModel.deleteConversation(id: conversation.id) }
+            }
+        }
+    }
+
+    private func presentMoreMenu() {
+        guard let anchorView = menuAnchor.anchorView else { return }
+        let dispatcher = MenuActionDispatcher()
+        let menu = NSMenu(title: "对话操作")
+        menu.autoenablesItems = false
+        menu.appearance = anchorView.effectiveAppearance
+
+        menu.addItem(makeMenuItem(title: "重命名", symbol: "pencil", dispatcher: dispatcher) {
+            onRequestRename(conversation)
+        })
+
+        menu.addItem(makeMenuItem(
+            title: isPinned ? "取消固定" : "固定此对话",
+            symbol: isPinned ? "pin.slash" : "pin",
+            dispatcher: dispatcher
+        ) {
+            viewModel.toggleConversationPinned(conversation.id)
+        })
+
+        if let project = owningProject {
+            menu.addItem(makeMenuItem(
+                title: project.isPinned ? "取消固定整个项目" : "固定整个项目",
+                symbol: project.isPinned ? "pin.slash" : "pin",
+                dispatcher: dispatcher
+            ) {
+                viewModel.toggleProjectPinned(project.id)
+            })
+        }
+
+        menu.addItem(.separator())
+
+        // Cascading `复制 >` submenu matching Antigravity
+        let copyItem = NSMenuItem(title: "复制", action: nil, keyEquivalent: "")
+        copyItem.image = menuSymbolImage("doc.on.doc")
+        let copySubmenu = NSMenu(title: "复制")
+        copySubmenu.autoenablesItems = false
+        copySubmenu.appearance = anchorView.effectiveAppearance
+
+        copySubmenu.addItem(makeMenuItem(title: "对话名称", symbol: nil, dispatcher: dispatcher) {
+            viewModel.copyToPasteboard(conversation.title, notice: "已复制对话名称")
+        })
+        copySubmenu.addItem(makeMenuItem(title: "对话 ID", symbol: nil, dispatcher: dispatcher) {
+            viewModel.copyToPasteboard(conversation.id.uuidString, notice: "已复制对话 ID")
+        })
+        copySubmenu.addItem(makeMenuItem(title: "项目名称", symbol: nil, dispatcher: dispatcher) {
+            viewModel.copyToPasteboard(owningProject?.name ?? "独立对话", notice: "已复制项目名称")
+        })
+        copySubmenu.addItem(makeMenuItem(title: "项目路径", symbol: nil, dispatcher: dispatcher) {
+            viewModel.copyToPasteboard(conversation.workspacePath, notice: "已复制项目路径")
+        })
+        copyItem.submenu = copySubmenu
+        menu.addItem(copyItem)
+
+        menu.addItem(.separator())
+
+        menu.addItem(makeMenuItem(
+            title: isArchived ? "取消归档" : "归档",
+            symbol: isArchived ? "tray.and.arrow.up" : "archivebox",
+            dispatcher: dispatcher
+        ) {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                viewModel.toggleConversationArchived(conversation.id)
+            }
+        })
+
+        menu.addItem(makeMenuItem(title: "删除", symbol: "trash", dispatcher: dispatcher) {
+            Task { await viewModel.deleteConversation(id: conversation.id) }
+        })
+
+        let point = NSPoint(x: 0, y: anchorView.isFlipped ? anchorView.bounds.height + 4 : -4)
+        _ = withExtendedLifetime(dispatcher) {
+            menu.popUp(positioning: nil, at: point, in: anchorView)
+        }
+    }
+
+    private func relativeTime(_ date: Date) -> String {
+        let sec = Int(Date().timeIntervalSince(date))
+        if sec < 60 { return "刚刚" }
+        if sec < 3600 { return "\(sec / 60)m" }
+        if sec < 86_400 { return "\(sec / 3600)h" }
+        return "\(sec / 86_400)d"
+    }
+}
+
+@MainActor
+func makeMenuItem(
+    title: String,
+    symbol: String?,
+    dispatcher: MenuActionDispatcher,
+    handler: @escaping @MainActor () -> Void
+) -> NSMenuItem {
+    let item = NSMenuItem(
+        title: title,
+        action: #selector(MenuActionDispatcher.invoke(_:)),
+        keyEquivalent: ""
+    )
+    item.target = dispatcher
+    item.representedObject = MenuClosureAction(handler)
+    if let symbol {
+        item.image = menuSymbolImage(symbol)
+    }
+    return item
+}
+
+@MainActor
+func menuSymbolImage(_ symbolName: String) -> NSImage? {
+    let config = NSImage.SymbolConfiguration(pointSize: 12.5, weight: .regular)
+    let img = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
+        .withSymbolConfiguration(config)
+    img?.isTemplate = true
+    return img
+}

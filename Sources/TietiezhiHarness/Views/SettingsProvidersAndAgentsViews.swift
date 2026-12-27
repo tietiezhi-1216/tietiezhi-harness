@@ -20,68 +20,62 @@ struct ProvidersSettingsPane: View {
     @StateObject private var draft = ProviderPaneDraft()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                // Header
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("供应商与模型")
-                            .font(.system(size: 18, weight: .semibold))
-                        Text("仅此处已添加且启用的供应商才会出现在对话模型列表中，初始状态不含预装模型。")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        draft.isAddSheetPresented = true
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text("添加供应商")
-                        }
-                    }
-                    .buttonStyle(HarnessPrimaryButtonStyle())
+        SettingsCenteredPage {
+            // Header
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("供应商")
+                        .font(.system(size: 19, weight: .semibold))
+                    Text("仅此处已添加且启用的供应商才会出现在对话模型列表中，初始状态不含预装模型。")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.trailing, 32)
 
-                Divider().overlay(HarnessTheme.hairlineBorder)
+                Spacer()
 
-                // Added Providers List
-                if viewModel.sortedAddedVendors.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "cpu")
-                            .font(.system(size: 26))
-                            .foregroundStyle(.tertiary)
-                        Text("尚未添加任何模型供应商")
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(.primary)
-                        Text("点击右上角「添加供应商」，配置 API Key、自定义接口或导入本机已登录的 CLI 凭据。")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: 360)
+                Button {
+                    draft.isAddSheetPresented = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("添加供应商")
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 52)
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(viewModel.sortedAddedVendors.enumerated()), id: \.element.id) { index, vendor in
-                            addedVendorRow(vendor)
-                            if index < viewModel.sortedAddedVendors.count - 1 {
-                                Divider().overlay(HarnessTheme.hairlineBorder)
-                            }
+                }
+                .buttonStyle(HarnessPrimaryButtonStyle())
+            }
+            .padding(.trailing, 10)
+
+            Divider().overlay(HarnessTheme.hairlineBorder)
+
+            // Added Providers List
+            if viewModel.sortedAddedVendors.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: "cpu")
+                        .font(.system(size: 26))
+                        .foregroundStyle(.tertiary)
+                    Text("尚未添加任何模型供应商")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                    Text("点击右上角「添加供应商」，配置 API Key、自定义接口或导入本机已登录的 CLI 凭据。")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 360)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 52)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(viewModel.sortedAddedVendors.enumerated()), id: \.element.id) { index, vendor in
+                        addedVendorRow(vendor)
+                        if index < viewModel.sortedAddedVendors.count - 1 {
+                            Divider().overlay(HarnessTheme.hairlineBorder)
                         }
                     }
                 }
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 22)
         }
-        .scrollIndicators(.hidden)
-        .scrollEdgeEffectStyle(.none, for: .top)
         .sheet(isPresented: $draft.isAddSheetPresented) {
             AddProviderSheetView(viewModel: viewModel) { added in
                 draft.isAddSheetPresented = false
@@ -151,6 +145,7 @@ struct ProvidersSettingsPane: View {
                     }
                 ))
                 .toggleStyle(.switch)
+                .tint(HarnessTheme.mintAccent)
                 .controlSize(.small)
                 .labelsHidden()
             }
@@ -368,148 +363,169 @@ private final class AgentPaneDraft: ObservableObject {
     @Published var selectedAgentID: UUID = AgentProfile.defaultDeveloperID
     @Published var hoveredAgentID: UUID?
     @Published var draftAgent: AgentProfile = AgentProfile.builtInPresets[0]
-    @Published var workspaceSkillNames: [String] = []
+    @Published var showExtendedTools = false
 }
 
 struct AgentsSettingsPane: View {
     @Bindable var viewModel: AppViewModel
     @StateObject private var state = AgentPaneDraft()
 
+    private var coreTools: [ToolSettingItem] {
+        ToolSettingItem.v1CoreToolIDs.compactMap { id in
+            ToolSettingItem.builtInDefaults.first { $0.toolID == id }
+        }
+    }
+
+    private var extendedTools: [ToolSettingItem] {
+        let coreSet = Set(ToolSettingItem.v1CoreToolIDs)
+        return ToolSettingItem.builtInDefaults.filter { !coreSet.contains($0.toolID) }
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Agent")
-                            .font(.system(size: 18, weight: .semibold))
-                        Text("默认内置 Build 与 Plan 两个模式，支持自定义系统提示词与工具组合。")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button {
-                        let created = AgentProfile(
-                            name: "自定义 Agent",
-                            summary: "自定义系统提示词与模型组合",
-                            systemPrompt: "你是 Tietiezhi Harness 智能助手。",
-                            enabledToolIDs: Set(ToolSettingItem.builtInDefaults.map(\.toolID))
-                        )
-                        Task { await viewModel.saveAgent(created); state.selectedAgentID = created.id }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
-                            Text("新建 Agent")
-                        }
-                    }
-                    .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
-                }
-                .padding(.trailing, 32)
-
-                // Equal-width fixed 15x15 icon slot across Build, Plan, and custom agents
-                HStack(spacing: 6) {
-                    ForEach(viewModel.agents) { agent in
-                        let isSelected = state.selectedAgentID == agent.id
-                        Button {
-                            state.selectedAgentID = agent.id
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: agent.id == AgentProfile.plannerID ? "list.bullet.clipboard" : (agent.id == AgentProfile.defaultDeveloperID ? "hammer" : "sparkles"))
-                                    .font(.system(size: 12, weight: .medium))
-                                    .imageScale(.medium)
-                                    .foregroundStyle(isSelected ? HarnessTheme.mintAccent : .secondary)
-                                    .frame(width: 15, height: 15, alignment: .center)
-                                Text(agent.name)
-                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
-                                    .foregroundStyle(isSelected ? .primary : .secondary)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(isSelected ? HarnessTheme.selectedRowFill : HarnessTheme.subtleSurface)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Spacer()
-                    if !state.draftAgent.isBuiltIn {
-                        Button("删除") {
-                            let id = state.draftAgent.id
-                            Task {
-                                await viewModel.deleteAgent(id: id)
-                                state.selectedAgentID = viewModel.agents.first?.id ?? AgentProfile.defaultDeveloperID
-                            }
-                        }
-                        .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
-                    }
-                }
-
-                Divider().overlay(HarnessTheme.hairlineBorder)
-
-                HStack(spacing: 10) {
-                    labeledField("Agent 名称") { styledTextField("名称", text: $state.draftAgent.name) }
-                    labeledField("简介") { styledTextField("简短描述角色定位", text: $state.draftAgent.summary) }
-                }
-
-                labeledField("系统提示词（System Prompt）") {
-                    TextEditor(text: $state.draftAgent.systemPrompt)
+        SettingsCenteredPage {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("智能体")
+                        .font(.system(size: 19, weight: .semibold))
+                    Text("默认内置 Build 与 Plan 两个模式，支持自定义系统提示词与工具组合。")
                         .font(.system(size: 12.5))
-                        .lineSpacing(3.5)
-                        .scrollContentBackground(.hidden)
-                        .padding(8)
-                        .frame(height: 110)
-                        .background(HarnessTheme.codeBlockBackground, in: RoundedRectangle(cornerRadius: 7))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7)
-                                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
-                        )
+                        .foregroundStyle(.secondary)
                 }
-
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(String(format: "自动压缩阈值：%.0f%%", state.draftAgent.compactionThresholdRatio * 100))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
-                        Slider(value: $state.draftAgent.compactionThresholdRatio, in: 0.30...0.90, step: 0.05)
-                            .tint(HarnessTheme.mintAccent)
+                Spacer()
+                Button {
+                    let created = AgentProfile(
+                        name: "自定义智能体",
+                        summary: "自定义系统提示词与模型组合",
+                        systemPrompt: "你是 Tietiezhi Harness 智能助手。",
+                        enabledToolIDs: Set(ToolSettingItem.v1CoreToolIDs)
+                    )
+                    Task { await viewModel.saveAgent(created); state.selectedAgentID = created.id }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                        Text("新建智能体")
                     }
-                    Stepper("最大工具轮次：\(state.draftAgent.maxToolIterations)", value: $state.draftAgent.maxToolIterations, in: 1...30)
-                        .font(.system(size: 12))
                 }
+                .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
+            }
+            .padding(.trailing, 10)
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("可用工具集")
-                        .font(.system(size: 13, weight: .semibold))
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 8)], alignment: .leading, spacing: 8) {
-                        ForEach(ToolSettingItem.builtInDefaults) { tool in
-                            Toggle(tool.displayName, isOn: Binding(
-                                get: { state.draftAgent.enabledToolIDs.contains(tool.toolID) },
-                                set: { enabled in
-                                    if enabled { state.draftAgent.enabledToolIDs.insert(tool.toolID) }
-                                    else { state.draftAgent.enabledToolIDs.remove(tool.toolID) }
-                                }
-                            ))
-                            .font(.system(size: 12))
-                            .toggleStyle(.checkbox)
+            // Equal-width fixed 15x15 icon slot across Build, Plan, and custom agents
+            HStack(spacing: 6) {
+                ForEach(viewModel.agents) { agent in
+                    let isSelected = state.selectedAgentID == agent.id
+                    Button {
+                        state.selectedAgentID = agent.id
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: agent.id == AgentProfile.plannerID ? "list.bullet.clipboard" : (agent.id == AgentProfile.defaultDeveloperID ? "hammer" : "sparkles"))
+                                .font(.system(size: 12, weight: .medium))
+                                .imageScale(.medium)
+                                .foregroundStyle(isSelected ? HarnessTheme.mintAccent : .secondary)
+                                .frame(width: 15, height: 15, alignment: .center)
+                            Text(agent.name)
+                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? .primary : .secondary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(isSelected ? HarnessTheme.selectedRowFill : HarnessTheme.subtleSurface)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+                if !state.draftAgent.isBuiltIn {
+                    Button("删除") {
+                        let id = state.draftAgent.id
+                        Task {
+                            await viewModel.deleteAgent(id: id)
+                            state.selectedAgentID = viewModel.agents.first?.id ?? AgentProfile.defaultDeveloperID
                         }
                     }
-                }
-
-                HStack {
-                    Spacer()
-                    Button("保存 Agent 配置") {
-                        Task { await viewModel.saveAgent(state.draftAgent) }
-                    }
-                    .buttonStyle(HarnessPrimaryButtonStyle())
+                    .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
                 }
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 22)
+
+            Divider().overlay(HarnessTheme.hairlineBorder)
+
+            HStack(spacing: 10) {
+                labeledField("名称") { styledTextField("名称", text: $state.draftAgent.name) }
+                labeledField("简介") { styledTextField("简短描述角色定位", text: $state.draftAgent.summary) }
+            }
+
+            labeledField("系统提示词（System Prompt）") {
+                TextEditor(text: $state.draftAgent.systemPrompt)
+                    .font(.system(size: 12.5))
+                    .lineSpacing(3.5)
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .frame(height: 112)
+                    .background(HarnessTheme.codeBlockBackground, in: RoundedRectangle(cornerRadius: 7))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7)
+                            .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
+                    )
+            }
+
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(format: "自动压缩阈值：%.0f%%", state.draftAgent.compactionThresholdRatio * 100))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                    Slider(value: $state.draftAgent.compactionThresholdRatio, in: 0.30...0.90, step: 0.05)
+                        .tint(HarnessTheme.mintAccent)
+                }
+                Stepper("最大工具轮次：\(state.draftAgent.maxToolIterations)", value: $state.draftAgent.maxToolIterations, in: 1...30)
+                    .font(.system(size: 12))
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("可用核心工具")
+                    .font(.system(size: 13, weight: .semibold))
+                toolCheckboxGrid(coreTools)
+
+                if !extendedTools.isEmpty {
+                    DisclosureGroup(isExpanded: $state.showExtendedTools) {
+                        toolCheckboxGrid(extendedTools)
+                            .padding(.top, 8)
+                    } label: {
+                        Text("更多系统工具（\(extendedTools.count)）")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 4)
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button("保存配置") {
+                    Task { await viewModel.saveAgent(state.draftAgent) }
+                }
+                .buttonStyle(HarnessPrimaryButtonStyle())
+            }
         }
-        .scrollIndicators(.hidden)
-        .scrollEdgeEffectStyle(.none, for: .top)
         .onAppear { syncDraft() }
         .onChange(of: state.selectedAgentID) { _, _ in syncDraft() }
+    }
+
+    private func toolCheckboxGrid(_ tools: [ToolSettingItem]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 8)], alignment: .leading, spacing: 8) {
+            ForEach(tools) { tool in
+                Toggle(tool.displayName, isOn: Binding(
+                    get: { state.draftAgent.enabledToolIDs.contains(tool.toolID) },
+                    set: { enabled in
+                        if enabled { state.draftAgent.enabledToolIDs.insert(tool.toolID) }
+                        else { state.draftAgent.enabledToolIDs.remove(tool.toolID) }
+                    }
+                ))
+                .font(.system(size: 12))
+                .toggleStyle(.checkbox)
+            }
+        }
     }
 
     private func syncDraft() {

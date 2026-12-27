@@ -19,6 +19,7 @@ enum UIPreviewRenderer {
             name: "tietiezhi",
             rootPaths: [primaryRepoPath],
             isCollapsed: false,
+            isPinned: true,
             sortOrder: 0
         )
         let project2 = SidebarProject(
@@ -34,68 +35,89 @@ enum UIPreviewRenderer {
             vendor: .openai,
             modelID: "gpt-5.4",
             thinkingLevel: .medium,
-            updatedAt: Date().addingTimeInterval(-3600 * 3)
+            updatedAt: Date().addingTimeInterval(-60 * 14)
+        )
+        let conv2 = Conversation(
+            title: "重构侧边栏拖拽与设置弹窗",
+            workspacePath: primaryRepoPath,
+            agentID: AgentProfile.defaultDeveloperID,
+            vendor: .openai,
+            modelID: "gpt-5.4",
+            thinkingLevel: .medium,
+            updatedAt: Date().addingTimeInterval(-3600 * 2)
         )
         let standaloneConv = Conversation(
-            title: "Tailscale M4 Main 连接",
+            title: "Disk Space Cleanup Guide",
             workspacePath: scratchPath,
             agentID: AgentProfile.defaultDeveloperID,
             vendor: .openai,
             modelID: "gpt-5.4",
             thinkingLevel: .medium,
-            updatedAt: Date().addingTimeInterval(-3600 * 16)
+            updatedAt: Date().addingTimeInterval(-60 * 13)
         )
 
         viewModel.addedVendors = []
         viewModel.sidebarProjects = [project1, project2]
-        viewModel.conversations = [conv1, standaloneConv]
+        viewModel.conversations = [conv1, conv2, standaloneConv]
+        viewModel.pinnedConversationIDs = [conv1.id]
+        viewModel.archivedConversationIDs = []
         viewModel.selectedProjectID = project1.id
-        viewModel.selectedConversationID = nil
-        viewModel.draftConversation = viewModel.makeDraftConversation(workspacePath: primaryRepoPath)
+        viewModel.selectedConversationID = conv1.id
+        viewModel.draftConversation = nil
         viewModel.workspacePath = primaryRepoPath
         viewModel.projectDisplayStyle = .antigravityFolder
         viewModel.rightInspectorMode = nil
         viewModel.isTerminalDrawerVisible = false
+        viewModel.isSettingsPresented = false
 
-        // 1. In-App Antigravity-Style Centered Settings Modal — 供应商与模型
+        // 1. Main Workspace — Tight Conversation Selection Pill + Pinned Row + Clean Sidebar
+        await render(
+            MainWorkspaceView(viewModel: viewModel),
+            size: NSSize(width: 1220, height: 760),
+            appearance: .darkAqua,
+            captureWindowFrame: true,
+            to: dir.appendingPathComponent("01-sidebar-main-dark.png")
+        )
+
+        // 2. Settings Modal — 通知 (Antigravity Style, No Middle Divider, Centered 640px Column, Top Fade)
+        viewModel.selectedSettingsTab = .notifications
+        await render(
+            SettingsView(viewModel: viewModel, onClose: {}),
+            size: NSSize(width: 940, height: 660),
+            appearance: .darkAqua,
+            captureWindowFrame: false,
+            to: dir.appendingPathComponent("02-settings-notifications-dark.png")
+        )
+
+        // 3. Settings Modal — MCP 与工具 (MCP Servers + Minimal 5 Core Tools)
+        viewModel.selectedSettingsTab = .mcpTools
+        await render(
+            SettingsView(viewModel: viewModel, onClose: {}),
+            size: NSSize(width: 940, height: 660),
+            appearance: .darkAqua,
+            captureWindowFrame: false,
+            to: dir.appendingPathComponent("03-settings-mcp-tools-dark.png")
+        )
+
+        // 4. Settings Modal — 智能体 (Build/Plan Equal Icons, Minimal Core Tools, Centered Column)
+        viewModel.selectedSettingsTab = .agents
+        await render(
+            SettingsView(viewModel: viewModel, onClose: {}),
+            size: NSSize(width: 940, height: 660),
+            appearance: .darkAqua,
+            captureWindowFrame: false,
+            to: dir.appendingPathComponent("04-settings-agents-dark.png")
+        )
+
+        // 5. Larger Centered Settings Modal overlaid on Main Workspace — 供应商
         viewModel.selectedSettingsTab = .providers
         viewModel.isSettingsPresented = true
         await render(
             MainWorkspaceView(viewModel: viewModel),
-            size: NSSize(width: 1180, height: 740),
+            size: NSSize(width: 1220, height: 760),
             appearance: .darkAqua,
             captureWindowFrame: true,
-            to: dir.appendingPathComponent("01-settings-modal-providers-dark.png")
-        )
-
-        // 2. Settings Modal — Agent (equal-width Build / Plan icons)
-        viewModel.selectedSettingsTab = .agents
-        await render(
-            SettingsView(viewModel: viewModel, onClose: {}),
-            size: NSSize(width: 860, height: 580),
-            appearance: .darkAqua,
-            captureWindowFrame: false,
-            to: dir.appendingPathComponent("02-settings-agents-dark.png")
-        )
-
-        // 3. Settings Modal — Per-Project Layer (tietiezhi: folders, .agents/skills, project Tools overrides)
-        viewModel.selectedSettingsTab = .project(project1.id)
-        await render(
-            SettingsView(viewModel: viewModel, onClose: {}),
-            size: NSSize(width: 860, height: 580),
-            appearance: .darkAqua,
-            captureWindowFrame: false,
-            to: dir.appendingPathComponent("03-settings-project-dark.png")
-        )
-
-        // 4. Settings Modal — Global Tools (clean Tools naming, zero manual permission block)
-        viewModel.selectedSettingsTab = .tools
-        await render(
-            SettingsView(viewModel: viewModel, onClose: {}),
-            size: NSSize(width: 860, height: 580),
-            appearance: .darkAqua,
-            captureWindowFrame: false,
-            to: dir.appendingPathComponent("04-settings-tools-dark.png")
+            to: dir.appendingPathComponent("05-settings-providers-dark.png")
         )
 
         viewModel.isSettingsPresented = false

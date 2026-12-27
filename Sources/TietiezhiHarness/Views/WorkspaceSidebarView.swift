@@ -212,6 +212,7 @@ public struct WorkspaceSidebarView: View {
                         project: project,
                         hoveredRowID: $ui.hoveredRowID,
                         dragCoordinator: dragCoordinator,
+                        onOpenSettings: onOpenSettings,
                         onRequestRenameConversation: onRequestRename,
                         onRequestRenameProject: onRequestRenameProject
                     )
@@ -273,15 +274,33 @@ public struct WorkspaceSidebarView: View {
                         SidebarConversationRowView(
                             viewModel: viewModel,
                             conversation: conv,
+                            owningProject: nil,
                             indented: false,
                             showVendorLogo: false,
                             hoveredRowID: $ui.hoveredRowID,
+                            dragCoordinator: dragCoordinator,
                             onRequestRename: onRequestRename
                         )
                     }
                 }
             }
         }
+        .padding(.vertical, dragCoordinator.isConversationDropTargetingStandalone ? 2 : 0)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(dragCoordinator.isConversationDropTargetingStandalone ? HarnessTheme.mintAccent.opacity(0.06) : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(
+                    dragCoordinator.isConversationDropTargetingStandalone ? HarnessTheme.mintAccent.opacity(0.75) : Color.clear,
+                    style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                )
+        )
+        .onDrop(
+            of: [.text],
+            delegate: StandaloneSectionDropDelegate(viewModel: viewModel, dragCoordinator: dragCoordinator)
+        )
     }
 
     // MARK: - Customize Sidebar Menu
@@ -382,6 +401,18 @@ public struct WorkspaceSidebarView: View {
             viewModel.toggleShowStandaloneSection()
         }
         menu.addItem(toggleStandalone)
+
+        let toggleArchived = NSMenuItem(
+            title: "显示已归档对话",
+            action: #selector(MenuActionDispatcher.invoke(_:)),
+            keyEquivalent: ""
+        )
+        toggleArchived.target = dispatcher
+        toggleArchived.state = viewModel.showArchivedConversations ? .on : .off
+        toggleArchived.representedObject = MenuClosureAction {
+            viewModel.toggleShowArchivedConversations()
+        }
+        menu.addItem(toggleArchived)
 
         let point = NSPoint(x: 0, y: anchorView.isFlipped ? anchorView.bounds.height + 4 : -4)
         _ = withExtendedLifetime(dispatcher) {

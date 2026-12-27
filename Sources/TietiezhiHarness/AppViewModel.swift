@@ -27,11 +27,7 @@ public enum RightInspectorMode: String, Equatable {
 }
 
 public enum SettingsTab: Hashable {
-    case providers
-    case agents
-    case skills
-    case tools
-    case project(UUID)
+    case notifications, providers, agents, skills, mcpTools, project(UUID)
 }
 public enum BrowserNavAction: Equatable { case load(String), back, forward, reload }
 
@@ -73,6 +69,11 @@ public final class AppViewModel {
     public var isProjectsSectionCollapsed = false
     public var isStandaloneSectionCollapsed = false
     public var showStandaloneConversationsSection = true
+    public var pinnedConversationIDs: Set<UUID> = []
+    public var archivedConversationIDs: Set<UUID> = []
+    public var showArchivedConversations = false
+    public var notificationPreferences = NotificationPreferences()
+    public var mcpServers: [MCPServerConfig] = []
     public var conversations: [Conversation] = []
     public var selectedConversationID: UUID?
     /// Pure in-memory unsaved draft conversation — never persisted to SQLite or shown in the sidebar
@@ -146,6 +147,7 @@ public final class AppViewModel {
             self.addedVendors = Set(rawList.compactMap(VendorID.init(rawValue:)))
         }
         loadSidebarPreferences()
+        loadSettingsPreferences()
     }
 
     public func bootstrap(isSmokeMode: Bool = false) async {
@@ -166,6 +168,7 @@ public final class AppViewModel {
             let runner = AgentRunner(store: openedStore, llmClient: URLSessionLLMClient(), credentialService: credentialService, toolRegistry: registry)
             let scheduler = AutomationScheduler(store: openedStore, agentRunner: runner, pollIntervalSeconds: 15.0)
             self.store = openedStore; self.agentRunner = runner; self.automationScheduler = scheduler
+            if !isSmokeMode { _ = try? await openedStore.pruneEmptyConversations() }
             try await reloadAllFromStore(); refreshDiscoveredCredentials()
             syncProjectsWithConversations()
             if selectedConversationID == nil && draftConversation == nil {
@@ -383,6 +386,7 @@ public final class AppViewModel {
         messagesByConversation.removeValue(forKey: id); draftByConversation.removeValue(forKey: id)
         errorMessageByConversation.removeValue(forKey: id); compactionBannerByConversation.removeValue(forKey: id)
         conversations.removeAll { $0.id == id }
+        if pinnedConversationIDs.remove(id) != nil || archivedConversationIDs.remove(id) != nil { saveSidebarPreferences() }
         if selectedConversationID == id {
             selectedConversationID = conversations.first?.id
             if let nextID = selectedConversationID {
@@ -709,6 +713,7 @@ public final class AppViewModel {
         case .runCompleted(let convID):
             guard conversations.contains(where: { $0.id == convID }) else { return }
             clearTransientState(for: convID); await refreshConversationAndMessages(convID: convID)
+            notifyAgentRunFinished(conversationID: convID, succeeded: true)
         case .runCancelled(let convID):
             guard conversations.contains(where: { $0.id == convID }) else { return }
             if (pendingRunStartsByConversation[convID] ?? 0) > 0 {
@@ -718,6 +723,7 @@ public final class AppViewModel {
             guard conversations.contains(where: { $0.id == convID }) else { return }
             if (pendingRunStartsByConversation[convID] ?? 0) == 0 { clearTransientState(for: convID) }
             errorMessageByConversation[convID] = errorMessage
+            notifyAgentRunFinished(conversationID: convID, succeeded: false)
         }
     }
 

@@ -277,4 +277,27 @@ struct PersistenceConcurrencyTests {
             ))
         }
     }
+
+    @Test("pruneEmptyConversations removes zero-message rows and updateConversationWorkspace persists moves")
+    func testPruneEmptyConversationsAndMoveWorkspace() async throws {
+        let store = try await HarnessStore.open(url: nil)
+        let empty1 = try await store.createConversation(title: "空对话 1", workspacePath: "/tmp/ws-a")
+        let empty2 = try await store.createConversation(title: "空对话 2", workspacePath: "/tmp/ws-a")
+        let active = try await store.createConversation(title: "有效对话", workspacePath: "/tmp/ws-a")
+        _ = try await store.appendMessage(ChatMessage(
+            conversationID: active.id,
+            role: .user,
+            content: "Hello"
+        ))
+
+        let deleted = try await store.pruneEmptyConversations()
+        #expect(deleted == 2)
+        #expect(try await store.loadConversation(id: empty1.id) == nil)
+        #expect(try await store.loadConversation(id: empty2.id) == nil)
+        #expect(try await store.loadConversation(id: active.id) != nil)
+
+        try await store.updateConversationWorkspace(id: active.id, workspacePath: "/tmp/ws-b")
+        let moved = try #require(try await store.loadConversation(id: active.id))
+        #expect(moved.workspacePath == "/tmp/ws-b")
+    }
 }

@@ -9,6 +9,7 @@ public struct SidebarProject: Identifiable, Codable, Equatable, Hashable, Sendab
     public var name: String
     public var rootPaths: [String]
     public var isCollapsed: Bool
+    public var isPinned: Bool
     public var sortOrder: Int
     /// Tool IDs explicitly disabled strictly for this project (layered on top of Global Tools).
     public var disabledToolIDs: Set<String>
@@ -18,6 +19,7 @@ public struct SidebarProject: Identifiable, Codable, Equatable, Hashable, Sendab
         name: String? = nil,
         rootPaths: [String],
         isCollapsed: Bool = false,
+        isPinned: Bool = false,
         sortOrder: Int = 0,
         disabledToolIDs: Set<String> = []
     ) {
@@ -32,12 +34,13 @@ public struct SidebarProject: Identifiable, Codable, Equatable, Hashable, Sendab
             self.name = "未命名项目"
         }
         self.isCollapsed = isCollapsed
+        self.isPinned = isPinned
         self.sortOrder = sortOrder
         self.disabledToolIDs = disabledToolIDs
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, rootPaths, isCollapsed, sortOrder, disabledToolIDs
+        case id, name, rootPaths, isCollapsed, isPinned, sortOrder, disabledToolIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -46,6 +49,7 @@ public struct SidebarProject: Identifiable, Codable, Equatable, Hashable, Sendab
         self.name = try container.decode(String.self, forKey: .name)
         self.rootPaths = try container.decode([String].self, forKey: .rootPaths)
         self.isCollapsed = try container.decodeIfPresent(Bool.self, forKey: .isCollapsed) ?? false
+        self.isPinned = try container.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
         self.sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
         self.disabledToolIDs = try container.decodeIfPresent(Set<String>.self, forKey: .disabledToolIDs) ?? []
     }
@@ -125,6 +129,9 @@ public struct SidebarPreferencesSnapshot: Codable, Equatable, Sendable {
     public var isProjectsSectionCollapsed: Bool
     public var isStandaloneSectionCollapsed: Bool
     public var showStandaloneSection: Bool
+    public var pinnedConversationIDs: Set<UUID>
+    public var archivedConversationIDs: Set<UUID>
+    public var showArchivedConversations: Bool
 
     public init(
         projects: [SidebarProject] = [],
@@ -133,7 +140,10 @@ public struct SidebarPreferencesSnapshot: Codable, Equatable, Sendable {
         filter: SidebarProjectFilter = .all,
         isProjectsSectionCollapsed: Bool = false,
         isStandaloneSectionCollapsed: Bool = false,
-        showStandaloneSection: Bool = true
+        showStandaloneSection: Bool = true,
+        pinnedConversationIDs: Set<UUID> = [],
+        archivedConversationIDs: Set<UUID> = [],
+        showArchivedConversations: Bool = false
     ) {
         self.projects = projects
         self.displayStyle = displayStyle
@@ -142,6 +152,29 @@ public struct SidebarPreferencesSnapshot: Codable, Equatable, Sendable {
         self.isProjectsSectionCollapsed = isProjectsSectionCollapsed
         self.isStandaloneSectionCollapsed = isStandaloneSectionCollapsed
         self.showStandaloneSection = showStandaloneSection
+        self.pinnedConversationIDs = pinnedConversationIDs
+        self.archivedConversationIDs = archivedConversationIDs
+        self.showArchivedConversations = showArchivedConversations
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case projects, displayStyle, sortOrder, filter
+        case isProjectsSectionCollapsed, isStandaloneSectionCollapsed, showStandaloneSection
+        case pinnedConversationIDs, archivedConversationIDs, showArchivedConversations
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.projects = try c.decodeIfPresent([SidebarProject].self, forKey: .projects) ?? []
+        self.displayStyle = try c.decodeIfPresent(SidebarProjectDisplayStyle.self, forKey: .displayStyle) ?? .antigravityFolder
+        self.sortOrder = try c.decodeIfPresent(SidebarProjectSortOrder.self, forKey: .sortOrder) ?? .manual
+        self.filter = try c.decodeIfPresent(SidebarProjectFilter.self, forKey: .filter) ?? .all
+        self.isProjectsSectionCollapsed = try c.decodeIfPresent(Bool.self, forKey: .isProjectsSectionCollapsed) ?? false
+        self.isStandaloneSectionCollapsed = try c.decodeIfPresent(Bool.self, forKey: .isStandaloneSectionCollapsed) ?? false
+        self.showStandaloneSection = try c.decodeIfPresent(Bool.self, forKey: .showStandaloneSection) ?? true
+        self.pinnedConversationIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .pinnedConversationIDs) ?? []
+        self.archivedConversationIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .archivedConversationIDs) ?? []
+        self.showArchivedConversations = try c.decodeIfPresent(Bool.self, forKey: .showArchivedConversations) ?? false
     }
 }
 

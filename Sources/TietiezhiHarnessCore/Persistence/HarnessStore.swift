@@ -177,6 +177,29 @@ public actor HarnessStore {
         }
     }
 
+    /// Updates the workspace folder attached to an existing conversation (e.g. via sidebar drag-and-drop).
+    public func updateConversationWorkspace(id: UUID, workspacePath: String) async throws {
+        try await database.inTransaction { db in
+            try SQLiteDatabase.execute(
+                "UPDATE conversations SET workspace_path = ?, updated_at = ? WHERE id = ?;",
+                params: [.text(workspacePath), .date(Date()), .text(id.uuidString)],
+                on: db
+            )
+        }
+    }
+
+    /// Removes legacy conversations that contain zero persisted messages and returns the number pruned.
+    @discardableResult
+    public func pruneEmptyConversations() async throws -> Int {
+        try await database.inTransaction { db in
+            try SQLiteDatabase.execute(
+                "DELETE FROM conversations WHERE id NOT IN (SELECT DISTINCT conversation_id FROM messages);",
+                on: db
+            )
+            return Int(sqlite3_changes(db))
+        }
+    }
+
     // MARK: - Messages & Compaction
 
     @discardableResult

@@ -141,6 +141,15 @@ public struct ToolSettingItem: Sendable, Codable, Equatable, Hashable, Identifia
         self.parameters = parameters
     }
 
+    /// Minimal optimal 5-tool v1 core set displayed prominently in Settings.
+    public static let v1CoreToolIDs: [String] = [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "search_text",
+        "run_shell",
+    ]
+
     public static let builtInDefaults: [ToolSettingItem] = [
         ToolSettingItem(
             toolID: "read_file",

@@ -7,10 +7,10 @@ private final class SettingsModalUIState: ObservableObject {
     @Published var hoveredTab: SettingsTab?
 }
 
-/// Antigravity-inspired in-app Settings modal:
-/// - Fixed non-collapsible 216px left sidebar with top "搜索设置" box (ZERO sidebar toggle button, ZERO floating titlebar).
-/// - Clean two-layer hierarchy: Global ("智能体": 供应商与模型 / Agent / Skills / Tools) + Per-Project ("项目": each project's folders, Skills & Tool overrides).
-/// - Clean top-right `✕` close button; zero "诊断与性能" panel and zero manual TCC permission block.
+/// Antigravity-inspired spacious in-app Settings modal:
+/// - Fixed non-collapsible 224px left sidebar with top "搜索设置" box and pure surface-tone transition (ZERO middle divider line).
+/// - Edge-to-edge scrolling right content area with centered 640px column and soft 24pt top fade gradient (ZERO hard top clipping).
+/// - Clean hierarchy: 偏好设置 (通知) + 全局配置 (供应商 / 智能体 / 技能 / MCP 与工具) + 项目 (每项目独立目录/Skills/Tools).
 public struct SettingsView: View {
     @Bindable var viewModel: AppViewModel
     let onClose: () -> Void
@@ -22,24 +22,36 @@ public struct SettingsView: View {
         self.onClose = onClose
     }
 
-    private struct GlobalNavItem: Identifiable {
+    private struct NavItem: Identifiable {
         let id: SettingsTab
         let title: String
         let icon: String
         let keywords: String
     }
 
-    private let globalNavItems: [GlobalNavItem] = [
-        GlobalNavItem(id: .providers, title: "供应商与模型", icon: "cpu", keywords: "provider model api key openai claude gemini ollama"),
-        GlobalNavItem(id: .agents, title: "Agent", icon: "sparkles", keywords: "agent build plan prompt 提示词 角色"),
-        GlobalNavItem(id: .skills, title: "Skills", icon: "book.closed", keywords: "skills 技能 规范 全局"),
-        GlobalNavItem(id: .tools, title: "Tools", icon: "wrench.and.screwdriver", keywords: "tools mcp shell file calendar reminder 工具"),
+    private let preferenceItems: [NavItem] = [
+        NavItem(id: .notifications, title: "通知", icon: "bell", keywords: "notification sound volume alert 通知 声音 提示音 音量"),
     ]
 
-    private var filteredGlobalItems: [GlobalNavItem] {
+    private let globalNavItems: [NavItem] = [
+        NavItem(id: .providers, title: "供应商", icon: "cpu", keywords: "provider model api key openai claude gemini ollama 供应商 模型"),
+        NavItem(id: .agents, title: "智能体", icon: "sparkles", keywords: "agent build plan prompt 智能体 提示词 角色"),
+        NavItem(id: .skills, title: "技能", icon: "book.closed", keywords: "skills 技能 规范 全局"),
+        NavItem(id: .mcpTools, title: "MCP 与工具", icon: "wrench.and.screwdriver", keywords: "mcp tools shell file server 工具 服务器"),
+    ]
+
+    private var filteredPreferenceItems: [NavItem] {
+        filterItems(preferenceItems)
+    }
+
+    private var filteredGlobalItems: [NavItem] {
+        filterItems(globalNavItems)
+    }
+
+    private func filterItems(_ items: [NavItem]) -> [NavItem] {
         let q = ui.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return globalNavItems }
-        return globalNavItems.filter {
+        guard !q.isEmpty else { return items }
+        return items.filter {
             $0.title.lowercased().contains(q) || $0.keywords.lowercased().contains(q)
         }
     }
@@ -55,9 +67,8 @@ public struct SettingsView: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            // Fixed Non-Collapsible Left Sidebar
+            // Fixed Non-Collapsible Left Sidebar (separated by surface tone only — ZERO divider line)
             VStack(alignment: .leading, spacing: 0) {
-                // Top Search Box (replaces pointless sidebar collapse button!)
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11.5))
@@ -88,30 +99,18 @@ public struct SettingsView: View {
                 )
                 .padding(.horizontal, 12)
                 .padding(.top, 14)
-                .padding(.bottom, 12)
+                .padding(.bottom, 14)
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        // Layer 1: Global Agent Settings
-                        if !filteredGlobalItems.isEmpty {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("全局配置")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.tertiary)
-                                    .padding(.horizontal, 10)
-                                    .padding(.bottom, 3)
-
-                                ForEach(filteredGlobalItems) { item in
-                                    navRow(
-                                        tab: item.id,
-                                        icon: item.icon,
-                                        title: item.title
-                                    )
-                                }
-                            }
+                    VStack(alignment: .leading, spacing: 18) {
+                        if !filteredPreferenceItems.isEmpty {
+                            navSection(title: "偏好设置", items: filteredPreferenceItems)
                         }
 
-                        // Layer 2: Per-Project Settings (Antigravity layered model!)
+                        if !filteredGlobalItems.isEmpty {
+                            navSection(title: "全局配置", items: filteredGlobalItems)
+                        }
+
                         if !filteredProjects.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("项目")
@@ -135,23 +134,23 @@ public struct SettingsView: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            .frame(width: 216)
+            .frame(width: 224)
             .background(HarnessTheme.subtleSurface)
 
-            Divider().overlay(HarnessTheme.hairlineBorder)
-
-            // Right Spacious Content Area + Top-Right Close Button
+            // Right Spacious Centered Content Area (edge-to-edge ScrollView + subtle top gradient fade)
             ZStack(alignment: .topTrailing) {
                 Group {
                     switch viewModel.selectedSettingsTab {
+                    case .notifications:
+                        NotificationSettingsPane(viewModel: viewModel)
                     case .providers:
                         ProvidersSettingsPane(viewModel: viewModel)
                     case .agents:
                         AgentsSettingsPane(viewModel: viewModel)
                     case .skills:
                         GlobalSkillsSettingsPane(viewModel: viewModel, onCloseSettings: onClose)
-                    case .tools:
-                        ToolsSettingsPane(viewModel: viewModel)
+                    case .mcpTools:
+                        MCPAndToolsSettingsPane(viewModel: viewModel)
                     case .project(let projectID):
                         ProjectSettingsPane(
                             viewModel: viewModel,
@@ -161,7 +160,16 @@ public struct SettingsView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.top, 10)
+
+                // Soft top gradient fade so scrolled text glides smoothly behind the top edge
+                LinearGradient(
+                    colors: [HarnessTheme.canvasBackground, HarnessTheme.canvasBackground.opacity(0)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 24)
+                .frame(maxWidth: .infinity)
+                .allowsHitTesting(false)
 
                 Button(action: onClose) {
                     Image(systemName: "xmark")
@@ -176,8 +184,8 @@ public struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.escape, modifiers: [])
-                .padding(.top, 12)
-                .padding(.trailing, 14)
+                .padding(.top, 14)
+                .padding(.trailing, 16)
                 .help("关闭设置 (Esc)")
             }
             .background(HarnessTheme.canvasBackground)
@@ -187,7 +195,25 @@ public struct SettingsView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(0.42), radius: 32, y: 12)
+        .shadow(color: Color.black.opacity(0.42), radius: 34, y: 12)
+    }
+
+    private func navSection(title: String, items: [NavItem]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 3)
+
+            ForEach(items) { item in
+                navRow(
+                    tab: item.id,
+                    icon: item.icon,
+                    title: item.title
+                )
+            }
+        }
     }
 
     private func navRow(tab: SettingsTab, icon: String, title: String) -> some View {
@@ -221,117 +247,5 @@ public struct SettingsView: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering in ui.hoveredTab = hovering ? tab : nil }
-    }
-}
-
-// MARK: - Borderless Global Tools Pane (Lazy On-Demand Permissions, Zero Manual Auth Panel)
-
-private struct ToolsSettingsPane: View {
-    @Bindable var viewModel: AppViewModel
-
-    private var workspaceTools: [ToolSettingItem] {
-        viewModel.toolSettings.filter { $0.category == .workspace || $0.category == .system }
-    }
-
-    private var nativeTools: [ToolSettingItem] {
-        viewModel.toolSettings.filter { $0.category == .macosNative }
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Tools")
-                        .font(.system(size: 18, weight: .semibold))
-                    Text("全局内置工具开关与运行参数；涉及日历、提醒或通知的系统权限仅在实际调用工具时按需触发。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.trailing, 32)
-
-                toolSection(title: "工作区与命令工具", items: workspaceTools)
-                toolSection(title: "系统日程与提醒工具", items: nativeTools)
-            }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 22)
-        }
-        .scrollIndicators(.hidden)
-    }
-
-    private func toolSection(title: String, items: [ToolSettingItem]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-
-            Divider().overlay(HarnessTheme.hairlineBorder)
-
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 8) {
-                                Text(item.displayName)
-                                    .font(.system(size: 13, weight: .medium))
-                                Text(item.toolID)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            Text(item.description)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Toggle("", isOn: Binding(
-                            get: { item.isEnabled },
-                            set: { val in
-                                var updated = item
-                                updated.isEnabled = val
-                                Task { await viewModel.saveToolSetting(updated) }
-                            }
-                        ))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .tint(HarnessTheme.mintAccent)
-                        .controlSize(.small)
-                    }
-
-                    if !item.parameters.isEmpty {
-                        HStack(spacing: 14) {
-                            ForEach(item.parameters.keys.sorted(), id: \.self) { key in
-                                HStack(spacing: 6) {
-                                    Text(key)
-                                        .font(.system(size: 11, design: .monospaced))
-                                        .foregroundStyle(.secondary)
-                                    TextField(key, text: Binding(
-                                        get: { item.parameters[key] ?? "" },
-                                        set: { newVal in
-                                            var updated = item
-                                            updated.parameters[key] = newVal
-                                            Task { await viewModel.saveToolSetting(updated) }
-                                        }
-                                    ))
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 11.5, design: .monospaced))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .frame(width: 130)
-                                    .background(HarnessTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 6))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 6)
-                                            .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
-                                    )
-                                }
-                            }
-                        }
-                        .padding(.top, 2)
-                    }
-                }
-                .padding(.vertical, 4)
-
-                if index < items.count - 1 {
-                    Divider().overlay(HarnessTheme.hairlineBorder)
-                }
-            }
-        }
     }
 }

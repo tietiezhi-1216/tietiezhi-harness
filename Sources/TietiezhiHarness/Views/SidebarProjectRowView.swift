@@ -7,6 +7,9 @@ import UniformTypeIdentifiers
 final class ProjectDragCoordinator: ObservableObject {
     @Published var draggingProjectID: UUID?
     @Published var dropTargetProjectID: UUID?
+    @Published var draggingConversationID: UUID?
+    @Published var conversationDropTargetProjectID: UUID?
+    @Published var isConversationDropTargetingStandalone = false
     private var pendingMoveTask: Task<Void, Never>?
 
     func scheduleMove(draggedID: UUID, targetID: UUID, action: @escaping @MainActor () -> Void) {
@@ -28,6 +31,9 @@ final class ProjectDragCoordinator: ObservableObject {
             pendingMoveTask?.cancel()
             pendingMoveTask = nil
         }
+        if conversationDropTargetProjectID == targetID {
+            conversationDropTargetProjectID = nil
+        }
     }
 
     func finishDrag() {
@@ -35,18 +41,26 @@ final class ProjectDragCoordinator: ObservableObject {
         pendingMoveTask = nil
         draggingProjectID = nil
         dropTargetProjectID = nil
+        draggingConversationID = nil
+        conversationDropTargetProjectID = nil
+        isConversationDropTargetingStandalone = false
     }
 }
 
 /// Renders a single collapsible `SidebarProject` row (supporting both Antigravity Folder style
-/// and OpenCode Project Logo + vertical guide style) together with its nested conversations and delayed smooth drag-and-drop.
+/// and OpenCode Project Logo + vertical guide style) together with its nested conversations.
+/// `.onDrag` is strictly scoped to `projectHeaderRow` so dragging a conversation NEVER drags the project.
 struct SidebarProjectRowView: View {
     @Bindable var viewModel: AppViewModel
     let project: SidebarProject
     @Binding var hoveredRowID: String?
     @ObservedObject var dragCoordinator: ProjectDragCoordinator
+    let onOpenSettings: (SettingsTab) -> Void
     let onRequestRenameConversation: (Conversation) -> Void
     let onRequestRenameProject: (SidebarProject) -> Void
+
+    @StateObject private var projectMenuAnchor = NativeMenuAnchorBox()
+    @StateObject private var hoveredButton = LocalState<String?>(nil)
 
     private var projectConversations: [Conversation] {
         viewModel.conversations(for: project)
@@ -62,6 +76,10 @@ struct SidebarProjectRowView: View {
 
     private var isHeaderHovered: Bool {
         hoveredRowID == headerRowID
+    }
+
+    private var isConversationDropTargeted: Bool {
+        dragCoordinator.conversationDropTargetProjectID == project.id && dragCoordinator.draggingConversationID != nil
     }
 
     var body: some View {
@@ -81,13 +99,22 @@ struct SidebarProjectRowView: View {
                 nestedConversationList
             }
         }
+        .padding(.vertical, isConversationDropTargeted ? 2 : 0)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isConversationDropTargeted ? HarnessTheme.mintAccent.opacity(0.06) : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(
+                    isConversationDropTargeted ? HarnessTheme.mintAccent.opacity(0.75) : Color.clear,
+                    style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                )
+        )
         .opacity(dragCoordinator.draggingProjectID == project.id ? 0.45 : 1.0)
-        .animation(.easeInOut(duration: 0.18), value: dragCoordinator.draggingProjectID)
+        .animation(.easeInOut(duration: 0.16), value: dragCoordinator.draggingProjectID)
         .animation(.easeInOut(duration: 0.14), value: dragCoordinator.dropTargetProjectID)
-        .onDrag {
-            dragCoordinator.draggingProjectID = project.id
-            return NSItemProvider(object: project.id.uuidString as NSString)
-        }
+        .animation(.easeInOut(duration: 0.14), value: isConversationDropTargeted)
         .onDrop(
             of: [.text, .fileURL],
             delegate: ProjectRowDropDelegate(
@@ -99,7 +126,7 @@ struct SidebarProjectRowView: View {
     }
 
     private var projectHeaderRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button {
                 withAnimation(.easeInOut(duration: 0.16)) {
                     viewModel.toggleProjectCollapsed(project.id)
@@ -128,51 +155,143 @@ struct SidebarProjectRowView: View {
             .buttonStyle(.plain)
 
             if isHeaderHovered {
-                Button {
-                    Task { await viewModel.createNewConversation(inProjectID: project.id) }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 18, height: 18)
+                HStack(spacing: 2) {
+                    Button {
+                        presentProjectMoreMenu()
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .rotationEffect(.degrees(90))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(hoveredButton.value == "more" ? .primary : .secondary)
+                            .frame(width: 20, height: 20)
+                            .background(
+                                Circle()
+                                    .fill(hoveredButton.value == "more" ? HarnessTheme.selectedRowFill : Color.clear)
+                            )
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in hoveredButton.value = hovering ? "more" : nil }
+                    .background(NativeMenuAnchorView(box: projectMenuAnchor))
+                    .help("项目操作")
+
+                    Button {
+                        Task { await viewModel.createNewConversation(inProjectID: project.id) }
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(hoveredButton.value == "add" ? .primary : .secondary)
+                            .frame(width: 20, height: 20)
+                            .background(
+                                Circle()
+                                    .fill(hoveredButton.value == "add" ? HarnessTheme.selectedRowFill : Color.clear)
+                            )
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in hoveredButton.value = hovering ? "add" : nil }
+                    .help("在「\(project.name)」中新建对话")
                 }
-                .buttonStyle(.plain)
-                .help("在「\(project.name)」中新建对话")
+            } else if project.isPinned {
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.tertiary)
+                    .padding(.trailing, 2)
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5.5)
         .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(isHeaderHovered ? HarnessTheme.hoverRowFill : Color.clear)
         )
-        .onHover { hovering in hoveredRowID = hovering ? headerRowID : nil }
+        .onHover { hovering in
+            if hovering {
+                hoveredRowID = headerRowID
+            } else if hoveredRowID == headerRowID {
+                hoveredRowID = nil
+            }
+        }
+        .onDrag {
+            dragCoordinator.draggingConversationID = nil
+            dragCoordinator.draggingProjectID = project.id
+            return NSItemProvider(object: "proj:\(project.id.uuidString)" as NSString)
+        }
         .help(projectTooltip)
         .contextMenu {
-            Button("在此项目新建对话") {
-                Task { await viewModel.createNewConversation(inProjectID: project.id) }
+            Button(project.isPinned ? "取消固定项目" : "固定项目") {
+                viewModel.toggleProjectPinned(project.id)
             }
-            Button(project.isCollapsed ? "展开项目对话" : "折叠项目对话") {
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    viewModel.toggleProjectCollapsed(project.id)
-                }
-            }
-            Divider()
-            Button("添加文件夹到此工作区…") {
-                viewModel.addFolderToProject(project.id)
-            }
-            Button("重命名项目…") {
-                onRequestRenameProject(project)
+            Button("复制项目名称") {
+                viewModel.copyToPasteboard(project.name, notice: "已复制项目名称")
             }
             if !project.primaryPath.isEmpty {
-                Button("在 Finder 中显示") {
+                Button("复制项目路径") {
+                    viewModel.copyToPasteboard(project.primaryPath, notice: "已复制项目路径")
+                }
+            }
+            Button("重命名项目…") { onRequestRenameProject(project) }
+            Button("项目设置") { onOpenSettings(.project(project.id)) }
+            if !project.primaryPath.isEmpty {
+                Button("在「访达」中显示") {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.primaryPath)])
                 }
             }
             Divider()
-            Button("移出项目列表", role: .destructive) {
+            Button("删除项目", role: .destructive) {
                 viewModel.removeProject(project.id)
             }
+        }
+    }
+
+    private func presentProjectMoreMenu() {
+        guard let anchorView = projectMenuAnchor.anchorView else { return }
+        let dispatcher = MenuActionDispatcher()
+        let menu = NSMenu(title: "项目操作")
+        menu.autoenablesItems = false
+        menu.appearance = anchorView.effectiveAppearance
+
+        menu.addItem(makeMenuItem(
+            title: project.isPinned ? "取消固定项目" : "固定项目",
+            symbol: project.isPinned ? "pin.slash" : "pin",
+            dispatcher: dispatcher
+        ) {
+            viewModel.toggleProjectPinned(project.id)
+        })
+
+        menu.addItem(makeMenuItem(title: "复制项目名称", symbol: "doc.on.doc", dispatcher: dispatcher) {
+            viewModel.copyToPasteboard(project.name, notice: "已复制项目名称")
+        })
+
+        if !project.primaryPath.isEmpty {
+            menu.addItem(makeMenuItem(title: "复制项目路径", symbol: "folder", dispatcher: dispatcher) {
+                viewModel.copyToPasteboard(project.primaryPath, notice: "已复制项目路径")
+            })
+        }
+
+        menu.addItem(makeMenuItem(title: "重命名项目…", symbol: "pencil", dispatcher: dispatcher) {
+            onRequestRenameProject(project)
+        })
+
+        menu.addItem(makeMenuItem(title: "项目设置", symbol: "gearshape", dispatcher: dispatcher) {
+            onOpenSettings(.project(project.id))
+        })
+
+        if !project.primaryPath.isEmpty {
+            menu.addItem(makeMenuItem(title: "在「访达」中显示", symbol: "macwindow", dispatcher: dispatcher) {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.primaryPath)])
+            })
+        }
+
+        menu.addItem(.separator())
+
+        menu.addItem(makeMenuItem(title: "删除项目", symbol: "trash", dispatcher: dispatcher) {
+            viewModel.removeProject(project.id)
+        })
+
+        let point = NSPoint(x: 0, y: anchorView.isFlipped ? anchorView.bounds.height + 4 : -4)
+        _ = withExtendedLifetime(dispatcher) {
+            menu.popUp(positioning: nil, at: point, in: anchorView)
         }
     }
 
@@ -217,9 +336,11 @@ struct SidebarProjectRowView: View {
                     SidebarConversationRowView(
                         viewModel: viewModel,
                         conversation: conv,
+                        owningProject: project,
                         indented: true,
                         showVendorLogo: false,
                         hoveredRowID: $hoveredRowID,
+                        dragCoordinator: dragCoordinator,
                         onRequestRename: onRequestRenameConversation
                     )
                 }
@@ -238,9 +359,11 @@ struct SidebarProjectRowView: View {
                         SidebarConversationRowView(
                             viewModel: viewModel,
                             conversation: conv,
+                            owningProject: project,
                             indented: false,
                             showVendorLogo: false,
                             hoveredRowID: $hoveredRowID,
+                            dragCoordinator: dragCoordinator,
                             onRequestRename: onRequestRenameConversation
                         )
                     }
@@ -258,88 +381,7 @@ struct SidebarProjectRowView: View {
     }
 }
 
-/// Reusable borderless conversation row shared by project-nested threads and standalone `对话` threads.
-struct SidebarConversationRowView: View {
-    @Bindable var viewModel: AppViewModel
-    let conversation: Conversation
-    let indented: Bool
-    let showVendorLogo: Bool
-    @Binding var hoveredRowID: String?
-    let onRequestRename: (Conversation) -> Void
-
-    private var isSelected: Bool {
-        !viewModel.isShowingAutomations && viewModel.selectedConversationID == conversation.id
-    }
-
-    private var isRunning: Bool {
-        viewModel.runningConversationIDs.contains(conversation.id)
-    }
-
-    private var rowID: String {
-        "conv-\(conversation.id.uuidString)"
-    }
-
-    var body: some View {
-        Button {
-            Task { await viewModel.selectConversation(conversation.id) }
-        } label: {
-            HStack(spacing: 8) {
-                if isRunning {
-                    ProgressView()
-                        .scaleEffect(0.42)
-                        .frame(width: 14, height: 14)
-                } else if showVendorLogo {
-                    VendorLogoView(vendor: conversation.vendor, size: 14)
-                        .frame(width: 18, height: 14, alignment: .center)
-                }
-
-                Text(conversation.title)
-                    .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
-                    .foregroundStyle(isSelected ? .primary : .secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-
-                Spacer(minLength: 4)
-
-                Text(relativeTime(conversation.updatedAt))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize()
-            }
-            .padding(.leading, indented ? 26 : 8)
-            .padding(.trailing, 8)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(
-                        isSelected
-                            ? HarnessTheme.selectedRowFill
-                            : (hoveredRowID == rowID ? HarnessTheme.hoverRowFill : Color.clear)
-                    )
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in hoveredRowID = hovering ? rowID : nil }
-        .contextMenu {
-            Button("重命名") { onRequestRename(conversation) }
-            Divider()
-            Button("删除对话", role: .destructive) {
-                Task { await viewModel.deleteConversation(id: conversation.id) }
-            }
-        }
-    }
-
-    private func relativeTime(_ date: Date) -> String {
-        let sec = Int(Date().timeIntervalSince(date))
-        if sec < 60 { return "刚刚" }
-        if sec < 3600 { return "\(sec / 60)m" }
-        if sec < 86_400 { return "\(sec / 3600)h" }
-        return "\(sec / 86_400)d"
-    }
-}
-
-/// Handles both smooth delayed drag reordering of `SidebarProject` rows AND Finder folder drops onto a project.
+/// Handles smooth delayed project reordering, conversation-to-project drops, and Finder folder drops.
 @MainActor
 struct ProjectRowDropDelegate: DropDelegate {
     let targetProject: SidebarProject
@@ -347,6 +389,10 @@ struct ProjectRowDropDelegate: DropDelegate {
     let dragCoordinator: ProjectDragCoordinator
 
     func dropEntered(info: DropInfo) {
+        if dragCoordinator.draggingConversationID != nil {
+            dragCoordinator.conversationDropTargetProjectID = targetProject.id
+            return
+        }
         guard let draggedID = dragCoordinator.draggingProjectID, draggedID != targetProject.id else { return }
         dragCoordinator.scheduleMove(draggedID: draggedID, targetID: targetProject.id) {
             viewModel.moveProject(draggedID: draggedID, targetID: targetProject.id)
@@ -358,10 +404,21 @@ struct ProjectRowDropDelegate: DropDelegate {
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: dragCoordinator.draggingProjectID != nil ? .move : .copy)
+        if dragCoordinator.draggingConversationID != nil || dragCoordinator.draggingProjectID != nil {
+            return DropProposal(operation: .move)
+        }
+        return DropProposal(operation: .copy)
     }
 
     func performDrop(info: DropInfo) -> Bool {
+        if let convID = dragCoordinator.draggingConversationID {
+            let dest = targetProject.primaryPath
+            dragCoordinator.finishDrag()
+            if !dest.isEmpty {
+                Task { await viewModel.moveConversation(convID, toWorkspacePath: dest) }
+            }
+            return true
+        }
         if let draggedID = dragCoordinator.draggingProjectID {
             if draggedID != targetProject.id {
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
@@ -386,6 +443,36 @@ struct ProjectRowDropDelegate: DropDelegate {
                     viewModel.addOrAttachFolder(path: path, toProjectID: targetProject.id)
                 }
             }
+        }
+        return true
+    }
+}
+
+/// Handles dropping a conversation onto the standalone `对话` section to detach it from a project.
+@MainActor
+struct StandaloneSectionDropDelegate: DropDelegate {
+    let viewModel: AppViewModel
+    let dragCoordinator: ProjectDragCoordinator
+
+    func dropEntered(info: DropInfo) {
+        if dragCoordinator.draggingConversationID != nil {
+            dragCoordinator.isConversationDropTargetingStandalone = true
+        }
+    }
+
+    func dropExited(info: DropInfo) {
+        dragCoordinator.isConversationDropTargetingStandalone = false
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: dragCoordinator.draggingConversationID != nil ? .move : .forbidden)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let convID = dragCoordinator.draggingConversationID else { return false }
+        dragCoordinator.finishDrag()
+        Task {
+            await viewModel.moveConversation(convID, toWorkspacePath: AppViewModel.scratchWorkspacePath)
         }
         return true
     }

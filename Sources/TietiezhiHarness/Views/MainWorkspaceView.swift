@@ -148,8 +148,8 @@ public struct MainWorkspaceView: View {
                             }
                         }
                         .frame(
-                            width: min(860, max(680, geo.size.width - 80)),
-                            height: min(580, max(460, geo.size.height - 72))
+                            width: min(960, max(760, geo.size.width - 56)),
+                            height: min(680, max(520, geo.size.height - 56))
                         )
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -39,6 +39,9 @@ extension AppViewModel {
         isProjectsSectionCollapsed = snap.isProjectsSectionCollapsed
         isStandaloneSectionCollapsed = snap.isStandaloneSectionCollapsed
         showStandaloneConversationsSection = snap.showStandaloneSection
+        pinnedConversationIDs = snap.pinnedConversationIDs
+        archivedConversationIDs = snap.archivedConversationIDs
+        showArchivedConversations = snap.showArchivedConversations
     }
 
     public func saveSidebarPreferences() {
@@ -49,7 +52,10 @@ extension AppViewModel {
             filter: projectFilter,
             isProjectsSectionCollapsed: isProjectsSectionCollapsed,
             isStandaloneSectionCollapsed: isStandaloneSectionCollapsed,
-            showStandaloneSection: showStandaloneConversationsSection
+            showStandaloneSection: showStandaloneConversationsSection,
+            pinnedConversationIDs: pinnedConversationIDs,
+            archivedConversationIDs: archivedConversationIDs,
+            showArchivedConversations: showArchivedConversations
         )
         if let data = try? JSONEncoder().encode(snap) {
             UserDefaults.standard.set(data, forKey: Self.sidebarPreferencesKey)
@@ -115,15 +121,30 @@ extension AppViewModel {
     }
 
     public func conversations(for project: SidebarProject) -> [Conversation] {
-        conversations.filter { project.owns(workspacePath: $0.workspacePath) }
+        let matching = conversations.filter { conv in
+            project.owns(workspacePath: conv.workspacePath)
+                && (showArchivedConversations || !archivedConversationIDs.contains(conv.id))
+        }
+        return sortConversationsWithPins(matching)
     }
 
     public var standaloneConversations: [Conversation] {
         let scratch = Self.scratchWorkspacePath
-        return conversations.filter { conv in
+        let matching = conversations.filter { conv in
+            guard showArchivedConversations || !archivedConversationIDs.contains(conv.id) else { return false }
             let path = SidebarProject.standardize(conv.workspacePath)
             if path == scratch { return true }
             return !sidebarProjects.contains(where: { $0.owns(workspacePath: path) })
+        }
+        return sortConversationsWithPins(matching)
+    }
+
+    private func sortConversationsWithPins(_ list: [Conversation]) -> [Conversation] {
+        list.sorted { lhs, rhs in
+            let lPinned = pinnedConversationIDs.contains(lhs.id)
+            let rPinned = pinnedConversationIDs.contains(rhs.id)
+            if lPinned != rPinned { return lPinned }
+            return lhs.updatedAt > rhs.updatedAt
         }
     }
 
@@ -139,18 +160,23 @@ extension AppViewModel {
         switch projectSortOrder {
         case .manual:
             return filtered.sorted { lhs, rhs in
+                if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
                 if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
         case .recentActivity:
             return filtered.sorted { lhs, rhs in
+                if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
                 let lDate = conversations(for: lhs).first?.updatedAt ?? .distantPast
                 let rDate = conversations(for: rhs).first?.updatedAt ?? .distantPast
                 if lDate != rDate { return lDate > rDate }
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
         case .nameAscending:
-            return filtered.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            return filtered.sorted { lhs, rhs in
+                if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
         }
     }
 
@@ -184,6 +210,82 @@ extension AppViewModel {
     public func toggleShowStandaloneSection() {
         showStandaloneConversationsSection.toggle()
         saveSidebarPreferences()
+    }
+
+    public func toggleShowArchivedConversations() {
+        showArchivedConversations.toggle()
+        saveSidebarPreferences()
+    }
+
+    public func toggleProjectPinned(_ projectID: UUID) {
+        guard let idx = sidebarProjects.firstIndex(where: { $0.id == projectID }) else { return }
+        sidebarProjects[idx].isPinned.toggle()
+        let pinned = sidebarProjects[idx].isPinned
+        saveSidebarPreferences()
+        statusNotice = pinned ? "已固定项目「\(sidebarProjects[idx].name)」" : "已取消固定项目"
+    }
+
+    public func toggleConversationPinned(_ conversationID: UUID) {
+        if pinnedConversationIDs.contains(conversationID) {
+            pinnedConversationIDs.remove(conversationID)
+            statusNotice = "已取消固定对话"
+        } else {
+            pinnedConversationIDs.insert(conversationID)
+            statusNotice = "已固定此对话"
+        }
+        saveSidebarPreferences()
+    }
+
+    public func toggleConversationArchived(_ conversationID: UUID) {
+        if archivedConversationIDs.contains(conversationID) {
+            archivedConversationIDs.remove(conversationID)
+            statusNotice = "已取消归档对话"
+        } else {
+            archivedConversationIDs.insert(conversationID)
+            statusNotice = "已归档对话"
+            if selectedConversationID == conversationID && !showArchivedConversations {
+                if let next = conversations.first(where: { !archivedConversationIDs.contains($0.id) }) {
+                    Task { await selectConversation(next.id) }
+                } else {
+                    openDraftConversation(inProjectID: selectedProjectID, switchToChat: true)
+                }
+            }
+        }
+        saveSidebarPreferences()
+    }
+
+    public func moveConversation(_ conversationID: UUID, toWorkspacePath rawTargetPath: String) async {
+        let targetPath = SidebarProject.standardize(rawTargetPath)
+        guard let idx = conversations.firstIndex(where: { $0.id == conversationID }) else { return }
+        guard SidebarProject.standardize(conversations[idx].workspacePath) != targetPath else { return }
+
+        if targetPath == Self.scratchWorkspacePath {
+            Self.ensureScratchWorkspaceDirectory()
+            isStandaloneSectionCollapsed = false
+        } else if let pIdx = sidebarProjects.firstIndex(where: { $0.owns(workspacePath: targetPath) }) {
+            sidebarProjects[pIdx].isCollapsed = false
+            isProjectsSectionCollapsed = false
+        }
+
+        conversations[idx].workspacePath = targetPath
+        conversations[idx].updatedAt = Date()
+        try? await store?.updateConversationWorkspace(id: conversationID, workspacePath: targetPath)
+
+        if selectedConversationID == conversationID {
+            workspacePath = targetPath
+            selectedProjectID = (targetPath == Self.scratchWorkspacePath)
+                ? nil
+                : sidebarProjects.first(where: { $0.owns(workspacePath: targetPath) })?.id
+        }
+        saveSidebarPreferences()
+        let destName: String
+        if targetPath == Self.scratchWorkspacePath {
+            destName = "独立对话"
+        } else {
+            destName = sidebarProjects.first(where: { $0.owns(workspacePath: targetPath) })?.name
+                ?? URL(fileURLWithPath: targetPath).lastPathComponent
+        }
+        statusNotice = "已将对话移动至「\(destName)」"
     }
 
     public func toggleProjectCollapsed(_ projectID: UUID) {
