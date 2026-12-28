@@ -43,7 +43,7 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
   - 空白新对话极简居中展示透明章鱼 `AppMascotView`、`今天想构建什么？` 与工作区/独立对话标签。
   - 原生零 WebView GFM Markdown 渲染器（核心解析位于 `TietiezhiHarnessCore/Formatting/MarkdownBlockParser.swift`）：支持 `h1`–`h6` 标题、GFM 管道表格（`Grid` 列对齐 + 单元格内联 Markdown + 横向滚动）、复用 `SyntaxHighlighter` 的围栏代码块语法高亮（```` ``` ```` / `~~~`）、嵌套有序/无序/任务勾选列表、多行引用与内联代码徽章。
   - 每条消息下方固定渲染无界限底部记录与操作栏（`MessageFooterView`）：用户消息下方展示时间、复制、Fork；Agent 回复下方统一展示实际回复模型、Token 数量（悬停显示输入/输出/思考/缓存明细）、TPS、耗时、时间、复制与 Fork（调用 `AppViewModel.forkConversation(fromMessageID:)`）。
-  - 底部浮动输入框使用原生 AppKit `ComposerTextView`（精确光标对齐、内容未超 `140pt` 零滚动条、默认 `Enter` 直接发送与 `Shift+Enter` 插入标准 `\n` 换行，忽略 CapsLock/小键盘修饰位且兼容中文 IME 选词）；左下角并排集成固定 `15×15` 等宽图标槽的 **`AgentModeSelector`** 与 **`ModelSelectorPopover`**（未添加供应商时显示「选择模型」）。
+  - 底部浮动输入框使用原生 AppKit `ComposerTextView`（精确光标对齐、内容未超 `140pt` 零滚动条、默认 `Enter` 直接发送与 `Shift+Enter` 插入标准 `\n` 换行，忽略 CapsLock/小键盘修饰位且兼容中文 IME 选词）；左下角并排集成固定 `15×15` 等宽图标槽的 **`AgentModeSelector`** 与 **`ModelSelectorPopover`**（未添加供应商时显示「选择模型」）；右侧 `TokenUsageMeterView` 弹层去除分割线，采用留白与浅色色块（`subtleSurface`）三列等宽展示会话明细，且上下文水位以 `ConversationCompactor.currentContextTokens` 锚定模型实报 `inputTokens + outputTokens`（涵盖系统提示词、网关技能与工具定义）再叠加后续增量，未获 API 回传时回退至含 `systemPrompt` 的字符估算。
 - **`Components/VendorLogoView.swift`、`Components/ModelSelectorPopover.swift` & `Components/AgentModeSelector.swift`**：采用现代 `NSImage(size:flipped:drawingHandler:)` 渲染高清 16×16 官方 `lobe-icons` 菜单图标，通过 `popUpMenuAboveAnchor` **向上弹出**原生 macOS 26 级联菜单，悬停支持思考的模型时在右侧展开思考等级子菜单。
 - **`Views/TerminalDrawerView.swift` & `Views/BrowserView.swift`**：
   - 底部纯 SwiftUI 终端抽屉（`TerminalResizeHandle` 拖拽调高，非 `VSplitView`）仅在顶边保留 1 条细分割线，标题栏与 `SwiftTerm` `LocalProcessTerminalView` 统一无缝暗色底色；终端选区采用柔和半透明白（`white alpha 0.24`），光标为纯白闪烁竖线（`\u{1B}[5 q`）。
@@ -52,7 +52,7 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
   - 对标 Antigravity 的**大号应用内居中设置弹窗**（最大 `960×680`，点击遮罩、`Esc` 或右上角 `✕` 关闭；左侧固定 `224px` 不可折叠栏 + 顶部微圆角（`8pt`）`🔍 搜索设置`，左右区域仅以色块自然过渡、所有设置页面内部彻底移除分割线；同区域按钮统一采用等高 `30pt` 规范样式；全部 7 个页面共享同一 `SettingsPageTemplate` 模板，标题/单行副标题/右侧按钮像素级对齐且顶部 `24pt` 渐隐滚动）。
   - **偏好设置 + 全局配置 + 项目分层结构**（暂不包含外观与语音）：
     - `偏好设置`：`常规`（自动标题生成与专用「标题生成模型」选择、发送快捷键默认 `Enter` 发送 / `Shift+Enter` 换行且可切换 `⌘+Enter`、内置浏览器默认主页）、`通知`（智能体完成通知、提示音与音量滑块、跳转 macOS 系统通知设置）。
-    - `全局配置`：`供应商`、`智能体`（内置系统默认全能助手 `Tietiezhi` + Osaurus 5 智能体团队 `Builder`/`Planner`/`Scout`/`Keeper`/`Courier`，配套 10 款内置透明底「贴贴纸章鱼小队」角色虚拟头像 `Resources/AgentAvatars/avatar-*.png` 与统一 `AgentAvatarView` 组件；支持在智能体设置页 5×2 网格自由切换头像并持久化至 `agents.avatar_id`；对话选择器文案统一为「智能体」不含「模式」，每个智能体可独立勾选工具集）、`技能`（`~/.tietiezhi/skills/*/SKILL.md`）、`MCP 与工具`（`~/.tietiezhi/mcp.json` + 核心 5 工具 + 网页与研究 + macOS 原生应用工具）。
+    - `全局配置`：`供应商`、`智能体`（内置系统默认全能助手 `Tietiezhi` + Osaurus 5 智能体团队 `Builder`/`Planner`/`Scout`/`Keeper`/`Courier`，配套模块化分层矢量「贴贴纸章鱼小队」捏脸引擎 `OctopusAvatarRecipe` + `OctopusAvatarRenderer` + `AgentAvatarView`，支持 6 配色 × 5 表情 × 10 头饰 × 5 眼镜 × 5 颈饰 × 10 左手 × 10 右手 = 75 万种组合与 10 个精选预设；支持在智能体设置页一键随机或 7 维度实时拼装并持久化至 `agents.avatar_id`；对话选择器文案统一为「智能体」不含「模式」，每个智能体可独立勾选工具集）、`技能`（`~/.tietiezhi/skills/*/SKILL.md`）、`MCP 与工具`（`~/.tietiezhi/mcp.json` + 核心 5 工具 + 网页与研究 + macOS 原生应用工具）。
     - `项目`：列出所有已添加的 `SidebarProject`，点入可管理该项目的工作区目录、项目专属 `.agents/skills/*/SKILL.md` 及项目级工具覆盖开关。
 
 ## 3. 定时自动化与 Cron 调度（`CronParser.swift`, `AutomationScheduler.swift`, `AutomationsView.swift`）

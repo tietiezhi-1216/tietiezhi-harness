@@ -349,10 +349,24 @@ private struct AddProviderSheetView: View {
 
 // MARK: - Divider-Free Osaurus Agents Settings Pane (Uniform Header Button + Per-Agent Tool Matrix)
 
+private enum AvatarPartTab: String, CaseIterable, Identifiable {
+    case bodyColor = "配色"
+    case expression = "表情"
+    case headwear = "头饰"
+    case eyewear = "眼镜"
+    case neckwear = "颈饰"
+    case leftProp = "左手"
+    case rightProp = "右手"
+
+    var id: String { rawValue }
+}
+
 @MainActor
 private final class AgentPaneDraft: ObservableObject {
     @Published var selectedAgentID: UUID = AgentProfile.tietiezhiID
     @Published var draftAgent: AgentProfile = AgentProfile.builtInPresets[0]
+    @Published var showAvatarCustomizer = false
+    @Published var activeAvatarTab: AvatarPartTab = .headwear
     @Published var showWebTools = true
     @Published var showMacOSTools = true
 }
@@ -440,24 +454,56 @@ struct AgentsSettingsPane: View {
 
             // Profile Fields (zero divider lines — clean flat cards)
             SettingsFlatRow {
+                let currentRecipe = state.draftAgent.resolvedAvatarRecipe
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .center, spacing: 14) {
-                        AgentAvatarView(preset: state.draftAgent.resolvedAvatarPreset, size: 48)
-                            .frame(width: 60, height: 60)
-                            .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    HStack(alignment: .top, spacing: 14) {
+                        AgentAvatarView(recipe: currentRecipe, size: 54)
+                            .id(currentRecipe.encodedID)
+                            .frame(width: 68, height: 68)
+                            .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .stroke(HarnessTheme.hairlineBorder, lineWidth: 1)
                             )
 
-                        labeledField("角色头像（\(state.draftAgent.resolvedAvatarPreset.displayName)）") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                Text("角色头像 · \(currentRecipe.presetMatch?.displayName ?? "自定义拼装")")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button {
+                                    state.draftAgent.avatarID = OctopusAvatarRecipe.random().encodedID
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "die.face.5")
+                                            .font(.system(size: 11))
+                                        Text("随机组合")
+                                    }
+                                }
+                                .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.16)) {
+                                        state.showAvatarCustomizer.toggle()
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "slider.horizontal.3")
+                                            .font(.system(size: 10.5))
+                                        Text(state.showAvatarCustomizer ? "收起拼装" : "自定义拼装")
+                                    }
+                                }
+                                .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+                            }
+
                             LazyVGrid(
-                                columns: Array(repeating: GridItem(.fixed(34), spacing: 6), count: 5),
+                                columns: Array(repeating: GridItem(.fixed(34), spacing: 6), count: 10),
                                 alignment: .leading,
                                 spacing: 6
                             ) {
                                 ForEach(AgentAvatarPreset.allCases) { preset in
-                                    let isPicked = state.draftAgent.resolvedAvatarPreset == preset
+                                    let isPicked = currentRecipe == preset.recipe
                                     Button {
                                         state.draftAgent.avatarID = preset.rawValue
                                     } label: {
@@ -477,6 +523,10 @@ struct AgentsSettingsPane: View {
                                 }
                             }
                         }
+                    }
+
+                    if state.showAvatarCustomizer {
+                        modularAvatarStudio(currentRecipe: currentRecipe)
                     }
 
                     HStack(spacing: 10) {
@@ -567,6 +617,145 @@ struct AgentsSettingsPane: View {
                 ))
                 .font(.system(size: 12))
                 .toggleStyle(.checkbox)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func modularAvatarStudio(currentRecipe: OctopusAvatarRecipe) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 4) {
+                ForEach(AvatarPartTab.allCases) { tab in
+                    let isActive = state.activeAvatarTab == tab
+                    Button {
+                        state.activeAvatarTab = tab
+                    } label: {
+                        Text(tab.rawValue)
+                            .font(.system(size: 11.5, weight: isActive ? .semibold : .regular))
+                            .foregroundStyle(isActive ? .primary : .secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(isActive ? HarnessTheme.selectedRowFill : Color.clear)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+                Text("\(OctopusAvatarRecipe.totalCombinationCount / 10_000) 万种形态")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+            }
+
+            switch state.activeAvatarTab {
+            case .bodyColor:
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+                    ForEach(OctopusBodyColor.allCases) { color in
+                        let isSelected = currentRecipe.bodyColor == color
+                        let rgb = color.palette.top
+                        Button {
+                            var next = currentRecipe
+                            next.bodyColor = color
+                            state.draftAgent.avatarID = next.encodedID
+                        } label: {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(Color(red: rgb.r, green: rgb.g, blue: rgb.b))
+                                    .frame(width: 14, height: 14)
+                                    .overlay(
+                                        Circle().stroke(
+                                            Color(red: color.palette.outline.r, green: color.palette.outline.g, blue: color.palette.outline.b),
+                                            lineWidth: 1.5
+                                        )
+                                    )
+                                Text(color.displayName)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(isSelected ? .primary : .secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(isSelected ? HarnessTheme.selectedRowFill : HarnessTheme.subtleSurface.opacity(0.6))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(isSelected ? HarnessTheme.mintAccent : Color.clear, lineWidth: 1.2)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+            case .expression:
+                partPreviewGrid(items: OctopusExpression.allCases, label: \.displayName) { expr in
+                    var next = currentRecipe; next.expression = expr; return next
+                } isSelected: { $0 == currentRecipe.expression }
+
+            case .headwear:
+                partPreviewGrid(items: OctopusHeadwear.allCases, label: \.displayName) { hat in
+                    var next = currentRecipe; next.headwear = hat; return next
+                } isSelected: { $0 == currentRecipe.headwear }
+
+            case .eyewear:
+                partPreviewGrid(items: OctopusEyewear.allCases, label: \.displayName) { eye in
+                    var next = currentRecipe; next.eyewear = eye; return next
+                } isSelected: { $0 == currentRecipe.eyewear }
+
+            case .neckwear:
+                partPreviewGrid(items: OctopusNeckwear.allCases, label: \.displayName) { neck in
+                    var next = currentRecipe; next.neckwear = neck; return next
+                } isSelected: { $0 == currentRecipe.neckwear }
+
+            case .leftProp:
+                partPreviewGrid(items: OctopusLeftProp.allCases, label: \.displayName) { prop in
+                    var next = currentRecipe; next.leftProp = prop; return next
+                } isSelected: { $0 == currentRecipe.leftProp }
+
+            case .rightProp:
+                partPreviewGrid(items: OctopusRightProp.allCases, label: \.displayName) { prop in
+                    var next = currentRecipe; next.rightProp = prop; return next
+                } isSelected: { $0 == currentRecipe.rightProp }
+            }
+        }
+        .padding(10)
+        .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func partPreviewGrid<Item: Identifiable & Hashable>(
+        items: [Item],
+        label: KeyPath<Item, String>,
+        previewRecipe: @escaping (Item) -> OctopusAvatarRecipe,
+        isSelected: @escaping (Item) -> Bool
+    ) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
+            ForEach(items) { item in
+                let selected = isSelected(item)
+                let recipe = previewRecipe(item)
+                Button {
+                    state.draftAgent.avatarID = recipe.encodedID
+                } label: {
+                    VStack(spacing: 4) {
+                        AgentAvatarView(recipe: recipe, size: 32)
+                        Text(item[keyPath: label])
+                            .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
+                            .foregroundStyle(selected ? .primary : .secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(selected ? HarnessTheme.selectedRowFill : HarnessTheme.subtleSurface.opacity(0.6))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(selected ? HarnessTheme.mintAccent : Color.clear, lineWidth: 1.2)
+                    )
+                }
+                .buttonStyle(.plain)
             }
         }
     }

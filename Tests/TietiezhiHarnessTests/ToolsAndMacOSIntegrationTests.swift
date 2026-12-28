@@ -506,16 +506,33 @@ struct ToolsAndMacOSIntegrationTests {
         let builder = try #require(agents.first { $0.id == AgentProfile.defaultDeveloperID })
         #expect(builder.avatarID == "builder")
 
-        // Saving custom avatar choice persists across reopens and isn't overwritten by seedDefaults
+        // Saving custom modular octopus recipe (octo:v1:...) persists across reopens and isn't overwritten by seedDefaults
+        #expect(OctopusAvatarRecipe.totalCombinationCount == 750_000)
+        #expect(Set(AgentAvatarPreset.allCases.map(\.recipe)).count == 10)
+        for preset in AgentAvatarPreset.allCases {
+            #expect(OctopusAvatarRecipe(encodedID: preset.rawValue) == preset.recipe)
+            #expect(OctopusAvatarRecipe(encodedID: preset.recipe.encodedID) == preset.recipe)
+        }
+        #expect(OctopusAvatarRecipe(encodedID: "octo:v1:bad:recipe") == nil)
+
+        let customRecipe = OctopusAvatarRecipe(
+            bodyColor: .sakura,
+            expression: .wink,
+            headwear: .crown,
+            eyewear: .sunglasses,
+            neckwear: .scarf,
+            leftProp: .coffee,
+            rightProp: .codeCard
+        )
         var customBuilder = builder
-        customBuilder.avatarID = AgentAvatarPreset.astronaut.rawValue
+        customBuilder.avatarID = customRecipe.encodedID
         try await store.saveAgent(customBuilder)
         try await store.seedDefaults()
 
         let reopenedStore = try await HarnessStore.open(url: dbURL)
         let reloadedBuilder = try #require(try await reopenedStore.loadAgent(id: AgentProfile.defaultDeveloperID))
-        #expect(reloadedBuilder.avatarID == "astronaut")
-        #expect(reloadedBuilder.resolvedAvatarPreset == .astronaut)
+        #expect(reloadedBuilder.avatarID == customRecipe.encodedID)
+        #expect(reloadedBuilder.resolvedAvatarRecipe == customRecipe)
     }
 
     @Test("HarnessStore seedDefaults migrates legacy Build/Plan names and legacy tool IDs losslessly and idempotently")

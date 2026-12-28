@@ -266,7 +266,7 @@ private struct AutomationJobRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                AgentAvatarView(preset: agent?.resolvedAvatarPreset ?? .tietiezhi, size: 22)
+                AgentAvatarView(recipe: agent?.resolvedAvatarRecipe ?? AgentAvatarPreset.tietiezhi.recipe, size: 22)
                 Text(job.name)
                     .font(.system(size: 13.5, weight: .semibold))
                 Text(job.schedule.displayDescription)

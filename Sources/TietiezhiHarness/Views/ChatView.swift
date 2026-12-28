@@ -54,7 +54,7 @@ public struct ChatView: View {
                                 Spacer(minLength: 40)
 
                                 AgentAvatarView(agent: activeAgent, size: 74)
-                                    .id(activeAgent.resolvedAvatarPreset.rawValue)
+                                    .id(activeAgent.resolvedAvatarRecipe.encodedID)
 
                                 Text("今天想构建什么？")
                                     .font(.system(size: 24, weight: .medium))

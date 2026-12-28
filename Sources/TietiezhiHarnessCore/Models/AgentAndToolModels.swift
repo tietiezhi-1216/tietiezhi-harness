@@ -1,52 +1,5 @@
 import Foundation
 
-public enum AgentAvatarPreset: String, Sendable, Codable, Equatable, Hashable, CaseIterable, Identifiable {
-    case tietiezhi
-    case builder
-    case planner
-    case scout
-    case keeper
-    case courier
-    case scholar
-    case wizard
-    case guardian
-    case astronaut
-
-    public var id: String { rawValue }
-
-    public var resourceName: String { "avatar-\(rawValue)" }
-
-    public var displayName: String {
-        switch self {
-        case .tietiezhi: return "贴贴纸章鱼"
-        case .builder: return "工程章鱼"
-        case .planner: return "规划章鱼"
-        case .scout: return "侦察章鱼"
-        case .keeper: return "管家章鱼"
-        case .courier: return "信使章鱼"
-        case .scholar: return "学者章鱼"
-        case .wizard: return "灵感章鱼"
-        case .guardian: return "守望章鱼"
-        case .astronaut: return "星际章鱼"
-        }
-    }
-
-    public var fallbackSymbol: String {
-        switch self {
-        case .tietiezhi: return "sparkles"
-        case .builder: return "hammer"
-        case .planner: return "list.bullet.clipboard"
-        case .scout: return "safari"
-        case .keeper: return "tray.full"
-        case .courier: return "envelope"
-        case .scholar: return "book"
-        case .wizard: return "wand.and.stars"
-        case .guardian: return "shield"
-        case .astronaut: return "moon.stars"
-        }
-    }
-}
-
 public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable {
     public static let tietiezhiID = UUID(uuidString: "00000000-0000-4000-8000-000000000000")!
     public static let defaultDeveloperID = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
@@ -104,9 +57,13 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
     }
 
     public var resolvedAvatarPreset: AgentAvatarPreset {
-        if let raw = avatarID?.trimmingCharacters(in: .whitespacesAndNewlines),
-           let preset = AgentAvatarPreset(rawValue: raw) {
-            return preset
+        if let raw = avatarID?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            if let preset = AgentAvatarPreset(rawValue: raw) {
+                return preset
+            }
+            if let recipe = OctopusAvatarRecipe(encodedID: raw), let matched = recipe.presetMatch {
+                return matched
+            }
         }
         switch id {
         case Self.tietiezhiID: return .tietiezhi
@@ -117,6 +74,14 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
         case Self.courierID: return .courier
         default: return .wizard
         }
+    }
+
+    public var resolvedAvatarRecipe: OctopusAvatarRecipe {
+        if let raw = avatarID?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let parsed = OctopusAvatarRecipe(encodedID: raw) {
+            return parsed
+        }
+        return resolvedAvatarPreset.recipe
     }
 
     public static let builtInPresets: [AgentProfile] = {
