@@ -13,7 +13,10 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "TietiezhiHarness",
-            path: "Sources/TietiezhiHarness"
+            path: "Sources/TietiezhiHarness",
+            resources: [
+                .copy("Resources/Sounds"),
+            ]
         ),
     ]
 )
