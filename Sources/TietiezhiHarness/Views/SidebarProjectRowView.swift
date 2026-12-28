@@ -61,6 +61,7 @@ struct SidebarProjectRowView: View {
 
     @StateObject private var projectMenuAnchor = NativeMenuAnchorBox()
     @StateObject private var hoveredButton = LocalState<String?>(nil)
+    @StateObject private var isMenuOpen = LocalState<Bool>(false)
 
     private var projectConversations: [Conversation] {
         viewModel.conversations(for: project)
@@ -76,6 +77,10 @@ struct SidebarProjectRowView: View {
 
     private var isHeaderHovered: Bool {
         hoveredRowID == headerRowID
+    }
+
+    private var showHeaderActions: Bool {
+        isHeaderHovered || isMenuOpen.value
     }
 
     private var isConversationDropTargeted: Bool {
@@ -126,7 +131,8 @@ struct SidebarProjectRowView: View {
     }
 
     private var projectHeaderRow: some View {
-        HStack(spacing: 6) {
+        let isMoreHighlighted = hoveredButton.value == "more" || isMenuOpen.value
+        return HStack(spacing: 4) {
             Button {
                 if projectConversations.isEmpty {
                     viewModel.openDraftConversation(inProjectID: project.id, switchToChat: true)
@@ -152,13 +158,13 @@ struct SidebarProjectRowView: View {
                             .foregroundStyle(.tertiary)
                     }
 
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 2)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
-            if isHeaderHovered {
+            if showHeaderActions {
                 HStack(spacing: 2) {
                     Button {
                         presentProjectMoreMenu()
@@ -166,16 +172,22 @@ struct SidebarProjectRowView: View {
                         Image(systemName: "ellipsis")
                             .rotationEffect(.degrees(90))
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(hoveredButton.value == "more" ? .primary : .secondary)
-                            .frame(width: 20, height: 20)
+                            .foregroundStyle(isMoreHighlighted ? .primary : .secondary)
+                            .frame(width: 22, height: 22)
                             .background(
                                 Circle()
-                                    .fill(hoveredButton.value == "more" ? HarnessTheme.selectedRowFill : Color.clear)
+                                    .fill(isMoreHighlighted ? HarnessTheme.selectedRowFill : Color.clear)
                             )
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .onHover { hovering in hoveredButton.value = hovering ? "more" : nil }
+                    .onHover { hovering in
+                        if hovering {
+                            hoveredButton.value = "more"
+                        } else if hoveredButton.value == "more" {
+                            hoveredButton.value = nil
+                        }
+                    }
                     .background(NativeMenuAnchorView(box: projectMenuAnchor))
                     .help("项目操作")
 
@@ -185,7 +197,7 @@ struct SidebarProjectRowView: View {
                         Image(systemName: "plus")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(hoveredButton.value == "add" ? .primary : .secondary)
-                            .frame(width: 20, height: 20)
+                            .frame(width: 22, height: 22)
                             .background(
                                 Circle()
                                     .fill(hoveredButton.value == "add" ? HarnessTheme.selectedRowFill : Color.clear)
@@ -193,9 +205,16 @@ struct SidebarProjectRowView: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .onHover { hovering in hoveredButton.value = hovering ? "add" : nil }
+                    .onHover { hovering in
+                        if hovering {
+                            hoveredButton.value = "add"
+                        } else if hoveredButton.value == "add" {
+                            hoveredButton.value = nil
+                        }
+                    }
                     .help("在「\(project.name)」中新建对话")
                 }
+                .animation(.easeOut(duration: 0.12), value: hoveredButton.value)
             } else if project.isPinned {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 9))
@@ -203,18 +222,24 @@ struct SidebarProjectRowView: View {
                     .padding(.trailing, 2)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.leading, 8)
+        .padding(.trailing, showHeaderActions ? 4 : 8)
         .frame(height: 30)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isHeaderHovered ? HarnessTheme.hoverRowFill : Color.clear)
+                .fill(showHeaderActions ? HarnessTheme.hoverRowFill : Color.clear)
         )
         .contentShape(Rectangle())
         .onHover { hovering in
             if hovering {
                 hoveredRowID = headerRowID
-            } else if hoveredRowID == headerRowID {
-                hoveredRowID = nil
+            } else {
+                if hoveredRowID == headerRowID {
+                    hoveredRowID = nil
+                }
+                if !isMenuOpen.value {
+                    hoveredButton.value = nil
+                }
             }
         }
         .onDrag {
@@ -251,6 +276,11 @@ struct SidebarProjectRowView: View {
 
     private func presentProjectMoreMenu() {
         guard let anchorView = projectMenuAnchor.anchorView else { return }
+        isMenuOpen.value = true
+        defer {
+            isMenuOpen.value = false
+            hoveredButton.value = nil
+        }
         let dispatcher = MenuActionDispatcher()
         let menu = NSMenu(title: "项目操作")
         menu.autoenablesItems = false

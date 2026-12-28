@@ -19,6 +19,7 @@ struct SidebarConversationRowView: View {
 
     @StateObject private var menuAnchor = NativeMenuAnchorBox()
     @StateObject private var hoveredButton = LocalState<String?>(nil)
+    @StateObject private var isMenuOpen = LocalState<Bool>(false)
 
     private var isSelected: Bool {
         !viewModel.isShowingAutomations && viewModel.selectedConversationID == conversation.id
@@ -44,12 +45,17 @@ struct SidebarConversationRowView: View {
         hoveredRowID == rowID
     }
 
+    private var showActions: Bool {
+        isHovered || isMenuOpen.value
+    }
+
     private var isDraggingThis: Bool {
         dragCoordinator.draggingConversationID == conversation.id
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        let isMoreHighlighted = hoveredButton.value == "more" || isMenuOpen.value
+        HStack(spacing: 4) {
             Button {
                 Task { await viewModel.selectConversation(conversation.id) }
             } label: {
@@ -69,13 +75,13 @@ struct SidebarConversationRowView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
 
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 2)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
-            if isHovered {
+            if showActions {
                 HStack(spacing: 2) {
                     Button {
                         withAnimation(.easeInOut(duration: 0.16)) {
@@ -93,7 +99,13 @@ struct SidebarConversationRowView: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .onHover { hovering in hoveredButton.value = hovering ? "archive" : nil }
+                    .onHover { hovering in
+                        if hovering {
+                            hoveredButton.value = "archive"
+                        } else if hoveredButton.value == "archive" {
+                            hoveredButton.value = nil
+                        }
+                    }
                     .help(isArchived ? "取消归档" : "归档对话")
 
                     Button {
@@ -102,19 +114,26 @@ struct SidebarConversationRowView: View {
                         Image(systemName: "ellipsis")
                             .rotationEffect(.degrees(90))
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(hoveredButton.value == "more" ? .primary : .secondary)
+                            .foregroundStyle(isMoreHighlighted ? .primary : .secondary)
                             .frame(width: 22, height: 22)
                             .background(
                                 Circle()
-                                    .fill(hoveredButton.value == "more" ? HarnessTheme.selectedRowFill : Color.clear)
+                                    .fill(isMoreHighlighted ? HarnessTheme.selectedRowFill : Color.clear)
                             )
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .onHover { hovering in hoveredButton.value = hovering ? "more" : nil }
+                    .onHover { hovering in
+                        if hovering {
+                            hoveredButton.value = "more"
+                        } else if hoveredButton.value == "more" {
+                            hoveredButton.value = nil
+                        }
+                    }
                     .background(NativeMenuAnchorView(box: menuAnchor))
                     .help("更多操作")
                 }
+                .animation(.easeOut(duration: 0.12), value: hoveredButton.value)
             } else {
                 HStack(spacing: 5) {
                     if isPinned {
@@ -134,14 +153,15 @@ struct SidebarConversationRowView: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.leading, 10)
+        .padding(.trailing, showActions ? 4 : 8)
         .frame(height: 30)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(
                     isSelected
                         ? HarnessTheme.selectedRowFill
-                        : (isHovered ? HarnessTheme.hoverRowFill : Color.clear)
+                        : (showActions ? HarnessTheme.hoverRowFill : Color.clear)
                 )
         )
         .padding(.leading, indented ? 14 : 0)
@@ -150,8 +170,13 @@ struct SidebarConversationRowView: View {
         .onHover { hovering in
             if hovering {
                 hoveredRowID = rowID
-            } else if hoveredRowID == rowID {
-                hoveredRowID = nil
+            } else {
+                if hoveredRowID == rowID {
+                    hoveredRowID = nil
+                }
+                if !isMenuOpen.value {
+                    hoveredButton.value = nil
+                }
             }
         }
         .onDrag {
@@ -196,6 +221,11 @@ struct SidebarConversationRowView: View {
 
     private func presentMoreMenu() {
         guard let anchorView = menuAnchor.anchorView else { return }
+        isMenuOpen.value = true
+        defer {
+            isMenuOpen.value = false
+            hoveredButton.value = nil
+        }
         let dispatcher = MenuActionDispatcher()
         let menu = NSMenu(title: "对话操作")
         menu.autoenablesItems = false

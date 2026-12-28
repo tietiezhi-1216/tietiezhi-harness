@@ -165,46 +165,49 @@ public struct WorkspaceSidebarView: View {
 
                 Spacer()
 
-                Button(action: onRequestCreateProject) {
-                    Image(systemName: "folder.badge.plus")
-                        .font(.system(size: 12.5, weight: .regular))
-                        .foregroundStyle(ui.hoveredRowID == "projects-add" ? .primary : .secondary)
-                        .frame(width: 22, height: 22)
-                        .background(
-                            Circle()
-                                .fill(ui.hoveredRowID == "projects-add" ? HarnessTheme.hoverRowFill : Color.clear)
-                        )
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in ui.hoveredRowID = hovering ? "projects-add" : nil }
-                .opacity(ui.isProjectsHeaderHovered ? 1 : 0)
-                .allowsHitTesting(ui.isProjectsHeaderHovered)
-                .animation(.easeInOut(duration: 0.14), value: ui.isProjectsHeaderHovered)
-                .help("创建新项目")
+                HStack(spacing: 2) {
+                    Button(action: onRequestCreateProject) {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.system(size: 12.5, weight: .regular))
+                            .foregroundStyle(ui.hoveredRowID == "projects-add" ? .primary : .secondary)
+                            .frame(width: 22, height: 22)
+                            .background(
+                                Circle()
+                                    .fill(ui.hoveredRowID == "projects-add" ? HarnessTheme.hoverRowFill : Color.clear)
+                            )
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in ui.hoveredRowID = hovering ? "projects-add" : nil }
+                    .opacity(ui.isProjectsHeaderHovered ? 1 : 0)
+                    .allowsHitTesting(ui.isProjectsHeaderHovered)
+                    .animation(.easeInOut(duration: 0.14), value: ui.isProjectsHeaderHovered)
+                    .help("创建新项目")
 
-                Button {
-                    presentCustomizeSidebarMenu()
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(viewModel.projectFilter != .all ? HarnessTheme.mintAccent : (customizeAnchor.isHovered ? .primary : .secondary))
-                        .frame(width: 22, height: 22)
-                        .background(
-                            Circle()
-                                .fill(customizeAnchor.isHovered ? HarnessTheme.hoverRowFill : Color.clear)
-                        )
-                        .contentShape(Circle())
+                    Button {
+                        presentCustomizeSidebarMenu()
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(viewModel.projectFilter != .all ? HarnessTheme.mintAccent : (customizeAnchor.isHovered ? .primary : .secondary))
+                            .frame(width: 22, height: 22)
+                            .background(
+                                Circle()
+                                    .fill(customizeAnchor.isHovered ? HarnessTheme.hoverRowFill : Color.clear)
+                            )
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in customizeAnchor.isHovered = hovering }
+                    .background(NativeMenuAnchorView(box: customizeAnchor))
+                    .opacity(showCustomize ? 1 : 0)
+                    .allowsHitTesting(showCustomize)
+                    .animation(.easeInOut(duration: 0.14), value: showCustomize)
+                    .help("自定义边栏：切换样式、排序、筛选与折叠")
                 }
-                .buttonStyle(.plain)
-                .onHover { hovering in customizeAnchor.isHovered = hovering }
-                .background(NativeMenuAnchorView(box: customizeAnchor))
-                .opacity(showCustomize ? 1 : 0)
-                .allowsHitTesting(showCustomize)
-                .animation(.easeInOut(duration: 0.14), value: showCustomize)
-                .help("自定义边栏：切换样式、排序、筛选与折叠")
             }
-            .padding(.horizontal, 8)
+            .padding(.leading, 8)
+            .padding(.trailing, 4)
             .frame(height: 26)
             .contentShape(Rectangle())
             .onHover { hovering in ui.isProjectsHeaderHovered = hovering }
@@ -295,7 +298,8 @@ public struct WorkspaceSidebarView: View {
                 .animation(.easeInOut(duration: 0.14), value: ui.isStandaloneHeaderHovered)
                 .help("新建独立对话")
             }
-            .padding(.horizontal, 8)
+            .padding(.leading, 8)
+            .padding(.trailing, 4)
             .frame(height: 26)
             .contentShape(Rectangle())
             .onHover { hovering in ui.isStandaloneHeaderHovered = hovering }
