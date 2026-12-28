@@ -55,7 +55,8 @@ public struct MainWorkspaceView: View {
                 rightInspectorMode: viewModel.rightInspectorMode,
                 isWideRightPanel: isWideRightPanel,
                 rightTreeWidth: layoutState.rightTreeWidth,
-                rightWideWidth: layoutState.rightWideWidth
+                rightWideWidth: layoutState.rightWideWidth,
+                isRightPanelExpanded: layoutState.isRightPanelExpanded
             )
 
             ZStack(alignment: .topLeading) {
@@ -139,6 +140,7 @@ public struct MainWorkspaceView: View {
                                 RightPanelResizeHandle(
                                     currentWidth: { m.rightW },
                                     onUpdateWidth: { newWidth in
+                                        layoutState.isRightPanelExpanded = false
                                         let clamped = max(min(m.rightMinW, m.rightCap), min(m.rightCap, newWidth))
                                         if isWideRightPanel {
                                             layoutState.rightWideWidth = clamped

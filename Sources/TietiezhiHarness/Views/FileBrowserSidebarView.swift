@@ -20,14 +20,18 @@ private final class FileBrowserState: ObservableObject {
     @Published var rootEntries: [FileNodeItem] = []
     @Published var childrenByPath: [String: [FileNodeItem]] = [:]
     @Published var expandedPaths: Set<String> = []
+    @Published var filteredEntries: [FileNodeItem] = []
     @Published var hoveredPath: String?
     @Published var isLoading = false
 }
 
-/// Clean embeddable project folder tree designed to expand directly inside the unified left sidebar.
+/// Clean embeddable project folder tree with VS Code Material Icon Theme folder icons,
+/// instant recursive filename filtering (`filterQuery`), and manual refresh (`refreshToken`).
 public struct FileBrowserSidebarView: View {
     public let workspacePath: String
     public var selectedPath: String?
+    public var filterQuery: String
+    public var refreshToken: UUID
     public let onSelectFile: (String) -> Void
 
     @StateObject private var state = FileBrowserState()
@@ -36,15 +40,45 @@ public struct FileBrowserSidebarView: View {
         ".git", ".build", "node_modules", ".worktrees", "DerivedData", ".swiftpm"
     ]
 
-    public init(workspacePath: String, selectedPath: String? = nil, onSelectFile: @escaping (String) -> Void) {
+    public init(
+        workspacePath: String,
+        selectedPath: String? = nil,
+        filterQuery: String = "",
+        refreshToken: UUID = UUID(),
+        onSelectFile: @escaping (String) -> Void
+    ) {
         self.workspacePath = workspacePath
         self.selectedPath = selectedPath
+        self.filterQuery = filterQuery
+        self.refreshToken = refreshToken
         self.onSelectFile = onSelectFile
+    }
+
+    private var trimmedQuery: String {
+        filterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            if state.isLoading && state.rootEntries.isEmpty {
+            if !trimmedQuery.isEmpty {
+                if state.filteredEntries.isEmpty {
+                    Text("无匹配文件")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(HarnessTheme.tertiaryText)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                } else {
+                    ForEach(state.filteredEntries) { entry in
+                        FilteredFileResultRow(
+                            item: entry,
+                            workspaceRoot: workspacePath,
+                            isSelected: !entry.isDirectory && selectedPath == entry.path,
+                            hoveredPath: $state.hoveredPath,
+                            onSelectFile: onSelectFile
+                        )
+                    }
+                }
+            } else if state.isLoading && state.rootEntries.isEmpty {
                 HStack(spacing: 6) {
                     ProgressView().scaleEffect(0.5)
                     Text("读取目录中…")
@@ -74,8 +108,11 @@ public struct FileBrowserSidebarView: View {
                 }
             }
         }
-        .task(id: workspacePath) {
+        .task(id: "\(workspacePath)|\(refreshToken.uuidString)") {
             await reloadRoot()
+        }
+        .task(id: "\(workspacePath)|\(refreshToken.uuidString)|\(trimmedQuery)") {
+            await updateFilterResults()
         }
     }
 
@@ -89,6 +126,20 @@ public struct FileBrowserSidebarView: View {
         state.childrenByPath = [:]
         state.expandedPaths = []
         state.isLoading = false
+    }
+
+    private func updateFilterResults() async {
+        let query = trimmedQuery
+        guard !query.isEmpty else {
+            state.filteredEntries = []
+            return
+        }
+        let root = workspacePath
+        let matches = await Task.detached(priority: .userInitiated) {
+            Self.searchMatches(in: root, query: query, limit: 200)
+        }.value
+        guard !Task.isCancelled else { return }
+        state.filteredEntries = matches
     }
 
     private func toggleDirectory(_ item: FileNodeItem) {
@@ -135,6 +186,93 @@ public struct FileBrowserSidebarView: View {
             }
             return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
         }
+    }
+
+    private nonisolated static func searchMatches(in rootPath: String, query: String, limit: Int) -> [FileNodeItem] {
+        let lowerQuery = query.lowercased()
+        let rootURL = URL(fileURLWithPath: rootPath)
+        guard let enumerator = FileManager.default.enumerator(
+            at: rootURL,
+            includingPropertiesForKeys: [.isDirectoryKey, .nameKey],
+            options: [.skipsPackageDescendants]
+        ) else {
+            return []
+        }
+
+        var results: [FileNodeItem] = []
+        while let fileURL = enumerator.nextObject() as? URL {
+            let name = fileURL.lastPathComponent
+            let isDir = (try? fileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            if isDir && skippedDirectories.contains(name) {
+                enumerator.skipDescendants()
+                continue
+            }
+            if name == ".git" || name == ".DS_Store" { continue }
+            if !isDir && name.lowercased().contains(lowerQuery) {
+                results.append(FileNodeItem(path: fileURL.path, name: name, isDirectory: false))
+                if results.count >= limit { break }
+            }
+        }
+        return results.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
+private struct FilteredFileResultRow: View {
+    let item: FileNodeItem
+    let workspaceRoot: String
+    let isSelected: Bool
+    @Binding var hoveredPath: String?
+    let onSelectFile: (String) -> Void
+
+    private var relativeParent: String {
+        let parent = URL(fileURLWithPath: item.path).deletingLastPathComponent().path
+        let prefix = workspaceRoot.hasSuffix("/") ? workspaceRoot : workspaceRoot + "/"
+        if parent == workspaceRoot { return "" }
+        if parent.hasPrefix(prefix) { return String(parent.dropFirst(prefix.count)) }
+        return URL(fileURLWithPath: parent).lastPathComponent
+    }
+
+    var body: some View {
+        let isHovered = hoveredPath == item.path
+        let icon = fileRowIconInfo(for: item.name)
+        Button {
+            onSelectFile(item.path)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon.symbol)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(icon.color)
+                    .frame(width: 14)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.name)
+                        .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+                        .foregroundStyle(isSelected ? HarnessTheme.primaryText : HarnessTheme.secondaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if !relativeParent.isEmpty {
+                        Text(relativeParent)
+                            .font(.system(size: 10))
+                            .foregroundStyle(HarnessTheme.tertiaryText)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4.5)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? HarnessTheme.selectedRowFill
+                            : (isHovered ? HarnessTheme.hoverRowFill : Color.clear)
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+        .onHover { hovering in hoveredPath = hovering ? item.path : nil }
     }
 }
 
@@ -215,14 +353,15 @@ private struct FileTreeRow: View {
                     }
                 }
             } else {
+                let icon = fileRowIconInfo(for: item.name)
                 Button {
                     onSelectFile(item.path)
                 } label: {
                     HStack(spacing: 6) {
                         Spacer().frame(width: 10)
-                        Image(systemName: iconInfo(for: item.name).symbol)
+                        Image(systemName: icon.symbol)
                             .font(.system(size: 11.5))
-                            .foregroundStyle(iconInfo(for: item.name).color)
+                            .foregroundStyle(icon.color)
                         Text(item.name)
                             .font(.system(size: 12, weight: isSelected ? .medium : .regular))
                             .foregroundStyle(isSelected ? HarnessTheme.primaryText : HarnessTheme.secondaryText)
@@ -248,15 +387,15 @@ private struct FileTreeRow: View {
             }
         }
     }
+}
 
-    private func iconInfo(for fileName: String) -> (symbol: String, color: Color) {
-        let ext = (fileName as NSString).pathExtension.lowercased()
-        switch ext {
-        case "swift": return ("swift", Color.orange.opacity(0.85))
-        case "md", "markdown": return ("doc.richtext", Color.blue.opacity(0.75))
-        case "json", "plist", "yml", "yaml": return ("curlybraces", Color.yellow.opacity(0.8))
-        case "sh", "zsh", "py": return ("terminal", HarnessTheme.mintAccent)
-        default: return ("doc.text", HarnessTheme.secondaryText)
-        }
+private func fileRowIconInfo(for fileName: String) -> (symbol: String, color: Color) {
+    let ext = (fileName as NSString).pathExtension.lowercased()
+    switch ext {
+    case "swift": return ("swift", Color.orange.opacity(0.85))
+    case "md", "markdown": return ("doc.richtext", Color.blue.opacity(0.75))
+    case "json", "plist", "yml", "yaml": return ("curlybraces", Color.yellow.opacity(0.8))
+    case "sh", "zsh", "py": return ("terminal", HarnessTheme.mintAccent)
+    default: return ("doc.text", HarnessTheme.secondaryText)
     }
 }

@@ -34,9 +34,97 @@ public struct BrowserView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            // Clearance for the unified 52pt browser navigation & URL bar in `UnifiedWorkspaceTitlebarRow`.
+            // Clearance for the unified 52pt browser tab bar in `UnifiedWorkspaceTitlebarRow`.
             // Use 53pt (52pt + 1pt) so macOS 26 `HostingScrollView` stays below the titlebar safe-area edge.
             Color.clear.frame(height: 53)
+
+            // Full-width browser navigation & address bar inside the Browser tab
+            HStack(spacing: 4) {
+                Button {
+                    viewModel.browserCommandToken = (UUID(), .back)
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                .disabled(!hasActiveURL || !viewModel.browserCanGoBack)
+                .opacity(hasActiveURL && viewModel.browserCanGoBack ? 1 : 0.35)
+
+                Button {
+                    viewModel.browserCommandToken = (UUID(), .forward)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                .disabled(!hasActiveURL || !viewModel.browserCanGoForward)
+                .opacity(hasActiveURL && viewModel.browserCanGoForward ? 1 : 0.35)
+
+                Button {
+                    let configuredHome = viewModel.generalPreferences.defaultBrowserURL.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if configuredHome.isEmpty {
+                        viewModel.browserURLString = ""
+                        viewModel.browserAddressDraft = ""
+                        viewModel.browserIsLoading = false
+                    } else {
+                        viewModel.navigateBrowser(to: configuredHome)
+                    }
+                } label: {
+                    Image(systemName: "house")
+                        .font(.system(size: 11.5))
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                .help("返回起始页")
+
+                if hasActiveURL {
+                    Button {
+                        viewModel.browserCommandToken = (UUID(), .reload)
+                    } label: {
+                        Image(systemName: viewModel.browserIsLoading ? "xmark" : "arrow.clockwise")
+                            .font(.system(size: 11))
+                            .frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                }
+
+                HStack(spacing: 6) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                    TextField("输入网址、localhost:端口 或关键词…", text: $viewModel.browserAddressDraft)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .onSubmit { viewModel.navigateBrowser(to: viewModel.browserAddressDraft) }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(HarnessTheme.subtleSurface)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
+                )
+
+                if hasActiveURL {
+                    Button {
+                        viewModel.browserCaptureRequestID = UUID()
+                    } label: {
+                        Image(systemName: "text.bubble")
+                            .font(.system(size: 12))
+                            .frame(width: 26, height: 26)
+                    }
+                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                    .help("将当前网页标题、URL 与选中文本发送到对话输入框")
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(HarnessTheme.subtleSurface.opacity(0.35))
 
             if hasActiveURL && viewModel.browserIsLoading {
                 ProgressView(value: viewModel.browserProgress)

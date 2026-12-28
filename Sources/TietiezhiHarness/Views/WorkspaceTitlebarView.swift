@@ -5,11 +5,16 @@ import TietiezhiHarnessCore
 @MainActor
 public final class WorkspaceLayoutState: ObservableObject {
     @Published public var totalWidth: CGFloat = 1260
-    @Published public var rightTreeWidth: CGFloat = 280
-    @Published public var rightWideWidth: CGFloat = 480
+    @Published public var rightTreeWidth: CGFloat = 300
+    @Published public var rightWideWidth: CGFloat = 680
+    @Published public var fileTreeSidebarWidth: CGFloat = 216
+    @Published public var isRightPanelExpanded = false
+    public var savedRightWideWidthBeforeExpand: CGFloat = 680
     @Published public var terminalHeight: CGFloat = 240
     @Published public var isFullScreen: Bool
     @Published public var isFileTreeVisibleWhenEditing = true
+    @Published public var fileTreeFilterQuery = ""
+    @Published public var fileTreeRefreshToken = UUID()
 
     public init(initiallyFullScreen: Bool = false) {
         self.isFullScreen = initiallyFullScreen
@@ -35,22 +40,25 @@ struct WorkspaceColumnMetrics {
         rightInspectorMode: RightInspectorMode?,
         isWideRightPanel: Bool,
         rightTreeWidth: CGFloat,
-        rightWideWidth: CGFloat
+        rightWideWidth: CGFloat,
+        isRightPanelExpanded: Bool = false
     ) -> WorkspaceColumnMetrics {
         let totalWidth = max(1, rawWidth)
         let hasSidebar = sidebarMotion.displayedWidth > 0.5
         let hasRight = rightInspectorMode != nil
         let dividerCount: CGFloat = (hasSidebar ? 1 : 0) + (hasRight ? 1 : 0)
-        let minCenterWidth: CGFloat = 340
-        let rightMinW: CGFloat = hasRight ? (isWideRightPanel ? 360 : 260) : 0
+        let minCenterWidth: CGFloat = 280
+        let rightMinW: CGFloat = hasRight ? (isWideRightPanel ? 360 : 240) : 0
         let maxAllowedSidebarW = max(0, totalWidth - dividerCount - minCenterWidth - rightMinW)
         let sidebarW: CGFloat = hasSidebar ? min(sidebarMotion.displayedWidth, maxAllowedSidebarW) : 0
         let sidebarInnerW: CGFloat = sidebarW >= sidebarMotion.minWidth ? sidebarW : sidebarMotion.innerLayoutWidth
         let maxAllowedRightW = max(0, totalWidth - dividerCount - minCenterWidth - sidebarW)
-        let rightCap = min(isWideRightPanel ? 720 : 440, maxAllowedRightW)
+        let rightCap = max(min(rightMinW, maxAllowedRightW), maxAllowedRightW)
         let rightW: CGFloat
         if hasRight {
-            let preferred = isWideRightPanel ? rightWideWidth : rightTreeWidth
+            let preferred = isRightPanelExpanded
+                ? rightCap
+                : (isWideRightPanel ? rightWideWidth : rightTreeWidth)
             rightW = max(min(rightMinW, rightCap), min(rightCap, preferred))
         } else {
             rightW = 0
@@ -132,7 +140,8 @@ struct UnifiedWorkspaceTitlebarRow: View {
             rightInspectorMode: viewModel.rightInspectorMode,
             isWideRightPanel: isWideRightPanel,
             rightTreeWidth: layoutState.rightTreeWidth,
-            rightWideWidth: layoutState.rightWideWidth
+            rightWideWidth: layoutState.rightWideWidth,
+            isRightPanelExpanded: layoutState.isRightPanelExpanded
         )
         let barStart = barStartX
         let barEnd = max(barStart, m.totalWidth - barEndInset)
@@ -329,146 +338,13 @@ struct UnifiedWorkspaceTitlebarRow: View {
         .padding(.trailing, trailingPad)
     }
 
-    @ViewBuilder
     private var rightHeaderSlot: some View {
-        let trailingPad: CGFloat = layoutState.isFullScreen ? 12 : 0
-        switch viewModel.rightInspectorMode ?? .files {
-        case .files:
-            HStack(spacing: 6) {
-                MaterialFolderIcon(isOpen: true, size: 15, folderName: workspaceBasename, isRoot: true, useSemanticColor: true)
-                Text(workspaceBasename)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(HarnessTheme.primaryText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                Button {
-                    if let project = viewModel.activeProject, !viewModel.isActiveConversationStandalone {
-                        viewModel.addFolderToProject(project.id)
-                    } else {
-                        viewModel.chooseWorkspaceFolder()
-                    }
-                } label: {
-                    Image(systemName: "folder.badge.plus")
-                        .font(.system(size: 12))
-                        .foregroundStyle(HarnessTheme.secondaryText)
-                }
-                .buttonStyle(HarnessGhostButtonStyle())
-                .help(viewModel.activeProject != nil ? "向当前工作区添加文件夹" : "切换项目目录")
-
-                Spacer(minLength: 4)
-
-                if hasOpenFile {
-                    Button {
-                        layoutState.isFileTreeVisibleWhenEditing.toggle()
-                    } label: {
-                        Image(systemName: "sidebar.right")
-                            .font(.system(size: 12))
-                            .foregroundStyle(
-                                layoutState.isFileTreeVisibleWhenEditing
-                                    ? HarnessTheme.mintAccent
-                                    : HarnessTheme.secondaryText
-                            )
-                    }
-                    .buttonStyle(HarnessGhostButtonStyle())
-                    .help(layoutState.isFileTreeVisibleWhenEditing ? "隐藏右侧目录树" : "显示右侧目录树")
-
-                    Rectangle()
-                        .fill(HarnessTheme.hairlineBorder)
-                        .frame(width: 1, height: 14)
-                        .padding(.horizontal, 2)
-                }
-
-                WorkspaceTopActionButtons(viewModel: viewModel)
-            }
-            .padding(.leading, 12)
-            .padding(.trailing, trailingPad)
-
-        case .browser:
-            HStack(spacing: 4) {
-                Button {
-                    viewModel.browserCommandToken = (UUID(), .back)
-                } label: {
-                    Image(systemName: "chevron.left")
-                }
-                .buttonStyle(HarnessGhostButtonStyle())
-                .disabled(!hasActiveBrowserURL || !viewModel.browserCanGoBack)
-                .opacity(hasActiveBrowserURL && viewModel.browserCanGoBack ? 1 : 0.35)
-
-                Button {
-                    viewModel.browserCommandToken = (UUID(), .forward)
-                } label: {
-                    Image(systemName: "chevron.right")
-                }
-                .buttonStyle(HarnessGhostButtonStyle())
-                .disabled(!hasActiveBrowserURL || !viewModel.browserCanGoForward)
-                .opacity(hasActiveBrowserURL && viewModel.browserCanGoForward ? 1 : 0.35)
-
-                Button {
-                    let configuredHome = viewModel.generalPreferences.defaultBrowserURL.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if configuredHome.isEmpty {
-                        viewModel.browserURLString = ""
-                        viewModel.browserAddressDraft = ""
-                        viewModel.browserIsLoading = false
-                    } else {
-                        viewModel.navigateBrowser(to: configuredHome)
-                    }
-                } label: {
-                    Image(systemName: "house")
-                        .font(.system(size: 11.5))
-                }
-                .buttonStyle(HarnessGhostButtonStyle())
-                .help("返回起始页")
-
-                if hasActiveBrowserURL {
-                    Button {
-                        viewModel.browserCommandToken = (UUID(), .reload)
-                    } label: {
-                        Image(systemName: viewModel.browserIsLoading ? "xmark" : "arrow.clockwise")
-                    }
-                    .buttonStyle(HarnessGhostButtonStyle())
-                }
-
-                HStack(spacing: 6) {
-                    Image(systemName: "globe")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                    TextField("输入网址、localhost:端口 或关键词…", text: $viewModel.browserAddressDraft)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12))
-                        .onSubmit { viewModel.navigateBrowser(to: viewModel.browserAddressDraft) }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(HarnessTheme.subtleSurface)
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
-                )
-
-                if hasActiveBrowserURL {
-                    Button {
-                        viewModel.browserCaptureRequestID = UUID()
-                    } label: {
-                        Image(systemName: "text.bubble")
-                            .font(.system(size: 12))
-                    }
-                    .buttonStyle(HarnessGhostButtonStyle())
-                    .help("将当前网页标题、URL 与选中文本发送到对话输入框")
-                }
-
-                Rectangle()
-                    .fill(HarnessTheme.hairlineBorder)
-                    .frame(width: 1, height: 14)
-                    .padding(.horizontal, 4)
-
-                WorkspaceTopActionButtons(viewModel: viewModel)
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, trailingPad)
-        }
+        RightWorkspaceTabBar(
+            viewModel: viewModel,
+            sidebarMotion: sidebarMotion,
+            layoutState: layoutState,
+            workspaceBasename: workspaceBasename,
+            hasOpenFile: hasOpenFile
+        )
     }
 }

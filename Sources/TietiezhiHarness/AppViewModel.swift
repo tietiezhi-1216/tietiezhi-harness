@@ -31,16 +31,6 @@ public enum SettingsTab: Hashable {
 }
 public enum BrowserNavAction: Equatable { case load(String), back, forward, reload }
 
-public struct OpenFileTab: Identifiable, Equatable {
-    public let id: UUID, path: String
-    public var title: String { URL(fileURLWithPath: path).lastPathComponent }
-    public var content: String, savedContent: String, blockedReason: String?
-    public var isDirty: Bool { blockedReason == nil && content != savedContent }
-    public init(id: UUID = UUID(), path: String, content: String, blockedReason: String? = nil) {
-        self.id = id; self.path = path; self.content = content; self.savedContent = content; self.blockedReason = blockedReason
-    }
-}
-
 @MainActor
 @Observable
 public final class AppViewModel {
@@ -110,6 +100,7 @@ public final class AppViewModel {
     public var isSettingsPresented = false
     public var isSidebarVisible = true
     public var rightInspectorMode: RightInspectorMode?
+    public var isBrowserTabOpen = false
     public var isShowingAutomations = false
     public var isTerminalDrawerVisible = false
     public var isSearchPopoverPresented = false
@@ -517,8 +508,10 @@ public final class AppViewModel {
     public func toggleRightInspector(_ mode: RightInspectorMode) {
         if rightInspectorMode == mode {
             rightInspectorMode = nil
+            if mode == .browser { isBrowserTabOpen = false }
             activeDetailTab = isShowingAutomations ? .automations : .chat
         } else {
+            if mode == .browser { isBrowserTabOpen = true }
             rightInspectorMode = mode
             activeDetailTab = (mode == .files) ? .editor : .browser
         }
