@@ -25,9 +25,16 @@ public struct CompactionResult: Sendable, Equatable {
 public struct ConversationCompactor: Sendable {
     public init() {}
 
-    /// Estimates context tokens using ONLY uncompacted messages (`!isCompacted`) plus `summary`.
-    public static func estimateTokens(messages: [ChatMessage], summary: String?) -> Int {
+    /// Estimates context tokens using ONLY uncompacted messages (`!isCompacted`) plus `summary` and optional `systemPrompt`.
+    public static func estimateTokens(
+        messages: [ChatMessage],
+        summary: String?,
+        systemPrompt: String? = nil
+    ) -> Int {
         var total = 0
+        if let systemPrompt, !systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            total += max(1, systemPrompt.utf8.count / 3)
+        }
         if let summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             total += max(1, summary.utf8.count / 3)
         }
@@ -35,6 +42,34 @@ public struct ConversationCompactor: Sendable {
             total += estimateMessageTokens(message)
         }
         return total
+    }
+
+    /// Computes real current context occupancy:
+    /// - Anchors on the latest uncompacted message with API-reported `usage` (`inputTokens + outputTokens`),
+    ///   which accurately includes system prompt, gateway-injected skills, tool schemas, and prior history,
+    ///   then adds estimated tokens for any subsequent uncompacted messages and live streaming delta.
+    /// - Falls back to character-based estimation (including `systemPrompt` and `summary`) when no API usage is recorded yet.
+    public static func currentContextTokens(
+        messages: [ChatMessage],
+        summary: String?,
+        systemPrompt: String? = nil,
+        liveBytes: Int = 0
+    ) -> Int {
+        let uncompacted = messages.filter { !$0.isCompacted }
+        let liveDelta = liveBytes > 0 ? max(1, liveBytes / 3) : 0
+
+        if let lastIdx = uncompacted.lastIndex(where: { ($0.usage?.inputTokens ?? 0) > 0 }),
+           let usage = uncompacted[lastIdx].usage {
+            var total = usage.inputTokens + usage.outputTokens
+            if lastIdx + 1 < uncompacted.count {
+                for msg in uncompacted[(lastIdx + 1)...] {
+                    total += estimateMessageTokens(msg)
+                }
+            }
+            return total + liveDelta
+        }
+
+        return estimateTokens(messages: uncompacted, summary: summary, systemPrompt: systemPrompt) + liveDelta
     }
 
     public static func estimateMessageTokens(_ message: ChatMessage) -> Int {
@@ -60,7 +95,7 @@ public struct ConversationCompactor: Sendable {
         keepRecentCount: Int = 6
     ) async throws -> CompactionResult {
         let uncompacted = messages.filter { !$0.isCompacted }
-        let estimatedBefore = Self.estimateTokens(messages: uncompacted, summary: conversation.compactedSummary)
+        let estimatedBefore = Self.currentContextTokens(messages: uncompacted, summary: conversation.compactedSummary)
         let threshold = Int(Double(max(1, model.contextWindow)) * agent.compactionThresholdRatio)
 
         guard estimatedBefore >= threshold else {

@@ -406,4 +406,48 @@ struct RuntimeAndCompactionTests {
         let runnerEvents = await recorder.all()
         #expect(!runnerEvents.contains { if case .compacted = $0 { return true }; return false })
     }
+
+    @Test("ConversationCompactor.currentContextTokens anchors on API usage and includes systemPrompt fallback")
+    func testCurrentContextTokensCalculation() {
+        let convID = UUID()
+        let u1 = ChatMessage(conversationID: convID, sequence: 1, role: .user, content: "hi")
+        let a1 = ChatMessage(
+            conversationID: convID,
+            sequence: 2,
+            role: .assistant,
+            content: "你好。",
+            usage: TokenUsage(inputTokens: 31_700, outputTokens: 243, reasoningTokens: 105)
+        )
+
+        // Anchors on real API-reported inputTokens + outputTokens (includes system prompt & tools)
+        let anchored = ConversationCompactor.currentContextTokens(
+            messages: [u1, a1],
+            summary: nil,
+            systemPrompt: "ignored when API usage exists"
+        )
+        #expect(anchored == 31_943)
+
+        // Adds delta for subsequent uncompacted user message + live streaming bytes
+        let u2 = ChatMessage(conversationID: convID, sequence: 3, role: .user, content: "follow up question")
+        let withDelta = ConversationCompactor.currentContextTokens(
+            messages: [u1, a1, u2],
+            summary: nil,
+            liveBytes: 90
+        )
+        #expect(withDelta == 31_943 + ConversationCompactor.estimateMessageTokens(u2) + 30)
+
+        // Fallback before any API usage is recorded includes systemPrompt + summary + messages
+        let sysPrompt = String(repeating: "System instruction block. ", count: 30)
+        let withoutPrompt = ConversationCompactor.currentContextTokens(
+            messages: [u1],
+            summary: nil,
+            systemPrompt: nil
+        )
+        let withPrompt = ConversationCompactor.currentContextTokens(
+            messages: [u1],
+            summary: nil,
+            systemPrompt: sysPrompt
+        )
+        #expect(withPrompt > withoutPrompt + 200)
+    }
 }

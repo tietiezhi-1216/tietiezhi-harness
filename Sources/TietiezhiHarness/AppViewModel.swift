@@ -315,8 +315,8 @@ public final class AppViewModel {
         let model = modelDescriptor(for: conv)
         let msgs = messagesByConversation[conv.id] ?? []
         let liveBytes = (streamingTextByConversation[conv.id]?.utf8.count ?? 0) + (streamingReasoningByConversation[conv.id]?.utf8.count ?? 0)
-        let contextTokens = ConversationCompactor.estimateTokens(messages: msgs.filter { !$0.isCompacted }, summary: conv.compactedSummary)
-            + (liveBytes > 0 ? max(1, liveBytes / 3) : 0)
+        let sysPrompt = agents.first { $0.id == conv.agentID }?.systemPrompt
+        let contextTokens = ConversationCompactor.currentContextTokens(messages: msgs, summary: conv.compactedSummary, systemPrompt: sysPrompt, liveBytes: liveBytes)
         return UsageQuotaMetrics(
             contextWindowTokens: model.contextWindow, currentContextTokens: contextTokens,
             totalUsage: conv.totalUsage, modelRequestsCount: msgs.filter { $0.role == .assistant }.count
