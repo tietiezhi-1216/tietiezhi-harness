@@ -142,12 +142,27 @@ public struct ChatView: View {
                             .padding(.bottom, 12)
                             .frame(maxWidth: .infinity)
                         }
+                        .id(conversation.id)
+                        .defaultScrollAnchor(.bottom, for: .initialOffset)
+                        .defaultScrollAnchor(.top, for: .alignment)
                         .scrollEdgeEffectStyle(.none, for: .top)
-                        .onChange(of: viewModel.activeMessages.count) { _, _ in
-                            proxy.scrollTo("chat-bottom", anchor: .bottom)
+                        .onAppear {
+                            scrollToBottom(proxy, settle: true)
+                        }
+                        .onChange(of: conversation.id) { _, _ in
+                            scrollToBottom(proxy, settle: true)
+                        }
+                        .onChange(of: visibleMessages.last?.id) { _, _ in
+                            scrollToBottom(proxy, settle: true)
                         }
                         .onChange(of: viewModel.activeStreamingText) { _, _ in
-                            proxy.scrollTo("chat-bottom", anchor: .bottom)
+                            scrollToBottom(proxy)
+                        }
+                        .onChange(of: viewModel.activeStreamingReasoning) { _, _ in
+                            scrollToBottom(proxy)
+                        }
+                        .onChange(of: viewModel.activeToolCalls.count) { _, _ in
+                            scrollToBottom(proxy)
                         }
                     }
                 }
@@ -185,6 +200,15 @@ public struct ChatView: View {
             inertia.handleMidXChange(newMidX)
         }
         .onDisappear { inertia.stop() }
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy, settle: Bool = false) {
+        proxy.scrollTo("chat-bottom", anchor: .bottom)
+        guard settle else { return }
+        Task { @MainActor in
+            await Task.yield()
+            proxy.scrollTo("chat-bottom", anchor: .bottom)
+        }
     }
 }
 
