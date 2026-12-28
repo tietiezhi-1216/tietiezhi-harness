@@ -109,6 +109,7 @@ public struct LLMRequest: Sendable, Equatable {
 }
 
 public enum LLMStreamEvent: Sendable, Equatable {
+    case responseModel(String)
     case textDelta(String)
     case reasoningDelta(String)
     case toolCallDelta(index: Int, id: String?, name: String?, argumentsDelta: String)

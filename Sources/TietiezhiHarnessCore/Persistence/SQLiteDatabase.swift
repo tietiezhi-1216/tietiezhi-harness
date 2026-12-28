@@ -108,6 +108,7 @@ public actor SQLiteDatabase {
         case null
 
         public static func optionalText(_ value: String?) -> BindValue { value.map(Self.text) ?? .null }
+        public static func optionalInt(_ value: Int?) -> BindValue { value.map(Self.int) ?? .null }
         public static func optionalDouble(_ value: Double?) -> BindValue { value.map(Self.double) ?? .null }
         public static func optionalDate(_ value: Date?) -> BindValue { value.map(Self.date) ?? .null }
     }
@@ -260,6 +261,11 @@ public actor SQLiteDatabase {
         Int(sqlite3_column_int64(stmt, index))
     }
 
+    public nonisolated static func columnOptionalInt(_ stmt: OpaquePointer, index: Int32) -> Int? {
+        guard sqlite3_column_type(stmt, index) != SQLITE_NULL else { return nil }
+        return Int(sqlite3_column_int64(stmt, index))
+    }
+
     public nonisolated static func columnBool(_ stmt: OpaquePointer, index: Int32) -> Bool {
         sqlite3_column_int64(stmt, index) != 0
     }
@@ -292,6 +298,7 @@ public actor SQLiteDatabase {
         public func text(_ i: Int32) -> String? { SQLiteDatabase.columnText(stmt, index: i) }
         public func uuid(_ i: Int32) -> UUID? { text(i).flatMap(UUID.init(uuidString:)) }
         public func int(_ i: Int32) -> Int { SQLiteDatabase.columnInt(stmt, index: i) }
+        public func optInt(_ i: Int32) -> Int? { SQLiteDatabase.columnOptionalInt(stmt, index: i) }
         public func bool(_ i: Int32) -> Bool { SQLiteDatabase.columnBool(stmt, index: i) }
         public func double(_ i: Int32) -> Double { SQLiteDatabase.columnDouble(stmt, index: i) }
         public func optDouble(_ i: Int32) -> Double? { SQLiteDatabase.columnOptionalDouble(stmt, index: i) }
@@ -330,6 +337,26 @@ public actor SQLiteDatabase {
             do {
                 try executeRaw(schemaV1SQL, on: db)
                 try executeRaw("PRAGMA user_version = 1;", on: db)
+                try executeRaw("COMMIT;", on: db)
+            } catch {
+                try? executeRaw("ROLLBACK;", on: db)
+                throw error
+            }
+        }
+
+        if currentVersion < 2 {
+            try executeRaw("BEGIN IMMEDIATE;", on: db)
+            do {
+                let existingColumns = Set(try queryRows("PRAGMA table_info(messages);", on: db) { stmt in
+                    columnText(stmt, index: 1)
+                })
+                if !existingColumns.contains("response_model_id") {
+                    try executeRaw("ALTER TABLE messages ADD COLUMN response_model_id TEXT;", on: db)
+                }
+                if !existingColumns.contains("duration_ms") {
+                    try executeRaw("ALTER TABLE messages ADD COLUMN duration_ms INTEGER;", on: db)
+                }
+                try executeRaw("PRAGMA user_version = 2;", on: db)
                 try executeRaw("COMMIT;", on: db)
             } catch {
                 try? executeRaw("ROLLBACK;", on: db)
@@ -375,6 +402,8 @@ public actor SQLiteDatabase {
         usage_json TEXT,
         is_compacted INTEGER NOT NULL DEFAULT 0,
         created_at REAL NOT NULL,
+        response_model_id TEXT,
+        duration_ms INTEGER,
         UNIQUE(conversation_id, sequence)
     );
 

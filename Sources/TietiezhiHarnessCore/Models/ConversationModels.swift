@@ -148,6 +148,15 @@ public struct ChatMessage: Sendable, Codable, Equatable, Hashable, Identifiable 
     public var usage: TokenUsage?
     public var isCompacted: Bool
     public var createdAt: Date
+    public var responseModelID: String?
+    public var durationMs: Int?
+
+    public var tokensPerSecond: Double? {
+        guard let durationMs, durationMs > 0, let usage else { return nil }
+        let generated = usage.outputTokens > 0 ? usage.outputTokens : usage.reasoningTokens
+        guard generated > 0 else { return nil }
+        return Double(generated) / (Double(durationMs) / 1000.0)
+    }
 
     public init(
         id: UUID = UUID(),
@@ -161,7 +170,9 @@ public struct ChatMessage: Sendable, Codable, Equatable, Hashable, Identifiable 
         toolName: String? = nil,
         usage: TokenUsage? = nil,
         isCompacted: Bool = false,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        responseModelID: String? = nil,
+        durationMs: Int? = nil
     ) {
         self.id = id
         self.conversationID = conversationID
@@ -175,6 +186,8 @@ public struct ChatMessage: Sendable, Codable, Equatable, Hashable, Identifiable 
         self.usage = usage
         self.isCompacted = isCompacted
         self.createdAt = createdAt
+        self.responseModelID = responseModelID
+        self.durationMs = durationMs
     }
 }
 

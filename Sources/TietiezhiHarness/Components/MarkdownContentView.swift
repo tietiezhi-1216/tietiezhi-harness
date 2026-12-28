@@ -1,50 +1,54 @@
 import AppKit
 import SwiftUI
+import TietiezhiHarnessCore
 
-/// Lightweight native Markdown block renderer for assistant prose and fenced code blocks.
-/// Zero WebView overhead; supports headings, lists, blockquotes, inline styles, and copyable code blocks.
+/// Native high-performance GitHub Flavored Markdown renderer (zero WebView overhead).
+/// Renders headings (h1-h6), GFM pipe tables, syntax-highlighted fenced code blocks,
+/// ordered/unordered/nested/task lists, multi-line blockquotes, inline code badges, and links.
 public struct MarkdownContentView: View {
     public let markdown: String
+    @Environment(\.colorScheme) private var colorScheme
 
     public init(markdown: String) {
         self.markdown = markdown
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(Self.parseBlocks(markdown).enumerated()), id: \.offset) { _, block in
+        let blocks = MarkdownBlockParser.parse(markdown)
+        VStack(alignment: .leading, spacing: 11) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .code(let language, let code):
                     CodeBlockCard(language: language, code: code)
+                case .table(let headers, let alignments, let rows):
+                    MarkdownTableView(
+                        headers: headers,
+                        alignments: alignments,
+                        rows: rows,
+                        colorScheme: colorScheme
+                    )
                 case .heading(let level, let text):
-                    inlineMarkdownText(text)
+                    Self.inlineMarkdownText(text, colorScheme: colorScheme)
                         .font(headingFont(level: level))
                         .foregroundStyle(.primary)
-                        .padding(.top, level == 1 ? 6 : 3)
+                        .padding(.top, level == 1 ? 8 : level == 2 ? 6 : 4)
                 case .blockquote(let text):
                     HStack(alignment: .top, spacing: 10) {
                         RoundedRectangle(cornerRadius: 2)
                             .fill(HarnessTheme.mintAccent.opacity(0.65))
                             .frame(width: 2.5)
-                        inlineMarkdownText(text)
+                        Self.inlineMarkdownText(text, colorScheme: colorScheme)
                             .font(.system(size: 13.5))
+                            .lineSpacing(4)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 2)
-                case .bullet(let text):
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("•")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        inlineMarkdownText(text)
-                            .font(.system(size: 13.5))
-                            .lineSpacing(4)
-                    }
-                    .padding(.leading, 4)
+                case .list(_, let items):
+                    MarkdownListView(items: items, colorScheme: colorScheme)
                 case .divider:
                     Divider().overlay(HarnessTheme.hairlineBorder)
                 case .paragraph(let text):
-                    inlineMarkdownText(text)
+                    Self.inlineMarkdownText(text, colorScheme: colorScheme)
                         .font(.system(size: 13.5))
                         .lineSpacing(4.5)
                         .foregroundStyle(.primary)
@@ -57,124 +61,211 @@ public struct MarkdownContentView: View {
 
     private func headingFont(level: Int) -> Font {
         switch level {
-        case 1: return .system(size: 18, weight: .semibold)
-        case 2: return .system(size: 15.5, weight: .semibold)
-        default: return .system(size: 14, weight: .semibold)
+        case 1: return .system(size: 19, weight: .semibold)
+        case 2: return .system(size: 16, weight: .semibold)
+        case 3: return .system(size: 14.5, weight: .semibold)
+        case 4: return .system(size: 13.5, weight: .semibold)
+        case 5: return .system(size: 13, weight: .semibold)
+        default: return .system(size: 12.5, weight: .semibold)
         }
     }
 
-    private func inlineMarkdownText(_ raw: String) -> Text {
+    static func inlineMarkdownText(_ raw: String, colorScheme: ColorScheme) -> Text {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace
         )
-        if let attr = try? AttributedString(markdown: raw, options: options) {
-            return Text(attr)
-        }
-        return Text(raw)
-    }
-
-    // MARK: - Block Parser
-
-    enum Block {
-        case paragraph(String)
-        case heading(Int, String)
-        case bullet(String)
-        case blockquote(String)
-        case code(language: String, code: String)
-        case divider
-    }
-
-    static func parseBlocks(_ text: String) -> [Block] {
-        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
-        var blocks: [Block] = []
-        var paragraphBuffer: [String] = []
-        var inCode = false
-        var codeLang = ""
-        var codeBuffer: [String] = []
-
-        func flushParagraph() {
-            guard !paragraphBuffer.isEmpty else { return }
-            let joined = paragraphBuffer.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !joined.isEmpty {
-                blocks.append(.paragraph(joined))
-            }
-            paragraphBuffer.removeAll()
+        guard var attr = try? AttributedString(markdown: raw, options: options) else {
+            return Text(raw)
         }
 
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") {
-                if inCode {
-                    blocks.append(.code(language: codeLang, code: codeBuffer.joined(separator: "\n")))
-                    codeBuffer.removeAll()
-                    codeLang = ""
-                    inCode = false
-                } else {
-                    flushParagraph()
-                    inCode = true
-                    codeLang = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
-                }
-                continue
-            }
+        let codeBg = colorScheme == .dark
+            ? Color.white.opacity(0.09)
+            : Color.black.opacity(0.06)
+        let codeFg = colorScheme == .dark
+            ? Color(red: 0.68, green: 0.90, blue: 0.87)
+            : Color(red: 0.05, green: 0.45, blue: 0.43)
 
-            if inCode {
-                codeBuffer.append(line)
-                continue
+        for run in attr.runs {
+            if let intent = run.inlinePresentationIntent, intent.contains(.code) {
+                attr[run.range].font = .system(size: 12.2, design: .monospaced)
+                attr[run.range].backgroundColor = codeBg
+                attr[run.range].foregroundColor = codeFg
             }
-
-            if trimmed.isEmpty {
-                flushParagraph()
-                continue
+            if run.link != nil {
+                attr[run.range].foregroundColor = HarnessTheme.mintAccent
+                attr[run.range].underlineStyle = .single
             }
-
-            if trimmed == "---" || trimmed == "***" || trimmed == "___" {
-                flushParagraph()
-                blocks.append(.divider)
-                continue
-            }
-
-            if trimmed.hasPrefix("### ") {
-                flushParagraph()
-                blocks.append(.heading(3, String(trimmed.dropFirst(4))))
-                continue
-            }
-            if trimmed.hasPrefix("## ") {
-                flushParagraph()
-                blocks.append(.heading(2, String(trimmed.dropFirst(3))))
-                continue
-            }
-            if trimmed.hasPrefix("# ") {
-                flushParagraph()
-                blocks.append(.heading(1, String(trimmed.dropFirst(2))))
-                continue
-            }
-            if trimmed.hasPrefix("> ") {
-                flushParagraph()
-                blocks.append(.blockquote(String(trimmed.dropFirst(2))))
-                continue
-            }
-            if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
-                flushParagraph()
-                blocks.append(.bullet(String(trimmed.dropFirst(2))))
-                continue
-            }
-
-            paragraphBuffer.append(line)
         }
-
-        if inCode {
-            blocks.append(.code(language: codeLang, code: codeBuffer.joined(separator: "\n")))
-        } else {
-            flushParagraph()
-        }
-
-        return blocks
+        return Text(attr)
     }
 }
+
+// MARK: - List Renderer (Ordered, Unordered, Nested, Task Lists)
+
+private struct MarkdownListView: View {
+    let items: [MarkdownListItem]
+    let colorScheme: ColorScheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    if let checked = item.isChecked {
+                        Image(systemName: checked ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(checked ? HarnessTheme.mintAccent : .secondary)
+                            .frame(width: 16, alignment: .center)
+                    } else if item.marker.hasSuffix(".") {
+                        Text(item.marker)
+                            .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 18, alignment: .trailing)
+                    } else {
+                        Text(bulletGlyph(for: item.indentLevel))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 14, alignment: .center)
+                    }
+
+                    MarkdownContentView.inlineMarkdownText(item.text, colorScheme: colorScheme)
+                        .font(.system(size: 13.5))
+                        .lineSpacing(4)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.leading, CGFloat(min(item.indentLevel, 4)) * 16 + 2)
+            }
+        }
+    }
+
+    private func bulletGlyph(for indentLevel: Int) -> String {
+        switch indentLevel % 3 {
+        case 0: return "•"
+        case 1: return "◦"
+        default: return "▪"
+        }
+    }
+}
+
+// MARK: - Native GFM Table Renderer
+
+private struct MarkdownTableView: View {
+    let headers: [String]
+    let alignments: [MarkdownTableAlignment]
+    let rows: [[String]]
+    let colorScheme: ColorScheme
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow {
+                    ForEach(Array(headers.enumerated()), id: \.offset) { col, header in
+                        MarkdownContentView.inlineMarkdownText(header, colorScheme: colorScheme)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(textAlignment(for: col))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(
+                                minWidth: 72,
+                                maxWidth: 420,
+                                alignment: cellAlignment(for: col)
+                            )
+                            .frame(maxHeight: .infinity, alignment: cellAlignment(for: col))
+                            .background(HarnessTheme.subtleSurface)
+                            .overlay(alignment: .leading) {
+                                if col > 0 {
+                                    Rectangle()
+                                        .fill(HarnessTheme.hairlineBorder.opacity(0.75))
+                                        .frame(width: 1)
+                                }
+                            }
+                    }
+                }
+
+                if !rows.isEmpty {
+                    Rectangle()
+                        .fill(HarnessTheme.hairlineBorder)
+                        .frame(height: 1)
+                        .gridCellUnsizedAxes(.horizontal)
+                }
+
+                ForEach(Array(rows.enumerated()), id: \.offset) { rowIdx, row in
+                    if rowIdx > 0 {
+                        Rectangle()
+                            .fill(HarnessTheme.hairlineBorder.opacity(0.65))
+                            .frame(height: 1)
+                            .gridCellUnsizedAxes(.horizontal)
+                    }
+
+                    GridRow {
+                        ForEach(Array(row.enumerated()), id: \.offset) { col, cell in
+                            MarkdownContentView.inlineMarkdownText(cell, colorScheme: colorScheme)
+                                .font(.system(size: 12.5))
+                                .lineSpacing(3.5)
+                                .foregroundStyle(.primary)
+                                .multilineTextAlignment(textAlignment(for: col))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .frame(
+                                    minWidth: 72,
+                                    maxWidth: 420,
+                                    alignment: cellAlignment(for: col)
+                                )
+                                .frame(maxHeight: .infinity, alignment: cellAlignment(for: col))
+                                .background(
+                                    rowIdx % 2 == 1
+                                        ? HarnessTheme.subtleSurface.opacity(0.35)
+                                        : Color.clear
+                                )
+                                .overlay(alignment: .leading) {
+                                    if col > 0 {
+                                        Rectangle()
+                                            .fill(HarnessTheme.hairlineBorder.opacity(0.55))
+                                            .frame(width: 1)
+                                    }
+                                }
+                        }
+                    }
+                }
+            }
+            .background(HarnessTheme.codeBlockBackground.opacity(0.55))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 1)
+            )
+        }
+    }
+
+    private func columnAlignment(for col: Int) -> MarkdownTableAlignment {
+        col < alignments.count ? alignments[col] : .leading
+    }
+
+    private func cellAlignment(for col: Int) -> Alignment {
+        switch columnAlignment(for: col) {
+        case .leading: return .leading
+        case .center: return .center
+        case .trailing: return .trailing
+        }
+    }
+
+    private func textAlignment(for col: Int) -> TextAlignment {
+        switch columnAlignment(for: col) {
+        case .leading: return .leading
+        case .center: return .center
+        case .trailing: return .trailing
+        }
+    }
+}
+
+// MARK: - Syntax-Highlighted Fenced Code Block
 
 private struct CodeBlockCard: View {
     let language: String
     let code: String
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var copied = LocalState(false)
 
     var body: some View {
@@ -210,12 +301,17 @@ private struct CodeBlockCard: View {
             Divider().overlay(HarnessTheme.hairlineBorder)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(code)
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(.primary)
-                    .lineSpacing(3.5)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(
+                    SyntaxHighlighter.highlightedAttributedString(
+                        code: code,
+                        language: language,
+                        fontSize: 12,
+                        isDark: colorScheme == .dark
+                    )
+                )
+                .lineSpacing(3.5)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .background(

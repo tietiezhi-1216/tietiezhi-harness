@@ -134,10 +134,21 @@ public struct SSEEventParser: Sendable {
     private var responsesItemIndexByID: [String: Int] = [:]
     private var nextResponsesToolIndex: Int = 0
     private var geminiToolCounter: Int = 0
+    private var lastEmittedResponseModel: String?
 
     public init(wireProtocol: WireProtocol, model: ModelDescriptor) {
         self.wireProtocol = wireProtocol
         self.model = model
+    }
+
+    private mutating func appendResponseModelIfChanged(_ raw: String?, to events: inout [LLMStreamEvent]) {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              trimmed != lastEmittedResponseModel else {
+            return
+        }
+        lastEmittedResponseModel = trimmed
+        events.append(.responseModel(trimmed))
     }
 
     public mutating func parseFrame(eventName: String?, dataPayload: String) throws -> [LLMStreamEvent] {
@@ -167,6 +178,7 @@ public struct SSEEventParser: Sendable {
 
     private mutating func parseOpenAIChat(_ json: [String: Any]) -> [LLMStreamEvent] {
         var events: [LLMStreamEvent] = []
+        appendResponseModelIfChanged(json["model"] as? String, to: &events)
 
         if let choices = json["choices"] as? [[String: Any]], let first = choices.first {
             if let delta = first["delta"] as? [String: Any] {
@@ -216,6 +228,8 @@ public struct SSEEventParser: Sendable {
     private mutating func parseOpenAIResponses(eventName: String?, json: [String: Any]) -> [LLMStreamEvent] {
         let type = (json["type"] as? String) ?? eventName ?? ""
         var events: [LLMStreamEvent] = []
+        let responseModel = ((json["response"] as? [String: Any])?["model"] as? String) ?? (json["model"] as? String)
+        appendResponseModelIfChanged(responseModel, to: &events)
 
         switch type {
         case "response.output_text.delta":
@@ -276,10 +290,12 @@ public struct SSEEventParser: Sendable {
 
         switch type {
         case "message_start":
-            if let message = json["message"] as? [String: Any],
-               let usageDict = message["usage"] as? [String: Any] {
-                anthropicInputTokens = (usageDict["input_tokens"] as? Int) ?? 0
-                anthropicCachedInputTokens = (usageDict["cache_read_input_tokens"] as? Int) ?? 0
+            if let message = json["message"] as? [String: Any] {
+                appendResponseModelIfChanged(message["model"] as? String, to: &events)
+                if let usageDict = message["usage"] as? [String: Any] {
+                    anthropicInputTokens = (usageDict["input_tokens"] as? Int) ?? 0
+                    anthropicCachedInputTokens = (usageDict["cache_read_input_tokens"] as? Int) ?? 0
+                }
             }
         case "content_block_start":
             if let index = json["index"] as? Int,
@@ -337,6 +353,7 @@ public struct SSEEventParser: Sendable {
 
     private mutating func parseGemini(_ json: [String: Any]) -> [LLMStreamEvent] {
         var events: [LLMStreamEvent] = []
+        appendResponseModelIfChanged(json["modelVersion"] as? String, to: &events)
 
         if let candidates = json["candidates"] as? [[String: Any]], let first = candidates.first {
             if let content = first["content"] as? [String: Any],

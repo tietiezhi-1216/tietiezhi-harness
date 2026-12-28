@@ -129,6 +129,85 @@ enum UIPreviewRenderer {
         )
         viewModel.rightInspectorMode = nil
 
+        // 2d. Rich GFM Markdown + Per-Message Telemetry & Fork Footer Verification
+        let markdownConv = Conversation(
+            title: "工具清单与 HTTP 服务",
+            workspacePath: primaryRepoPath,
+            agentID: AgentProfile.defaultDeveloperID,
+            vendor: .magpie,
+            modelID: "group/deepseek-v4.1-flash",
+            thinkingLevel: .high,
+            totalUsage: TokenUsage(inputTokens: 31_400, outputTokens: 1_203, reasoningTokens: 420),
+            updatedAt: Date()
+        )
+        let richMarkdownReply = """
+        这些是我能直接调用的工具（工具调用接口）：
+
+        ### 文件与代码
+
+        | 工具 | 用途 | 支持参数 |
+        | :--- | :--- | :---: |
+        | `read_file` | 读取文件，可选指定 `start_line` 和 `end_line` | 行范围 |
+        | `write_file` | 写入或覆盖文件，会自动创建父目录 | 自动建目录 |
+        | `edit_file` | 对目标文本片段做精确替换 | 多段替换 |
+        | `search_text` | 在工作区搜索关键字或正则 | Regex |
+
+        > 所有文件与终端工具均运行在当前工作区内，零额外弹窗。
+
+        ### 示例：零依赖 HTTP 服务
+
+        ```js
+        // server.js — 零依赖 HTTP 服务
+        const http = require('node:http');
+        const server = http.createServer((req, res) => {
+          if (req.url === '/health') {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({ ok: true, ts: Date.now() }));
+          }
+          res.writeHead(404);
+          res.end('Not Found');
+        });
+        server.listen(3000, '127.0.0.1');
+        ```
+
+        1. 运行 `node server.js` 启动本地服务
+        2. 验证健康检查端点 `GET /health`
+
+        - [x] GFM 表格与列对齐渲染
+        - [ ] 按需继续 Fork 分叉实验
+        """
+        let sampleUserMsg = ChatMessage(
+            conversationID: markdownConv.id,
+            sequence: 1,
+            role: .user,
+            content: "你可以调用哪些工具？顺便给一个最小 Node HTTP 服务示例。",
+            createdAt: Date().addingTimeInterval(-35)
+        )
+        let sampleAssistantMsg = ChatMessage(
+            conversationID: markdownConv.id,
+            sequence: 2,
+            role: .assistant,
+            content: richMarkdownReply,
+            reasoningContent: "先整理内置工作区工具清单，再用 GFM 表格与最小 JS 代码块返回。",
+            usage: TokenUsage(inputTokens: 31_400, outputTokens: 1_203, reasoningTokens: 420, cachedInputTokens: 28_000),
+            createdAt: Date(),
+            responseModelID: "deepseek-v4.1-flash",
+            durationMs: 2_410
+        )
+        viewModel.conversations = [markdownConv, conv1, standaloneConv]
+        viewModel.messagesByConversation[markdownConv.id] = [sampleUserMsg, sampleAssistantMsg]
+        viewModel.selectedConversationID = markdownConv.id
+        await render(
+            MainWorkspaceView(viewModel: viewModel),
+            size: NSSize(width: 1220, height: 1000),
+            appearance: .darkAqua,
+            captureWindowFrame: true,
+            settleSeconds: 0.6,
+            to: dir.appendingPathComponent("05-markdown-and-message-footer-dark.png")
+        )
+        viewModel.conversations = [conv1, standaloneConv]
+        viewModel.selectedConversationID = conv1.id
+
         // 3. Settings Modal — 常规 (Unified SettingsPageTemplate)
         viewModel.selectedSettingsTab = .general
         await render(

@@ -564,4 +564,50 @@ extension AppViewModel {
     public func createStandaloneConversation() async {
         openDraftConversation(inProjectID: nil, switchToChat: true)
     }
+
+    // MARK: - Conversation Fork & Message Refresh
+
+    public func forkConversation(fromMessageID messageID: UUID) async {
+        guard let store,
+              let activeConv = activeConversation,
+              conversations.contains(where: { $0.id == activeConv.id }) else {
+            return
+        }
+        do {
+            let forked = try await store.forkConversation(
+                sourceConversationID: activeConv.id,
+                upToMessageID: messageID
+            )
+            let clonedMessages = try await store.listMessages(
+                conversationID: forked.id,
+                includeCompacted: true
+            )
+            conversations.insert(forked, at: 0)
+            messagesByConversation[forked.id] = clonedMessages
+            draftConversation = nil
+            selectedConversationID = forked.id
+            isShowingAutomations = false
+            activeDetailTab = .chat
+            statusNotice = "已从该消息 Fork 新对话"
+        } catch {
+            errorMessageByConversation[activeConv.id] = "Fork 对话失败：\(error.localizedDescription)"
+        }
+    }
+
+    func refreshConversationAndMessages(convID: UUID) async {
+        guard let store else { return }
+        if let updated = try? await store.loadConversation(id: convID) {
+            if let idx = conversations.firstIndex(where: { $0.id == convID }) {
+                conversations[idx] = updated
+            } else {
+                conversations.insert(updated, at: 0)
+            }
+        }
+        if let msgs = try? await store.listMessages(conversationID: convID, includeCompacted: true) {
+            messagesByConversation[convID] = msgs
+        }
+        if let summary = try? await store.totalUsageSummary() {
+            totalUsageSummary = summary
+        }
+    }
 }

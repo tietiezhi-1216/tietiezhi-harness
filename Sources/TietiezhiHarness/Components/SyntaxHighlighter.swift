@@ -95,7 +95,7 @@ enum SyntaxHighlighter {
             highlightMarkdown(text: text, storage: textStorage, range: fullRange, palette: palette)
         case "yml", "yaml":
             highlightYAML(text: text, storage: textStorage, range: fullRange, palette: palette)
-        case "swift", "ts", "tsx", "js", "jsx", "py", "sh", "zsh", "bash", "css", "scss":
+        case "swift", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "sh", "zsh", "bash", "css", "scss", "go", "rs", "c", "cpp", "h", "hpp", "java", "kt", "sql", "rb", "php":
             highlightCode(ext: ext, text: text, storage: textStorage, range: fullRange, palette: palette)
         case "xml", "plist", "html", "htm":
             highlightMarkup(text: text, storage: textStorage, range: fullRange, palette: palette)
@@ -142,25 +142,71 @@ enum SyntaxHighlighter {
         apply(pattern: "(?s)<!--.*?-->", color: palette.comment, in: text, storage: storage, range: range)
     }
 
+    /// Produces a syntax-highlighted SwiftUI `AttributedString` for fenced Markdown code blocks.
+    static func highlightedAttributedString(
+        code: String,
+        language: String,
+        fontSize: CGFloat = 12,
+        isDark: Bool
+    ) -> AttributedString {
+        guard !code.isEmpty else { return AttributedString() }
+        let ext = normalizedExtension(forLanguage: language)
+        let storage = NSTextStorage(string: code)
+        let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        highlight(textStorage: storage, filePath: "snippet.\(ext)", font: font, isDark: isDark)
+        return AttributedString(storage)
+    }
+
+    private static func normalizedExtension(forLanguage raw: String) -> String {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "js", "javascript", "jsx", "node", "mjs", "cjs": return "js"
+        case "ts", "tsx", "typescript": return "ts"
+        case "py", "python", "python3": return "py"
+        case "sh", "bash", "zsh", "shell", "console": return "sh"
+        case "json", "jsonc", "json5": return "json"
+        case "yml", "yaml": return "yaml"
+        case "md", "markdown": return "md"
+        case "html", "htm", "xml", "plist", "svg": return "html"
+        case "swift": return "swift"
+        case "css", "scss", "less": return "css"
+        case "go", "golang": return "go"
+        case "rust", "rs": return "rs"
+        case "c", "h": return "c"
+        case "cpp", "c++", "cc", "cxx", "hpp": return "cpp"
+        case "java": return "java"
+        case "kotlin", "kt": return "kt"
+        case "sql", "sqlite", "postgres", "postgresql", "mysql": return "sql"
+        case "rb", "ruby": return "rb"
+        case "php": return "php"
+        default: return "txt"
+        }
+    }
+
     private static func highlightCode(ext: String, text: String, storage: NSTextStorage, range: NSRange, palette: Palette) {
         let keywords: String
         switch ext {
         case "swift":
             keywords = "\\b(?:import|public|private|internal|fileprivate|open|struct|class|enum|actor|protocol|extension|func|var|let|return|if|else|guard|switch|case|default|for|while|in|try|catch|throw|throws|async|await|nil|true|false|self|Self|init|deinit|some|any|where|static|nonisolated|override|final|weak|typealias)\\b"
-        case "py":
-            keywords = "\\b(?:def|class|import|from|as|return|if|elif|else|for|while|in|try|except|finally|with|async|await|None|True|False|lambda|yield|pass|break|continue|raise|and|or|not|is)\\b"
+        case "py", "rb":
+            keywords = "\\b(?:def|class|import|from|as|return|if|elif|else|for|while|in|try|except|finally|with|async|await|None|True|False|lambda|yield|pass|break|continue|raise|and|or|not|is|end|do|module|require)\\b"
         case "sh", "zsh", "bash":
             keywords = "\\b(?:if|then|else|elif|fi|for|do|done|while|case|esac|function|local|export|return|exit|set|unset|echo|true|false)\\b"
+        case "sql":
+            keywords = "(?i)\\b(?:SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|ALTER|ADD|COLUMN|INDEX|JOIN|LEFT|RIGHT|INNER|ON|GROUP|BY|ORDER|ASC|DESC|LIMIT|OFFSET|AND|OR|NOT|NULL|AS|DISTINCT|CASE|WHEN|THEN|ELSE|END|PRIMARY|KEY|UNIQUE|DEFAULT|PRAGMA|BEGIN|COMMIT|ROLLBACK)\\b"
+        case "go", "rs":
+            keywords = "\\b(?:fn|func|package|import|use|pub|struct|enum|impl|trait|interface|type|let|mut|var|const|return|if|else|match|switch|case|for|while|loop|in|go|defer|async|await|nil|None|Some|Ok|Err|true|false|self|Self|where|mod)\\b"
         default:
-            keywords = "\\b(?:import|export|from|const|let|var|function|return|if|else|switch|case|default|for|while|try|catch|finally|throw|async|await|class|interface|type|enum|extends|implements|new|null|undefined|true|false|this|super|public|private|readonly)\\b"
+            keywords = "\\b(?:import|export|from|const|let|var|function|return|if|else|switch|case|default|for|while|try|catch|finally|throw|async|await|class|interface|type|enum|extends|implements|new|null|undefined|true|false|this|super|public|private|readonly|require|module|exports)\\b"
         }
 
         apply(pattern: "\\b[A-Z][A-Za-z0-9_]*\\b", color: palette.typeName, in: text, storage: storage, range: range)
         apply(pattern: keywords, color: palette.keyword, in: text, storage: storage, range: range)
         apply(pattern: "(?<![\\w])\\d+(?:\\.\\d+)?(?![\\w])", color: palette.number, in: text, storage: storage, range: range)
-        apply(pattern: "\"(?:\\\\.|[^\"\\\\\\r\\n])*\"|'(?:\\\\.|[^'\\\\\\r\\n])*'", color: palette.string, in: text, storage: storage, range: range)
-        if ext == "py" || ext == "sh" || ext == "zsh" || ext == "bash" {
+        apply(pattern: "\"(?:\\\\.|[^\"\\\\\\r\\n])*\"|'(?:\\\\.|[^'\\\\\\r\\n])*'|`(?:\\\\.|[^`\\\\])*`", color: palette.string, in: text, storage: storage, range: range)
+        if ext == "py" || ext == "sh" || ext == "zsh" || ext == "bash" || ext == "rb" {
             apply(pattern: "(?m)#.*$", color: palette.comment, in: text, storage: storage, range: range)
+        } else if ext == "sql" {
+            apply(pattern: "(?m)--.*$", color: palette.comment, in: text, storage: storage, range: range)
         } else {
             apply(pattern: "(?m)//.*$", color: palette.comment, in: text, storage: storage, range: range)
             apply(pattern: "(?s)/\\*.*?\\*/", color: palette.comment, in: text, storage: storage, range: range)

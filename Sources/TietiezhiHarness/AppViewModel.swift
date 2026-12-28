@@ -740,14 +740,4 @@ public final class AppViewModel {
             notifyAgentRunFinished(conversationID: convID, succeeded: false)
         }
     }
-
-    private func refreshConversationAndMessages(convID: UUID) async {
-        guard let store else { return }
-        if let updated = try? await store.loadConversation(id: convID) {
-            if let idx = conversations.firstIndex(where: { $0.id == convID }) { conversations[idx] = updated }
-            else { conversations.insert(updated, at: 0) }
-        }
-        if let msgs = try? await store.listMessages(conversationID: convID, includeCompacted: true) { messagesByConversation[convID] = msgs }
-        if let summary = try? await store.totalUsageSummary() { totalUsageSummary = summary }
-    }
 }

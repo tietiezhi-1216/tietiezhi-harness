@@ -99,7 +99,14 @@ public struct ChatView: View {
                                 }
 
                                 ForEach(visibleMessages) { message in
-                                    MessageRowView(message: message, vendor: conversation.vendor)
+                                    MessageRowView(
+                                        message: message,
+                                        vendor: conversation.vendor,
+                                        fallbackModelID: conversation.modelID,
+                                        onFork: { messageID in
+                                            Task { await viewModel.forkConversation(fromMessageID: messageID) }
+                                        }
+                                    )
                                 }
 
                                 if viewModel.isActiveConversationRunning {
@@ -226,24 +233,33 @@ private struct CompactedSummaryRow: View {
 private struct MessageRowView: View {
     let message: ChatMessage
     let vendor: VendorID
-    @StateObject private var copied = LocalState(false)
+    let fallbackModelID: String
+    let onFork: (UUID) -> Void
 
     var body: some View {
         switch message.role {
         case .user:
             HStack {
                 Spacer(minLength: 96)
-                Text(message.content)
-                    .font(.system(size: 13.5))
-                    .lineSpacing(4)
-                    .foregroundStyle(.primary)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(HarnessTheme.userBubbleFill)
+                VStack(alignment: .trailing, spacing: 5) {
+                    Text(message.content)
+                        .font(.system(size: 13.5))
+                        .lineSpacing(4)
+                        .foregroundStyle(.primary)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(HarnessTheme.userBubbleFill)
+                        )
+
+                    MessageFooterView(
+                        message: message,
+                        fallbackModelID: fallbackModelID,
+                        onFork: { onFork(message.id) }
                     )
+                }
             }
 
         case .assistant:
@@ -259,28 +275,6 @@ private struct MessageRowView: View {
                             .foregroundStyle(.tertiary)
                     }
                     Spacer()
-                    if let usage = message.usage {
-                        Text("\(usage.totalTokens) tok")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                    }
-                    if !message.content.isEmpty {
-                        Button {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(message.content, forType: .string)
-                            copied.value = true
-                            Task {
-                                try? await Task.sleep(nanoseconds: 1_400_000_000)
-                                copied.value = false
-                            }
-                        } label: {
-                            Image(systemName: copied.value ? "checkmark" : "doc.on.doc")
-                                .font(.system(size: 11))
-                                .foregroundStyle(copied.value ? HarnessTheme.statusSuccess : .secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .help("复制回复")
-                    }
                 }
 
                 if let reasoning = message.reasoningContent, !reasoning.isEmpty {
@@ -298,6 +292,12 @@ private struct MessageRowView: View {
                 if !message.content.isEmpty {
                     MarkdownContentView(markdown: message.content)
                 }
+
+                MessageFooterView(
+                    message: message,
+                    fallbackModelID: fallbackModelID,
+                    onFork: { onFork(message.id) }
+                )
             }
 
         case .tool:

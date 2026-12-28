@@ -16,11 +16,13 @@ public struct UsageLedgerSummary: Sendable, Codable, Equatable {
 
 public enum HarnessStoreError: Error, LocalizedError, Sendable {
     case conversationNotFound(UUID)
+    case messageNotFound(UUID)
     case corruptRowData(table: String, column: String, detail: String)
 
     public var errorDescription: String? {
         switch self {
         case .conversationNotFound(let id): return "Conversation not found: \(id.uuidString)"
+        case .messageNotFound(let id): return "Message not found: \(id.uuidString)"
         case .corruptRowData(let table, let column, let detail):
             return "Corrupt persisted data in \(table).\(column): \(detail)"
         }
@@ -202,6 +204,12 @@ public actor HarnessStore {
 
     // MARK: - Messages & Compaction
 
+    private static let messageSelectColumns = """
+        id, conversation_id, sequence, role, content, reasoning_content,
+        tool_calls_json, tool_call_id, tool_name, usage_json, is_compacted,
+        created_at, response_model_id, duration_ms
+        """
+
     @discardableResult
     public func appendMessage(_ message: ChatMessage) async throws -> ChatMessage {
         try await database.inTransaction { db in
@@ -224,14 +232,16 @@ public actor HarnessStore {
             let insertSQL = """
             INSERT INTO messages (
                 id, conversation_id, sequence, role, content, reasoning_content,
-                tool_calls_json, tool_call_id, tool_name, usage_json, is_compacted, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                tool_calls_json, tool_call_id, tool_name, usage_json, is_compacted,
+                created_at, response_model_id, duration_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """
             try SQLiteDatabase.execute(insertSQL, params: [
                 .text(persisted.id.uuidString), .text(persisted.conversationID.uuidString), .int(persisted.sequence),
                 .text(persisted.role.rawValue), .text(persisted.content), .optionalText(persisted.reasoningContent),
                 .text(toolCallsJSON), .optionalText(persisted.toolCallID), .optionalText(persisted.toolName),
                 .optionalText(usageJSON), .bool(persisted.isCompacted), .date(persisted.createdAt),
+                .optionalText(persisted.responseModelID), .optionalInt(persisted.durationMs),
             ], on: db)
 
             let usage = persisted.usage ?? .zero
@@ -255,9 +265,108 @@ public actor HarnessStore {
     public func listMessages(conversationID: UUID, includeCompacted: Bool = true) async throws -> [ChatMessage] {
         try await database.read { db in
             let sql = includeCompacted
-                ? "SELECT * FROM messages WHERE conversation_id = ? ORDER BY sequence ASC;"
-                : "SELECT * FROM messages WHERE conversation_id = ? AND is_compacted = 0 ORDER BY sequence ASC;"
+                ? "SELECT \(Self.messageSelectColumns) FROM messages WHERE conversation_id = ? ORDER BY sequence ASC;"
+                : "SELECT \(Self.messageSelectColumns) FROM messages WHERE conversation_id = ? AND is_compacted = 0 ORDER BY sequence ASC;"
             return try SQLiteDatabase.queryRows(sql, params: [.text(conversationID.uuidString)], on: db, decode: Self.decodeMessageRow)
+        }
+    }
+
+    public func forkConversation(
+        sourceConversationID: UUID,
+        upToMessageID: UUID,
+        title: String? = nil
+    ) async throws -> Conversation {
+        try await database.inTransaction { db in
+            guard let source = try SQLiteDatabase.queryRows(
+                "SELECT * FROM conversations WHERE id = ? LIMIT 1;",
+                params: [.text(sourceConversationID.uuidString)],
+                on: db,
+                decode: Self.decodeConversationRow
+            ).first else {
+                throw HarnessStoreError.conversationNotFound(sourceConversationID)
+            }
+
+            guard let targetSequence = try SQLiteDatabase.queryRows(
+                "SELECT sequence FROM messages WHERE conversation_id = ? AND id = ? LIMIT 1;",
+                params: [.text(sourceConversationID.uuidString), .text(upToMessageID.uuidString)],
+                on: db,
+                decode: { SQLiteDatabase.columnInt($0, index: 0) }
+            ).first else {
+                throw HarnessStoreError.messageNotFound(upToMessageID)
+            }
+
+            let sourceMessages = try SQLiteDatabase.queryRows(
+                "SELECT \(Self.messageSelectColumns) FROM messages WHERE conversation_id = ? AND sequence <= ? ORDER BY sequence ASC;",
+                params: [.text(sourceConversationID.uuidString), .int(targetSequence)],
+                on: db,
+                decode: Self.decodeMessageRow
+            )
+
+            let summedUsage = sourceMessages.reduce(TokenUsage.zero) { acc, msg in
+                acc + (msg.usage ?? .zero)
+            }
+            let compactedCount = sourceMessages.filter(\.isCompacted).count
+            let now = Date()
+            let forkedTitle: String
+            if let title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                forkedTitle = title
+            } else {
+                forkedTitle = "\(source.title) (Fork)"
+            }
+
+            let forked = Conversation(
+                id: UUID(),
+                title: forkedTitle,
+                isTitleAutoGenerated: true,
+                workspacePath: source.workspacePath,
+                agentID: source.agentID,
+                vendor: source.vendor,
+                modelID: source.modelID,
+                thinkingLevel: source.thinkingLevel,
+                compactedSummary: compactedCount > 0 ? source.compactedSummary : nil,
+                compactedMessageCount: compactedCount,
+                totalUsage: summedUsage,
+                createdAt: now,
+                updatedAt: now
+            )
+
+            let insertConvSQL = """
+            INSERT INTO conversations (
+                id, title, is_title_auto_generated, workspace_path, agent_id,
+                vendor, model_id, thinking_level, compacted_summary, compacted_message_count,
+                total_input_tokens, total_output_tokens, total_reasoning_tokens,
+                total_cached_input_tokens, total_estimated_cost_usd, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """
+            try SQLiteDatabase.execute(insertConvSQL, params: [
+                .text(forked.id.uuidString), .text(forked.title), .bool(forked.isTitleAutoGenerated),
+                .text(forked.workspacePath), .text(forked.agentID.uuidString), .text(forked.vendor.rawValue),
+                .text(forked.modelID), .text(forked.thinkingLevel.rawValue), .optionalText(forked.compactedSummary),
+                .int(forked.compactedMessageCount), .int(forked.totalUsage.inputTokens),
+                .int(forked.totalUsage.outputTokens), .int(forked.totalUsage.reasoningTokens),
+                .int(forked.totalUsage.cachedInputTokens), .optionalDouble(forked.totalUsage.estimatedCostUSD),
+                .date(forked.createdAt), .date(forked.updatedAt),
+            ], on: db)
+
+            let insertMsgSQL = """
+            INSERT INTO messages (
+                id, conversation_id, sequence, role, content, reasoning_content,
+                tool_calls_json, tool_call_id, tool_name, usage_json, is_compacted,
+                created_at, response_model_id, duration_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """
+            for msg in sourceMessages {
+                let toolCallsJSON = try SQLiteDatabase.encodeJSON(msg.toolCalls)
+                let usageJSON = try msg.usage.map { try SQLiteDatabase.encodeJSON($0) }
+                try SQLiteDatabase.execute(insertMsgSQL, params: [
+                    .text(UUID().uuidString), .text(forked.id.uuidString), .int(msg.sequence),
+                    .text(msg.role.rawValue), .text(msg.content), .optionalText(msg.reasoningContent),
+                    .text(toolCallsJSON), .optionalText(msg.toolCallID), .optionalText(msg.toolName),
+                    .optionalText(usageJSON), .bool(msg.isCompacted), .date(msg.createdAt),
+                    .optionalText(msg.responseModelID), .optionalInt(msg.durationMs),
+                ], on: db)
+            }
+            return forked
         }
     }
 
@@ -529,7 +638,8 @@ public actor HarnessStore {
         return ChatMessage(
             id: id, conversationID: convID, sequence: r.int(2), role: role, content: content,
             reasoningContent: r.text(5), toolCalls: toolCalls, toolCallID: r.text(7), toolName: r.text(8),
-            usage: usage, isCompacted: r.bool(10), createdAt: r.date(11)
+            usage: usage, isCompacted: r.bool(10), createdAt: r.date(11),
+            responseModelID: r.text(12), durationMs: r.optInt(13)
         )
     }
 

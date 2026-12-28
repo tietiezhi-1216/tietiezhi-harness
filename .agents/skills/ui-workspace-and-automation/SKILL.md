@@ -7,7 +7,7 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
 
 ## 1. 无界限 macOS 26/27 设计系统与窗口架构（`Sources/TietiezhiHarness/`）
 
-- **`Theme/HarnessTheme.swift`**：彻底移除 `.harnessCard()`、嵌套卡片、`Capsule()` 胶囊与自定义 `WindowChromeConfigurator` / `WindowDragArea` 拖拽栏黑科技；仅保留极简深/浅自适应底色（`canvasBackground`、`subtleSurface`、`codeBlockBackground`、`userBubbleFill`、`selectedRowFill`、`hoverRowFill`）、极细分割线（`hairlineBorder`）、显式自适应文本色（`primaryText`/`secondaryText`/`tertiaryText`，避免 macOS 26 `.inspector` `NSGlassEffectView` 活力层导致文字对比度异常）及无界限按钮样式（`HarnessPrimaryButtonStyle` / `HarnessSecondaryButtonStyle` / `HarnessGhostButtonStyle`）。
+- **`Theme/HarnessTheme.swift`**：彻底移除 `.harnessCard()`、嵌套卡片、`Capsule()` 胶囊与自定义 `WindowChromeConfigurator` / `WindowDragArea` 拖拽栏黑科技；仅保留极简深/浅自适应底色（`canvasBackground`、`subtleSurface`、`codeBlockBackground`、`userBubbleFill`、`selectedRowFill`、`hoverRowFill`）、极细分割线（`hairlineBorder`）、显式自适应文本色（`primaryText`/`secondaryText`/`tertiaryText`，避免 macOS 26 `.inspector` `NSGlassEffectView` 活力层导致文字对比度异常）及无界限按钮样式（`HarnessPrimaryButtonStyle` / `HarnessSecondaryButtonStyle` / `HarnessGhostButtonStyle` / `HarnessNoPressFeedbackButtonStyle`）。
 - **`TietiezhiHarnessApp.swift`**：原生 macOS 26 `WindowGroup`（使用原生标题栏与最新红绿灯位置，不再使用 `.windowStyle(.hiddenTitleBar)`）；`CommandGroup(replacing: .appSettings)` 将 `⌘,` 与左下角「设置」统一路由至应用内居中设置弹窗（不再弹出独立 `Settings` 窗口）；通过 `HarnessAppDelegate` 确保直接从终端调用 `--smoke-ui`、`--benchmark`、`--render-preview <dir>` 时立即激活 `.regular` 窗口会话。
 - **`AppViewModel.swift` & `AppViewModel+Projects.swift` & `Services/LiveModelFetcher.swift`**（`@MainActor`）：
   - **懒持久化草稿对话（`draftConversation`）与启动空对话清理**：点击「新建对话」仅在内存创建未落库草稿，同工作区重复点击不无限创建空对话；**仅在发送首条消息时才写入 SQLite 并出现在侧边栏**；应用正常启动时自动调用 `HarnessStore.pruneEmptyConversations()` 清理历史遗留的零消息空对话。
@@ -28,7 +28,7 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
       - **Antigravity 文件夹样式（默认）**：项目行无多余箭头，点击含对话项目时通过 `AnimatedFolderIcon` 弹簧动画开合文件夹；**0 对话项目保持闭合文件夹图标且点击直接切换至该工作区草稿**，同时在「自定义边栏」提供「隐藏无对话项目」筛选（全部隐藏时显示一行快速恢复按钮）；支持多目录工作区。
       - **OpenCode 项目图标样式**：自动探测项目本地图标（`ProjectLogoDiscoverer`）或渲染首字母徽章，并在子对话左侧绘制 1px 竖向引导线。
       - **拖拽隔离与对话移动（`SidebarProjectRowView.swift`、`SidebarConversationRowView.swift`）**：项目行与对话行均采用严格固定高度 **`30pt`**（`.frame(height: 30)`），确保悬停切出快捷按钮时零上下跳动；项目 `.onDrag` 严格绑定于项目标题行（160ms 防抖延迟 + 弹簧过渡），对话行拥有独立 `.onDrag`（支持将单条对话跨项目或拖至独立「对话」分区并持久化至 SQLite，绝不连带拖拽整个项目）；同时支持从 Finder 拖入文件夹。
-      - **紧凑选中高亮与悬停快捷操作**：对话缩进置于选中高亮胶囊外侧（无过宽左前缀）；项目行、对话行（`30pt` 高度）与分区标题栏统一采用 `22×22` 圆形快捷按钮（行内上/下/右严格等距 `4pt` 内边距且整条边栏右侧按钮统一垂直对齐），打开原生 `NSMenu` 时保持操作区与 `⋮` 按钮高亮并在菜单关闭后清理悬停态；悬停对话显示「归档」与「`⋮` 更多」（重命名、固定对话/项目、`复制 >` 子菜单、归档、删除）；悬停项目显示「`⋮` 更多」（固定项目、复制名称/路径、重命名、项目设置、在「访达」中显示、删除项目）与「`+` 新建对话」；支持自定义边栏切换「显示已归档对话」。
+      - **紧凑选中高亮与悬停快捷操作**：对话缩进置于选中高亮胶囊外侧（无过宽左前缀）；侧边栏所有行与快捷按钮统一采用 `HarnessNoPressFeedbackButtonStyle`（消除 macOS `.plain` 按钮按压时的文字颜色闪烁渐变）；项目行、对话行（`30pt` 高度）与分区标题栏统一采用 `22×22` 圆形快捷按钮（行内上/下/右严格等距 `4pt` 内边距且整条边栏右侧按钮统一垂直对齐），打开原生 `NSMenu` 时保持操作区与 `⋮` 按钮高亮并在菜单关闭后清理悬停态；双击对话或点击菜单「重命名」通过 `Components/InlineRenameTextField.swift`（原生无框 `NSTextField`，支持全选、中文 IME 组合输入、回车/失焦提交、`Esc` 取消，编辑态移除 `.onDrag`）直接在原处编辑对话标题；悬停对话显示「归档」与「`⋮` 更多」（重命名、固定对话/项目、`复制 >` 子菜单、归档、删除）；悬停项目显示「`⋮` 更多」（固定项目、复制名称/路径、重命名、项目设置、在「访达」中显示、删除项目）与「`+` 新建对话」；支持自定义边栏切换「显示已归档对话」。
     - **可折叠 `对话` 分区（Antigravity 独立对话）**：与 `项目` 分区行为完全一致（固定高度 `26pt`、折叠态常显 `>`、展开态悬停显示 `⌄`、右侧 `+` 新建独立对话按钮平时隐藏并在悬停标题行时平滑浮现），无冗余占位说明文字，运行于应用隔离虚拟目录（`~/Library/Application Support/TietiezhiHarness/ScratchWorkspace`）；**当独立对话数为 0 且未处于独立对话态/未拖拽对话时自动隐藏整个分区**，避免悬空标题行，并可在「自定义边栏」一键「新建独立对话」。
     - 底部为**通透整行**全宽 `设置` 入口（移除旧版 `● Codex CLI` 绿灯状态与分割线）。
   - **单行稳定右侧三栏面板（`Views/RightWorkspacePanelView.swift`、`Views/FileEditorView.swift`、`Components/CodeEditorTextView.swift`、`Components/SyntaxHighlighter.swift`）**：
@@ -39,8 +39,10 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
 
 ## 2. 关键视图与组件
 
-- **`Views/ChatView.swift` & `Components/ComposerTextView.swift` & `Components/MarkdownContentView.swift`**：
+- **`Views/ChatView.swift`、`Components/ComposerTextView.swift`、`Components/MarkdownContentView.swift` & `Components/MessageFooterView.swift`**：
   - 空白新对话极简居中展示透明章鱼 `AppMascotView`、`今天想构建什么？` 与工作区/独立对话标签。
+  - 原生零 WebView GFM Markdown 渲染器（核心解析位于 `TietiezhiHarnessCore/Formatting/MarkdownBlockParser.swift`）：支持 `h1`–`h6` 标题、GFM 管道表格（`Grid` 列对齐 + 单元格内联 Markdown + 横向滚动）、复用 `SyntaxHighlighter` 的围栏代码块语法高亮（```` ``` ```` / `~~~`）、嵌套有序/无序/任务勾选列表、多行引用与内联代码徽章。
+  - 每条消息下方固定渲染无界限底部记录与操作栏（`MessageFooterView`）：用户消息下方展示时间、复制、Fork；Agent 回复下方统一展示实际回复模型、Token 数量（悬停显示输入/输出/思考/缓存明细）、TPS、耗时、时间、复制与 Fork（调用 `AppViewModel.forkConversation(fromMessageID:)`）。
   - 底部浮动输入框使用原生 AppKit `ComposerTextView`（精确光标对齐、内容未超 `140pt` 零滚动条）；左下角并排集成固定 `15×15` 等宽图标槽的 **`AgentModeSelector`** 与 **`ModelSelectorPopover`**（未添加供应商时显示「选择模型」）。
 - **`Components/VendorLogoView.swift`、`Components/ModelSelectorPopover.swift` & `Components/AgentModeSelector.swift`**：采用现代 `NSImage(size:flipped:drawingHandler:)` 渲染高清 16×16 官方 `lobe-icons` 菜单图标，通过 `popUpMenuAboveAnchor` **向上弹出**原生 macOS 26 级联菜单，悬停支持思考的模型时在右侧展开思考等级子菜单。
 - **`Views/TerminalDrawerView.swift` & `Views/BrowserView.swift`**：

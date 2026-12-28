@@ -259,6 +259,8 @@ public actor AgentRunner {
                 var reasoningText = ""
                 var partialCalls: [Int: PartialToolCall] = [:]
                 var streamedUsage: TokenUsage?
+                var streamedResponseModel: String?
+                let turnStart = ContinuousClock.now
 
                 for try await event in llmClient.streamChat(request) {
                     if Task.isCancelled {
@@ -271,6 +273,8 @@ public actor AgentRunner {
                         )
                     }
                     switch event {
+                    case .responseModel(let actualModel):
+                        streamedResponseModel = actualModel
                     case .textDelta(let delta):
                         assistantText += delta
                         broadcast(.textDelta(conversationID: conversationID, delta: delta))
@@ -325,13 +329,21 @@ public actor AgentRunner {
                 )
                 accumulatedRunTokens += effectiveUsage.totalTokens
 
+                let elapsed = turnStart.duration(to: .now)
+                let durationMs = max(
+                    1,
+                    Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
+                )
+
                 let assistantMessage = ChatMessage(
                     conversationID: conversationID,
                     role: .assistant,
                     content: assistantText,
                     reasoningContent: reasoningText.isEmpty ? nil : reasoningText,
                     toolCalls: finalCalls,
-                    usage: effectiveUsage
+                    usage: effectiveUsage,
+                    responseModelID: streamedResponseModel ?? model.id,
+                    durationMs: durationMs
                 )
                 let persistedAssistant = try await store.appendMessage(assistantMessage)
                 try await store.recordUsage(
