@@ -58,6 +58,10 @@ struct SidebarConversationRowView: View {
         dragCoordinator.draggingConversationID == conversation.id
     }
 
+    private var displayTitle: String {
+        viewModel.conversations.first(where: { $0.id == conversation.id })?.title ?? conversation.title
+    }
+
     var body: some View {
         Group {
             if isEditingTitle.value {
@@ -72,7 +76,7 @@ struct SidebarConversationRowView: View {
         HStack(spacing: 6) {
             leadingStatusOrLogo
             InlineRenameTextField(
-                initialText: conversation.title,
+                initialText: displayTitle,
                 fontSize: 12.5,
                 fontWeight: isSelected ? .medium : .regular,
                 onCommit: { newTitle in
@@ -139,7 +143,7 @@ struct SidebarConversationRowView: View {
                 HStack(spacing: 6) {
                     leadingStatusOrLogo
 
-                    Text(conversation.title)
+                    Text(displayTitle)
                         .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
                         .foregroundStyle(isArchived ? .tertiary : (isSelected ? .primary : .secondary))
                         .animation(nil, value: isSelected)
@@ -371,10 +375,15 @@ struct SidebarConversationRowView: View {
     }
 
     private func commitInlineRename(_ rawTitle: String) {
-        isEditingTitle.value = false
         let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != conversation.title else { return }
-        Task { await viewModel.renameConversation(id: conversation.id, title: trimmed) }
+        if !trimmed.isEmpty, trimmed != displayTitle {
+            viewModel.commitConversationRename(id: conversation.id, title: trimmed)
+        }
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            isEditingTitle.value = false
+        }
     }
 
     private func relativeTime(_ date: Date) -> String {
