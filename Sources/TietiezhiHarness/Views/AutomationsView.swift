@@ -70,7 +70,7 @@ public struct AutomationsView: View {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("定时自动化")
+                        Text("自动化")
                             .font(.system(size: 20, weight: .semibold))
                         Text("按 Cron 或周期计划自动调度指定 Agent 与模型执行任务。")
                             .font(.system(size: 12.5))
@@ -103,7 +103,7 @@ public struct AutomationsView: View {
                         Image(systemName: "clock")
                             .font(.system(size: 26))
                             .foregroundStyle(.tertiary)
-                        Text("暂无定时自动化任务")
+                        Text("暂无自动化任务")
                             .font(.system(size: 14, weight: .medium))
                         Text("创建每日项目巡检、日程汇总或代码监控任务，应用将按计划自动执行。")
                             .font(.system(size: 12))
@@ -326,7 +326,7 @@ private struct AutomationJobEditorSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("配置定时自动化任务")
+            Text("配置自动化任务")
                 .font(.system(size: 15, weight: .semibold))
 
             Form {

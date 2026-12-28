@@ -30,7 +30,7 @@ public struct MainWorkspaceView: View {
 
     private var detailTitle: String {
         if viewModel.isShowingAutomations {
-            return "定时自动化"
+            return "自动化"
         }
         return viewModel.activeConversation?.title ?? "新对话"
     }

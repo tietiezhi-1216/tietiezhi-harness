@@ -12,7 +12,7 @@ private final class SidebarUIState: ObservableObject {
 
 /// Native macOS 26 multi-project & standalone-conversation sidebar:
 /// - Clean top-left titlebar with Search (`🔍`) placed right beside the sidebar toggle (zero cluttering logo/title).
-/// - Pinned primary nav containing strictly ONLY "新建对话" & "定时自动化".
+/// - Pinned primary nav containing strictly ONLY "新建对话" & "自动化".
 /// - Collapsible `项目` section supporting BOTH Antigravity Folder style (animated open/closed folder)
 ///   and OpenCode Project Logo style, with unified "创建项目" modal, delayed smooth drag reordering,
 ///   Finder folder drops, and customize/sort/filter menu.
@@ -92,7 +92,7 @@ public struct WorkspaceSidebarView: View {
             .padding(.trailing, 10)
             .frame(height: 52, alignment: .center)
 
-            // 1. Pinned Primary Nav — strictly ONLY "新建对话" & "定时自动化"
+            // 1. Pinned Primary Nav — strictly ONLY "新建对话" & "自动化"
             VStack(spacing: 2) {
                 sidebarNavRow(
                     id: "nav-new",
@@ -106,7 +106,7 @@ public struct WorkspaceSidebarView: View {
                 sidebarNavRow(
                     id: "nav-automations",
                     icon: "clock",
-                    title: "定时自动化",
+                    title: "自动化",
                     trailingText: viewModel.automationJobs.isEmpty ? nil : "\(viewModel.automationJobs.count)",
                     isActive: viewModel.isShowingAutomations
                 ) {

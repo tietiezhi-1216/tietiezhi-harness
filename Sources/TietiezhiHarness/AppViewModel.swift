@@ -17,7 +17,7 @@ public enum SidebarMode: String, CaseIterable, Identifiable {
 }
 
 public enum DetailWorkspaceTab: String, CaseIterable, Identifiable {
-    case chat = "对话", editor = "文件编辑器", browser = "内置浏览器", automations = "定时自动化"
+    case chat = "对话", editor = "文件编辑器", browser = "内置浏览器", automations = "自动化"
     public var id: String { rawValue }
 }
 
