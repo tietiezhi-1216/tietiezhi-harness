@@ -11,6 +11,9 @@ struct ChatMessageTimelineView: View {
     let conversation: Conversation
     let visibleMessages: [ChatMessage]
     @ObservedObject var scrollController: ChatScrollController
+    @ObservedObject var lineGlide: StreamLineGlideController
+    @ObservedObject var bubbleFlight: SentBubbleFlightController
+    let hadFlightMessageID: UUID?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let initialOffsetAnchor: UnitPoint
@@ -20,12 +23,18 @@ struct ChatMessageTimelineView: View {
         viewModel: AppViewModel,
         conversation: Conversation,
         visibleMessages: [ChatMessage],
-        scrollController: ChatScrollController
+        scrollController: ChatScrollController,
+        lineGlide: StreamLineGlideController,
+        bubbleFlight: SentBubbleFlightController,
+        hadFlightMessageID: UUID?
     ) {
         self.viewModel = viewModel
         self.conversation = conversation
         self.visibleMessages = visibleMessages
         self.scrollController = scrollController
+        self.lineGlide = lineGlide
+        self.bubbleFlight = bubbleFlight
+        self.hadFlightMessageID = hadFlightMessageID
 
         if let saved = ChatScrollMemory.shared.snapshot(for: conversation.id),
            !saved.isPinnedToBottom {
@@ -48,25 +57,53 @@ struct ChatMessageTimelineView: View {
                         )
                     }
 
-                    ForEach(visibleMessages) { message in
-                        MessageRowView(
-                            message: message,
-                            vendor: conversation.vendor,
-                            fallbackModelID: conversation.modelID,
-                            isNewlyArrivedUserMessage: message.id == viewModel.lastSentUserMessageID,
-                            isJustFinalizedAssistantMessage: message.id == viewModel.lastFinalizedAssistantMessageID,
-                            onFork: { messageID in
-                                Task { await viewModel.forkConversation(fromMessageID: messageID) }
-                            }
-                        )
+                    let displayItems = ChatTurnBuilder.group(
+                        visibleMessages,
+                        isConversationRunning: viewModel.isActiveConversationRunning
+                    )
+                    let toolMode = viewModel.generalPreferences.toolDetailMode
+
+                    ForEach(displayItems) { item in
+                        switch item {
+                        case .user(let message):
+                            UserMessageRow(
+                                message: message,
+                                fallbackModelID: conversation.modelID,
+                                isNewlyArrivedUserMessage: message.id == viewModel.lastSentUserMessageID,
+                                isInFlightHidden: message.id == bubbleFlight.activeMessageID,
+                                usedFlightMorph: message.id == hadFlightMessageID,
+                                onReportUserBubbleFrame: { rect in
+                                    bubbleFlight.updateTargetRect(rect, for: message.id)
+                                },
+                                onFork: { messageID in
+                                    Task { await viewModel.forkConversation(fromMessageID: messageID) }
+                                }
+                            )
+
+                        case .agentTurn(let turn):
+                            AgentTurnView(
+                                turn: turn,
+                                fallbackModelID: conversation.modelID,
+                                toolDetailMode: toolMode,
+                                lastFinalizedAssistantMessageID: viewModel.lastFinalizedAssistantMessageID,
+                                onFork: { messageID in
+                                    Task { await viewModel.forkConversation(fromMessageID: messageID) }
+                                }
+                            )
+
+                        case .system(let message):
+                            Text(message.content)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     if viewModel.isActiveConversationRunning {
-                        StreamingMessageView(
-                            vendor: conversation.vendor,
+                        StreamingTurnView(
                             reasoning: viewModel.activeStreamingReasoning,
                             text: viewModel.activeStreamingText,
-                            toolCalls: viewModel.activeToolCalls
+                            toolCalls: viewModel.activeToolCalls,
+                            toolDetailMode: toolMode
                         )
                     }
 
@@ -89,6 +126,7 @@ struct ChatMessageTimelineView: View {
                 .padding(.top, 22)
                 .padding(.bottom, 22)
                 .frame(maxWidth: .infinity)
+                .offset(y: lineGlide.offsetY)
             }
             .scrollPosition($scrollPosition.value)
             .defaultScrollAnchor(initialOffsetAnchor, for: .initialOffset)
@@ -112,8 +150,24 @@ struct ChatMessageTimelineView: View {
                 scrollController.handleGeometryChange(old: oldGeo, new: newGeo) { animated in
                     performPinToBottom(animated: animated)
                 }
+                lineGlide.handleContentHeightChange(
+                    newGeo.contentHeight,
+                    isOverflowing: newGeo.isOverflowing,
+                    isFollowing: scrollController.isFollowing,
+                    reduceMotion: reduceMotion
+                )
+            }
+            .onChange(of: scrollController.isFollowing) { _, following in
+                if !following {
+                    lineGlide.snapToZero()
+                }
             }
             .onAppear {
+                lineGlide.suppressBriefly()
+                lineGlide.snapToZero()
+                if bubbleFlight.activeMessageID != viewModel.lastSentUserMessageID {
+                    bubbleFlight.cancel()
+                }
                 scrollController.activateConversation(
                     conversation.id,
                     restoreOffset: { offsetY in

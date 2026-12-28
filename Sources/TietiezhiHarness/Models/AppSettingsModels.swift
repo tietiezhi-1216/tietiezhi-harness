@@ -16,12 +16,41 @@ public enum SendKeyBehavior: String, Codable, CaseIterable, Sendable, Identifiab
     }
 }
 
+/// Tool & intermediate-step expansion level inside the chat stream.
+public enum ToolDetailMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case detailed = "detailed"
+    case standard = "standard"
+    case compact = "compact"
+    case minimal = "minimal"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .detailed: return "详细"
+        case .standard: return "标准"
+        case .compact: return "精简"
+        case .minimal: return "极简"
+        }
+    }
+
+    public var description: String {
+        switch self {
+        case .detailed: return "所有工具调用与思考过程默认全部展开，适合深度排障。"
+        case .standard: return "当前执行中与报错的工具保持展开，成功结束后自动收起。"
+        case .compact: return "工具调用默认保持折叠，保留 Agent 在步骤间的思考头与中间对话。"
+        case .minimal: return "Agent 完成最终回复后，自动收起本轮全部中间思考、工具与过渡内容。"
+        }
+    }
+}
+
 /// General workspace & title generation preferences persisted in UserDefaults.
 public struct GeneralPreferences: Codable, Equatable, Sendable {
     public var autoGenerateTitle: Bool
     public var titleVendor: VendorID?
     public var titleModelID: String?
     public var sendKeyBehavior: SendKeyBehavior
+    public var toolDetailMode: ToolDetailMode
     public var defaultBrowserURL: String
 
     public init(
@@ -29,13 +58,34 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
         titleVendor: VendorID? = nil,
         titleModelID: String? = nil,
         sendKeyBehavior: SendKeyBehavior = .enter,
+        toolDetailMode: ToolDetailMode = .standard,
         defaultBrowserURL: String = ""
     ) {
         self.autoGenerateTitle = autoGenerateTitle
         self.titleVendor = titleVendor
         self.titleModelID = titleModelID
         self.sendKeyBehavior = sendKeyBehavior
+        self.toolDetailMode = toolDetailMode
         self.defaultBrowserURL = defaultBrowserURL
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case autoGenerateTitle
+        case titleVendor
+        case titleModelID
+        case sendKeyBehavior
+        case toolDetailMode
+        case defaultBrowserURL
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.autoGenerateTitle = try container.decodeIfPresent(Bool.self, forKey: .autoGenerateTitle) ?? true
+        self.titleVendor = try container.decodeIfPresent(VendorID.self, forKey: .titleVendor)
+        self.titleModelID = try container.decodeIfPresent(String.self, forKey: .titleModelID)
+        self.sendKeyBehavior = try container.decodeIfPresent(SendKeyBehavior.self, forKey: .sendKeyBehavior) ?? .enter
+        self.toolDetailMode = try container.decodeIfPresent(ToolDetailMode.self, forKey: .toolDetailMode) ?? .standard
+        self.defaultBrowserURL = try container.decodeIfPresent(String.self, forKey: .defaultBrowserURL) ?? ""
     }
 }
 

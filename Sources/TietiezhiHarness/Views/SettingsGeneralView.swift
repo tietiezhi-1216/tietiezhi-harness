@@ -140,11 +140,53 @@ struct GeneralSettingsPane: View {
                 }
             }
 
-            // Section 2: 输入与浏览器
+            // Section 2: 对话与浏览器
             VStack(alignment: .leading, spacing: 8) {
-                Text("输入与浏览器")
+                Text("对话与浏览器")
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(.secondary)
+
+                SettingsFlatRow {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("工具展开详细程度")
+                                .font(.system(size: 13, weight: .medium))
+                            Text(viewModel.generalPreferences.toolDetailMode.description)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        HStack(spacing: 2) {
+                            ForEach(ToolDetailMode.allCases) { mode in
+                                let active = viewModel.generalPreferences.toolDetailMode == mode
+                                Button {
+                                    viewModel.generalPreferences.toolDetailMode = mode
+                                    viewModel.saveGeneralPreferences()
+                                } label: {
+                                    Text(mode.displayName)
+                                        .font(.system(size: 12, weight: active ? .semibold : .regular))
+                                        .foregroundStyle(active ? .primary : .secondary)
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 26)
+                                        .background(
+                                            Capsule(style: .continuous)
+                                                .fill(active ? HarnessTheme.selectedRowFill : Color.clear)
+                                        )
+                                }
+                                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                            }
+                        }
+                        .padding(2)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(HarnessTheme.canvasBackground.opacity(0.85))
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
+                        )
+                    }
+                }
 
                 SettingsFlatRow {
                     HStack(spacing: 12) {
@@ -173,7 +215,7 @@ struct GeneralSettingsPane: View {
                                                 .fill(active ? HarnessTheme.selectedRowFill : Color.clear)
                                         )
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                             }
                         }
                         .padding(2)

@@ -11,6 +11,10 @@ public struct ChatView: View {
     let onOpenSettings: (SettingsTab) -> Void
     @StateObject private var inertia = CenterInertiaState()
     @StateObject private var scrollController = ChatScrollController()
+    @StateObject private var lineGlide = StreamLineGlideController()
+    @StateObject private var bubbleFlight = SentBubbleFlightController()
+    @StateObject private var composerFrame = LocalState<CGRect>(.zero)
+    @StateObject private var hadFlightMessageID = LocalState<UUID?>(nil)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(viewModel: AppViewModel, onOpenSettings: @escaping (SettingsTab) -> Void = { _ in }) {
@@ -26,8 +30,9 @@ public struct ChatView: View {
                 && !viewModel.isActiveConversationRunning
                 && (conversation.compactedSummary?.isEmpty ?? true)
 
-            VStack(spacing: 0) {
-                if let banner = viewModel.compactionBannerByConversation[conversation.id] {
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    if let banner = viewModel.compactionBannerByConversation[conversation.id] {
                     HStack(spacing: 8) {
                         Image(systemName: "sparkles.rectangle.stack")
                             .font(.system(size: 12))
@@ -98,7 +103,10 @@ public struct ChatView: View {
                             viewModel: viewModel,
                             conversation: conversation,
                             visibleMessages: visibleMessages,
-                            scrollController: scrollController
+                            scrollController: scrollController,
+                            lineGlide: lineGlide,
+                            bubbleFlight: bubbleFlight,
+                            hadFlightMessageID: hadFlightMessageID.value
                         )
                         .id(conversation.id)
                         .transition(.opacity)
@@ -108,11 +116,36 @@ public struct ChatView: View {
 
                 // Centered Floating Composer
                 ChatComposerView(viewModel: viewModel, conversation: conversation, onOpenSettings: onOpenSettings)
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        proxy.frame(in: .named("chat-canvas"))
+                    } action: { _, newFrame in
+                        composerFrame.value = newFrame
+                    }
                     .frame(maxWidth: HarnessTheme.chatMaxWidth)
                     .padding(.horizontal, 24)
                     .padding(.top, 6)
                     .padding(.bottom, 18)
                     .frame(maxWidth: .infinity)
+                }
+
+                SentBubbleMorphOverlay(controller: bubbleFlight)
+            }
+            .coordinateSpace(name: "chat-canvas")
+            .onChange(of: viewModel.scrollToBottomTrigger) { _, _ in
+                if let sentID = viewModel.lastSentUserMessageID,
+                   let sentMessage = viewModel.activeMessages.first(where: { $0.id == sentID }) {
+                    if !reduceMotion && composerFrame.value.width >= 40 && composerFrame.value.height >= 20 {
+                        hadFlightMessageID.value = sentID
+                        bubbleFlight.startFlight(
+                            messageID: sentID,
+                            text: sentMessage.content,
+                            sourceRect: composerFrame.value,
+                            reduceMotion: reduceMotion
+                        )
+                    } else {
+                        hadFlightMessageID.value = nil
+                    }
+                }
             }
             .offset(x: inertia.contentOffset)
             .clipped()
@@ -141,384 +174,8 @@ public struct ChatView: View {
         .onDisappear {
             inertia.stop()
             scrollController.stop()
-        }
-    }
-}
-
-// MARK: - Compacted Context Disclosure
-
-struct CompactedSummaryRow: View {
-    let summary: String
-    let compactedCount: Int
-    @StateObject private var isExpanded = LocalState(false)
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.14)) { isExpanded.value.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: isExpanded.value ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                    Image(systemName: "sparkles.rectangle.stack")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(HarnessTheme.mintAccent)
-                    Text("已自动压缩 \(compactedCount) 条早期对话上下文")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if isExpanded.value {
-                Text(summary)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(3.5)
-                    .textSelection(.enabled)
-                    .padding(.leading, 18)
-            }
-
-            Divider().overlay(HarnessTheme.hairlineBorder)
-        }
-    }
-}
-
-// MARK: - Editorial Chat Messages
-
-struct MessageRowView: View {
-    let message: ChatMessage
-    let vendor: VendorID
-    let fallbackModelID: String
-    let isNewlyArrivedUserMessage: Bool
-    let isJustFinalizedAssistantMessage: Bool
-    let onFork: (UUID) -> Void
-
-    var body: some View {
-        switch message.role {
-        case .user:
-            HStack {
-                Spacer(minLength: 96)
-                VStack(alignment: .trailing, spacing: 5) {
-                    Text(message.content)
-                        .font(.system(size: 13.5))
-                        .lineSpacing(4)
-                        .foregroundStyle(.primary)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(HarnessTheme.userBubbleFill)
-                        )
-                        .modifier(
-                            UserMessageArrivalModifier(
-                                isNewlyArrived: isNewlyArrivedUserMessage,
-                                cornerRadius: 14
-                            )
-                        )
-
-                    MessageFooterView(
-                        message: message,
-                        fallbackModelID: fallbackModelID,
-                        onFork: { onFork(message.id) }
-                    )
-                    .modifier(
-                        SubtleRiseAppearModifier(
-                            enabled: isNewlyArrivedUserMessage,
-                            yOffset: 3,
-                            duration: 0.20,
-                            delay: 0.12
-                        )
-                    )
-                }
-            }
-
-        case .assistant:
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 7) {
-                    VendorLogoView(vendor: vendor, size: 15)
-                    Text(vendor.shortName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    if message.isCompacted {
-                        Text("已归档")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
-                    }
-                    Spacer()
-                }
-
-                if let reasoning = message.reasoningContent, !reasoning.isEmpty {
-                    ReasoningDisclosureView(text: reasoning, isLive: false)
-                }
-
-                if !message.toolCalls.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(message.toolCalls) { call in
-                            ToolCallInlineRow(call: call, isRunning: false)
-                        }
-                    }
-                }
-
-                if !message.content.isEmpty {
-                    MarkdownContentView(markdown: message.content)
-                }
-
-                MessageFooterView(
-                    message: message,
-                    fallbackModelID: fallbackModelID,
-                    onFork: { onFork(message.id) }
-                )
-                .modifier(
-                    SubtleRiseAppearModifier(
-                        enabled: isJustFinalizedAssistantMessage,
-                        yOffset: 3,
-                        duration: 0.24
-                    )
-                )
-            }
-
-        case .tool:
-            ToolResultRow(toolName: message.toolName ?? "tool", content: message.content)
-
-        case .system:
-            Text(message.content)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-struct StreamingMessageView: View {
-    let vendor: VendorID
-    let reasoning: String
-    let text: String
-    let toolCalls: [ToolCallRecord]
-
-    @StateObject private var revealController = StreamingTextRevealController()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var hasAppeared = LocalState(false)
-
-    private var hasRunningToolCall: Bool {
-        toolCalls.contains { $0.output == nil }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
-                VendorLogoView(vendor: vendor, size: 15)
-                Text(vendor.shortName)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-
-                if hasRunningToolCall {
-                    ShimmerLabel(text: "执行工具…", font: .system(size: 11.5, weight: .medium))
-                } else if text.isEmpty {
-                    ShimmerLabel(text: "思考中…", font: .system(size: 11.5, weight: .medium))
-                } else {
-                    StreamingPulseDot()
-                }
-            }
-
-            if !reasoning.isEmpty {
-                ReasoningDisclosureView(text: reasoning, isLive: true)
-            }
-
-            if !toolCalls.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(toolCalls) { call in
-                        ToolCallInlineRow(call: call, isRunning: call.output == nil)
-                            .modifier(SubtleRiseAppearModifier(enabled: true, yOffset: 4, duration: 0.18))
-                    }
-                }
-            }
-
-            if !revealController.displayedText.isEmpty {
-                MarkdownContentView(
-                    markdown: revealController.displayedText,
-                    isStreaming: true,
-                    inkFrontier: revealController.inkFrontier
-                )
-            }
-        }
-        .opacity(reduceMotion ? 1.0 : (hasAppeared.value ? 1.0 : 0.0))
-        .offset(y: reduceMotion ? 0 : (hasAppeared.value ? 0 : 8))
-        .onAppear {
-            revealController.update(fullText: text, isLive: true, reduceMotion: reduceMotion)
-            guard !hasAppeared.value else { return }
-            if reduceMotion {
-                hasAppeared.value = true
-            } else {
-                withAnimation(.easeOut(duration: 0.22).delay(0.04)) {
-                    hasAppeared.value = true
-                }
-            }
-        }
-        .onChange(of: text) { _, newText in
-            revealController.update(fullText: newText, isLive: true, reduceMotion: reduceMotion)
-        }
-        .onChange(of: reduceMotion) { _, newReduce in
-            revealController.update(fullText: text, isLive: true, reduceMotion: newReduce)
-        }
-        .onDisappear {
-            revealController.stop()
-        }
-    }
-}
-
-private struct ReasoningDisclosureView: View {
-    let text: String
-    let isLive: Bool
-    @StateObject private var isExpanded = LocalState(false)
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.14)) { isExpanded.value.toggle() }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: isExpanded.value ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                    if isLive {
-                        ShimmerLabel(text: "思考中…", font: .system(size: 11.5, weight: .medium))
-                    } else {
-                        Text("已思考")
-                            .font(.system(size: 11.5, weight: .medium))
-                    }
-                }
-                .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-
-            if isExpanded.value {
-                HStack(alignment: .top, spacing: 10) {
-                    Rectangle()
-                        .fill(HarnessTheme.hairlineBorder)
-                        .frame(width: 1.5)
-                    Text(text)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineSpacing(3.5)
-                        .textSelection(.enabled)
-                }
-                .padding(.leading, 4)
-            }
-        }
-    }
-}
-
-private struct ToolCallInlineRow: View {
-    let call: ToolCallRecord
-    let isRunning: Bool
-    @StateObject private var isExpanded = LocalState(false)
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.14)) { isExpanded.value.toggle() }
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: isExpanded.value ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                    if isRunning {
-                        ProgressView().scaleEffect(0.42).frame(width: 12, height: 12)
-                    } else {
-                        Image(systemName: call.isError ? "xmark.circle.fill" : "checkmark.circle.fill")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(call.isError ? HarnessTheme.statusDanger : HarnessTheme.statusSuccess)
-                    }
-                    if isRunning {
-                        ShimmerLabel(
-                            text: call.name,
-                            font: .system(size: 11.5, weight: .medium, design: .monospaced)
-                        )
-                    } else {
-                        Text(call.name)
-                            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                    }
-                    if let ms = call.durationMs {
-                        Text("\(ms)ms")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                    }
-                    Spacer()
-                }
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if isExpanded.value {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(call.argumentsJSON)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                    if let output = call.output {
-                        Divider().overlay(HarnessTheme.hairlineBorder)
-                        Text(output)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(call.isError ? HarnessTheme.statusDanger : .primary)
-                            .textSelection(.enabled)
-                    }
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(HarnessTheme.codeBlockBackground)
-                )
-            }
-        }
-    }
-}
-
-private struct ToolResultRow: View {
-    let toolName: String
-    let content: String
-    @StateObject private var isExpanded = LocalState(false)
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.14)) { isExpanded.value.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: isExpanded.value ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                    Text(toolName)
-                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                    Text(String(content.prefix(72)).replacingOccurrences(of: "\n", with: " "))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                    Spacer()
-                }
-                .padding(.vertical, 2)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if isExpanded.value {
-                Text(content)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.primary)
-                    .textSelection(.enabled)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(HarnessTheme.codeBlockBackground)
-                    )
-            }
+            lineGlide.stop()
+            bubbleFlight.cancel()
         }
     }
 }
