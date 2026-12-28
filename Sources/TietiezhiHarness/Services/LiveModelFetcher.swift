@@ -103,6 +103,9 @@ public enum LiveModelFetcher {
         }
 
         var seen: Set<String> = []
-        return found.filter { seen.insert($0).inserted }.sorted()
+        let unique = found.filter { seen.insert($0).inserted }
+        let groups = unique.filter { $0.hasPrefix("group/") }.sorted()
+        let others = unique.filter { !$0.hasPrefix("group/") }.sorted()
+        return groups + others
     }
 }

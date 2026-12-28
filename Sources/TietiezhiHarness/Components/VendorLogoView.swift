@@ -85,6 +85,7 @@ public struct VendorLogoView: View {
         case .xai: return "grok_\(suffix)"
         case .groq: return "groq_\(suffix)"
         case .openrouter: return "openrouter_\(suffix)"
+        case .magpie: return "magpie_\(suffix)"
         case .mistral: return "mistral-color"
         case .ollama: return "ollama_\(suffix)"
         case .customOpenAICompatible: return nil

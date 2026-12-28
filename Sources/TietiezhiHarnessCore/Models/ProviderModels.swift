@@ -11,6 +11,7 @@ public enum VendorID: String, Sendable, Codable, Equatable, Hashable, CaseIterab
     case xai
     case groq
     case openrouter
+    case magpie
     case mistral
     case ollama
     case customOpenAICompatible = "custom_openai_compatible"
@@ -29,6 +30,7 @@ public enum VendorID: String, Sendable, Codable, Equatable, Hashable, CaseIterab
         case .xai: return "xAI Grok"
         case .groq: return "Groq"
         case .openrouter: return "OpenRouter"
+        case .magpie: return "Magpie"
         case .mistral: return "Mistral"
         case .ollama: return "Ollama (本地)"
         case .customOpenAICompatible: return "自定义 OpenAI 兼容"
@@ -47,6 +49,7 @@ public enum VendorID: String, Sendable, Codable, Equatable, Hashable, CaseIterab
         case .xai: return "Grok"
         case .groq: return "Groq"
         case .openrouter: return "OpenRouter"
+        case .magpie: return "Magpie"
         case .mistral: return "Mistral"
         case .ollama: return "Ollama"
         case .customOpenAICompatible: return "Custom"
@@ -65,6 +68,7 @@ public enum VendorID: String, Sendable, Codable, Equatable, Hashable, CaseIterab
         case .xai: return "https://api.x.ai/v1"
         case .groq: return "https://api.groq.com/openai/v1"
         case .openrouter: return "https://openrouter.ai/api/v1"
+        case .magpie: return "http://127.0.0.1:3425/v1"
         case .mistral: return "https://api.mistral.ai/v1"
         case .ollama: return "http://127.0.0.1:11434/v1"
         case .customOpenAICompatible: return "http://127.0.0.1:8000/v1"
@@ -76,7 +80,7 @@ public enum VendorID: String, Sendable, Codable, Equatable, Hashable, CaseIterab
         case .openai: return .openAIResponses
         case .anthropic: return .anthropicMessages
         case .googleGemini: return .geminiGenerateContent
-        case .deepseek, .qwen, .zhipu, .moonshot, .xai, .groq, .openrouter, .mistral, .ollama, .customOpenAICompatible:
+        case .deepseek, .qwen, .zhipu, .moonshot, .xai, .groq, .openrouter, .magpie, .mistral, .ollama, .customOpenAICompatible:
             return .openAIChatCompletions
         }
     }
@@ -93,6 +97,7 @@ public enum VendorID: String, Sendable, Codable, Equatable, Hashable, CaseIterab
         case .xai: return ["XAI_API_KEY"]
         case .groq: return ["GROQ_API_KEY"]
         case .openrouter: return ["OPENROUTER_API_KEY"]
+        case .magpie: return ["MAGPIE_API_KEY"]
         case .mistral: return ["MISTRAL_API_KEY"]
         case .ollama: return []
         case .customOpenAICompatible: return ["CUSTOM_OPENAI_API_KEY"]
@@ -197,6 +202,7 @@ public enum CredentialSourceKind: String, Sendable, Codable, Equatable, Hashable
     case claudeCodeFile = "claude_code_file"
     case claudeSettingsEnv = "claude_settings_env"
     case geminiCLI = "gemini_cli"
+    case magpieLocal = "magpie_local"
     case environment
     case localNoAuth = "local_no_auth"
 
@@ -208,6 +214,7 @@ public enum CredentialSourceKind: String, Sendable, Codable, Equatable, Hashable
         case .claudeCodeFile: return "Claude Code 凭据文件"
         case .claudeSettingsEnv: return "Claude Settings"
         case .geminiCLI: return "Gemini CLI"
+        case .magpieLocal: return "Magpie 本地网关"
         case .environment: return "环境变量"
         case .localNoAuth: return "本地免鉴权"
         }

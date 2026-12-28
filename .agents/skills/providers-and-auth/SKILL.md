@@ -1,13 +1,13 @@
 ---
 name: providers-and-auth
-description: 13 家主流 AI 厂商配置、ModelCatalog、ThinkingLevelMapper、WireAdapters 多协议流式适配及 Keychain/CLI 凭据发现安全边界。
+description: 14 家主流 AI 厂商配置（含 Magpie 本地网关）、ModelCatalog、ThinkingLevelMapper、WireAdapters 多协议流式适配及 Keychain/CLI 凭据发现安全边界。
 ---
 
 # 多厂商接入、思考等级与凭据发现规范
 
 ## 1. 支持厂商与协议矩阵（`VendorID` & `ModelCatalog`）
 
-`ProviderModels.swift` 定义了 13 个 `VendorID`（全部 `CaseIterable, Identifiable`）：
+`ProviderModels.swift` 定义了 14 个 `VendorID`（全部 `CaseIterable, Identifiable`）：
 
 | VendorID | 默认协议 (`WireProtocol`) | 默认环境变量 |
 | :--- | :--- | :--- |
@@ -21,6 +21,7 @@ description: 13 家主流 AI 厂商配置、ModelCatalog、ThinkingLevelMapper�
 | `.xai` | `.openAIChatCompletions` | `XAI_API_KEY` |
 | `.groq` | `.openAIChatCompletions` | `GROQ_API_KEY` |
 | `.openrouter` | `.openAIChatCompletions` | `OPENROUTER_API_KEY` |
+| `.magpie` | `.openAIChatCompletions` | `MAGPIE_API_KEY` 或 `~/.config/magpie/` 自动发现（默认 `http://127.0.0.1:3425/v1`） |
 | `.mistral` | `.openAIChatCompletions` | `MISTRAL_API_KEY` |
 | `.ollama` | `.openAIChatCompletions` | 本地免鉴权（`http://127.0.0.1:11434/v1`） |
 | `.customOpenAICompatible` | `.openAIChatCompletions` | `CUSTOM_OPENAI_API_KEY` |
@@ -59,3 +60,4 @@ description: 13 家主流 AI 厂商配置、ModelCatalog、ThinkingLevelMapper�
   - OpenAI：`~/.codex/auth.json`（`OPENAI_API_KEY` 或 `tokens.access_token`/`id_token`）及 `~/.codex/config.toml` Base URL 提示。
   - Anthropic：Keychain `"Claude Code-credentials"`、`~/.claude/.credentials.json`、`~/.claude/settings.json`（`ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_API_KEY` / `ANTHROPIC_BASE_URL`）。
   - Gemini：`~/.gemini/oauth_creds.json`（`access_token`）。
+  - Magpie：`~/.config/magpie/gateway.json`（监听端口 Base URL 提示，默认 `http://127.0.0.1:3425/v1`）与 `~/.config/magpie/caller-keys.json`（优先选择无模型受限列表的调用密钥，对应 `CredentialSourceKind.magpieLocal`）。

@@ -199,7 +199,7 @@ public final class CredentialDiscoveryService: Sendable {
         case .cliCredential:
             return candidates.first {
                 switch $0.sourceKind {
-                case .codexCLI, .claudeCodeKeychain, .claudeCodeFile, .claudeSettingsEnv, .geminiCLI: return true
+                case .codexCLI, .claudeCodeKeychain, .claudeCodeFile, .claudeSettingsEnv, .geminiCLI, .magpieLocal: return true
                 case .keychain, .environment, .localNoAuth: return false
                 }
             }
@@ -260,6 +260,8 @@ public final class CredentialDiscoveryService: Sendable {
             return discoverClaudeCLI()
         case .googleGemini:
             return discoverGeminiCLI()
+        case .magpie:
+            return discoverMagpieLocal()
         default:
             return []
         }
@@ -352,6 +354,56 @@ public final class CredentialDiscoveryService: Sendable {
         )]
     }
 
+    private func discoverMagpieLocal() -> [DiscoveredCredential] {
+        guard let entry = readMagpieCallerKeyEntry() else { return [] }
+        let baseURLHint = readMagpieGatewayBaseURL()
+        return [DiscoveredCredential(
+            vendor: .magpie, sourceKind: .magpieLocal,
+            sourceDetail: "~/.config/magpie/caller-keys.json (\(entry.name))",
+            maskedPreview: Self.redactedPreview(entry.secret), authMode: "api_key",
+            baseURLHint: baseURLHint, isAvailable: true
+        )]
+    }
+
+    private func readMagpieGatewayBaseURL() -> String {
+        let gatewayURL = homeDirectory.appendingPathComponent(".config/magpie/gateway.json")
+        guard let json = readJSONDictionary(at: gatewayURL),
+              let addr = trimmedString(json["addr"]),
+              let colonIdx = addr.lastIndex(of: ":") else {
+            return VendorID.magpie.defaultBaseURL
+        }
+        let portString = addr[addr.index(after: colonIdx)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let port = Int(portString), (1...65535).contains(port) else {
+            return VendorID.magpie.defaultBaseURL
+        }
+        return "http://127.0.0.1:\(port)/v1"
+    }
+
+    private func readMagpieCallerKeyEntry() -> (name: String, secret: String)? {
+        let keysURL = homeDirectory.appendingPathComponent(".config/magpie/caller-keys.json")
+        guard let data = try? Data(contentsOf: keysURL),
+              let rawArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return nil
+        }
+        let validEntries: [(name: String, secret: String, hasModelRestriction: Bool)] = rawArray.compactMap { item in
+            guard let secret = trimmedString(item["secret"]) else { return nil }
+            let name = trimmedString(item["name"]) ?? "Magpie"
+            let models = item["models"] as? [Any]
+            let restricted = !(models?.isEmpty ?? true)
+            return (name: name, secret: secret, hasModelRestriction: restricted)
+        }
+        if let preferred = validEntries.first(where: { !$0.hasModelRestriction && $0.name.caseInsensitiveCompare("Magpie") == .orderedSame }) {
+            return (preferred.name, preferred.secret)
+        }
+        if let unrestricted = validEntries.first(where: { !$0.hasModelRestriction }) {
+            return (unrestricted.name, unrestricted.secret)
+        }
+        if let first = validEntries.first {
+            return (first.name, first.secret)
+        }
+        return nil
+    }
+
     // MARK: - On-Demand Secret Resolution
 
     private func resolveSecretValue(for descriptor: DiscoveredCredential) -> String? {
@@ -386,6 +438,8 @@ public final class CredentialDiscoveryService: Sendable {
         case .geminiCLI:
             guard let json = readJSONDictionary(at: homeDirectory.appendingPathComponent(".gemini/oauth_creds.json")) else { return nil }
             return trimmedString(json["access_token"])
+        case .magpieLocal:
+            return readMagpieCallerKeyEntry()?.secret
         case .environment:
             return descriptor.vendor.environmentVariableKeys.compactMap { trimmedString(environment[$0]) }.first
         case .localNoAuth:

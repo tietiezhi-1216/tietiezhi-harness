@@ -4,9 +4,9 @@ import Testing
 
 @Suite("Provider & Credential Tests")
 struct ProviderAndCredentialTests {
-    @Test("ModelCatalog covers all 13 VendorID entries, custom models, and cost estimation")
-    func testAll13VendorsCatalogAndPricing() {
-        #expect(VendorID.allCases.count == 13)
+    @Test("ModelCatalog covers all 14 VendorID entries, custom models, and cost estimation")
+    func testAll14VendorsCatalogAndPricing() {
+        #expect(VendorID.allCases.count == 14)
 
         for vendor in VendorID.allCases {
             #expect(!vendor.displayName.isEmpty)
@@ -416,5 +416,47 @@ struct ProviderAndCredentialTests {
         await #expect(throws: LLMClientError.self) {
             for try await _ in errClient.streamChat(request) {}
         }
+    }
+
+    @Test("CredentialDiscoveryService discovers local Magpie gateway and resolves unrestricted caller key")
+    func testMagpieLocalGatewayDiscoveryAndSecretResolution() throws {
+        let tempHome = FileManager.default.temporaryDirectory
+            .appendingPathComponent("magpie-cred-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempHome) }
+
+        let magpieDir = tempHome.appendingPathComponent(".config/magpie", isDirectory: true)
+        try FileManager.default.createDirectory(at: magpieDir, withIntermediateDirectories: true)
+
+        let gatewayJSON = #"{"addr":"[::]:3425","pid":1234,"serves":"app"}"#
+        try gatewayJSON.write(to: magpieDir.appendingPathComponent("gateway.json"), atomically: true, encoding: .utf8)
+
+        let callerKeysJSON = """
+        [
+          {"id": "scoped", "name": "Scoped", "secret": "fake-scoped-key-1111", "models": ["group/only-one"]},
+          {"id": "main", "name": "Magpie", "secret": "fake-unrestricted-9999"}
+        ]
+        """
+        try callerKeysJSON.write(to: magpieDir.appendingPathComponent("caller-keys.json"), atomically: true, encoding: .utf8)
+
+        let service = CredentialDiscoveryService(
+            homeDirectory: tempHome,
+            environment: [:],
+            keychain: InMemoryKeychainStorage(),
+            externalKeychainReader: MockExternalKeychainReader()
+        )
+
+        let discovered = service.bestCredential(for: .magpie, preference: .auto)
+        #expect(discovered != nil)
+        #expect(discovered?.sourceKind == .magpieLocal)
+        #expect(discovered?.baseURLHint == "http://127.0.0.1:3425/v1")
+        #expect(discovered?.maskedPreview == "fake••••9999")
+
+        let resolved = service.resolveSecret(for: .magpie, preference: .cliCredential)
+        #expect(resolved?.secret == "fake-unrestricted-9999")
+        #expect(resolved?.descriptor.baseURLHint == "http://127.0.0.1:3425/v1")
+
+        // Verify ModelCatalog prefers synced Magpie live models over the offline placeholder
+        let syncedModels = ModelCatalog.models(for: .magpie, customModelIDs: ["group/hy4", "codex/gpt-5.6"])
+        #expect(syncedModels.map(\.id) == ["group/hy4", "codex/gpt-5.6"])
     }
 }

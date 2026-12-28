@@ -242,7 +242,10 @@ public final class AppViewModel {
         }
         var cfg = providerConfigs.first { $0.vendor == vendor } ?? ProviderConfig(vendor: vendor)
         cfg.isEnabled = true
-        Task { await saveProviderConfig(cfg) }
+        Task {
+            await saveProviderConfig(cfg)
+            if vendor == .magpie && cfg.customModelIDs.isEmpty { await syncLiveModels(for: .magpie) }
+        }
     }
 
     public func removeVendor(_ vendor: VendorID) {
@@ -278,7 +281,7 @@ public final class AppViewModel {
             credentialTestResults[vendor] = result.message
             if !result.modelIDs.isEmpty {
                 var updated = cfg
-                updated.customModelIDs = Array(result.modelIDs.prefix(40))
+                updated.customModelIDs = Array(result.modelIDs.prefix(200))
                 await saveProviderConfig(updated)
             }
         } catch {

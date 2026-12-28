@@ -350,6 +350,20 @@ public enum ModelCatalog {
             outputPricePerMillionUSD: 0.0
         ),
 
+        // Magpie Local Gateway (fallback when live /v1/models not yet synced)
+        ModelDescriptor(
+            id: "magpie-auto",
+            displayName: "Magpie 自动路由",
+            vendor: .magpie,
+            wireProtocol: .openAIChatCompletions,
+            contextWindow: 128_000,
+            maxOutputTokens: 16_384,
+            supportsThinking: true,
+            supportedThinkingLevels: ThinkingLevel.allCases,
+            inputPricePerMillionUSD: 0.0,
+            outputPricePerMillionUSD: 0.0
+        ),
+
         // Custom OpenAI-Compatible
         ModelDescriptor(
             id: "custom-model",
@@ -370,10 +384,32 @@ public enum ModelCatalog {
         customModelIDs: [String] = []
     ) -> [ModelDescriptor] {
         let base = builtInModels.filter { $0.vendor == vendor }
+        let cleanedCustoms: [String] = {
+            var seen: Set<String> = []
+            return customModelIDs
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty && seen.insert($0).inserted }
+        }()
+        if vendor == .magpie && !cleanedCustoms.isEmpty {
+            return cleanedCustoms.map { customID in
+                ModelDescriptor(
+                    id: customID,
+                    displayName: customID,
+                    vendor: vendor,
+                    wireProtocol: vendor.defaultWireProtocol,
+                    contextWindow: 128_000,
+                    maxOutputTokens: 16_384,
+                    supportsThinking: true,
+                    supportedThinkingLevels: ThinkingLevel.allCases,
+                    supportsToolCalls: true,
+                    inputPricePerMillionUSD: 0.0,
+                    outputPricePerMillionUSD: 0.0
+                )
+            }
+        }
         let existingIDs = Set(base.map(\.id))
-        let extras = customModelIDs
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && !existingIDs.contains($0) }
+        let extras = cleanedCustoms
+            .filter { !existingIDs.contains($0) }
             .map { customID in
                 ModelDescriptor(
                     id: customID,
