@@ -48,6 +48,7 @@ struct InlineRenameTextField: NSViewRepresentable {
         field.setContentHuggingPriority(.required, for: .vertical)
         field.setContentCompressionResistancePriority(.required, for: .vertical)
         context.coordinator.textField = field
+        context.coordinator.installOutsideClickMonitor()
 
         Task { @MainActor [weak field] in
             guard let field else { return }
@@ -69,12 +70,18 @@ struct InlineRenameTextField: NSViewRepresentable {
         nsView.font = .systemFont(ofSize: fontSize, weight: fontWeight)
     }
 
+    static func dismantleNSView(_ nsView: NSTextField, coordinator: Coordinator) {
+        coordinator.teardown()
+    }
+
     @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var onCommit: @MainActor (String) -> Void
         var onCancel: @MainActor () -> Void
         weak var textField: NSTextField?
         private var didFinish = false
+        private var mouseMonitor: Any?
+        private var resignKeyObserver: NSObjectProtocol?
 
         init(
             onCommit: @escaping @MainActor (String) -> Void,
@@ -82,6 +89,74 @@ struct InlineRenameTextField: NSViewRepresentable {
         ) {
             self.onCommit = onCommit
             self.onCancel = onCancel
+        }
+
+        func installOutsideClickMonitor() {
+            teardown()
+
+            mouseMonitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+            ) { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self,
+                          !self.didFinish,
+                          let field = self.textField,
+                          let fieldWindow = field.window else {
+                        return
+                    }
+                    if event.window !== fieldWindow {
+                        self.commitFromOutsideEvent(field)
+                        return
+                    }
+                    let pt = field.convert(event.locationInWindow, from: nil)
+                    if !field.bounds.insetBy(dx: -14, dy: -8).contains(pt) {
+                        self.commitFromOutsideEvent(field)
+                    }
+                }
+                return event
+            }
+
+            resignKeyObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                let resignedWindowID = (notification.object as? AnyObject).map(ObjectIdentifier.init)
+                MainActor.assumeIsolated {
+                    guard let self,
+                          !self.didFinish,
+                          let field = self.textField,
+                          let fieldWindow = field.window,
+                          resignedWindowID == ObjectIdentifier(fieldWindow) else {
+                        return
+                    }
+                    self.commitFromOutsideEvent(field)
+                }
+            }
+        }
+
+        func teardown() {
+            if let mouseMonitor {
+                NSEvent.removeMonitor(mouseMonitor)
+                self.mouseMonitor = nil
+            }
+            if let resignKeyObserver {
+                NotificationCenter.default.removeObserver(resignKeyObserver)
+                self.resignKeyObserver = nil
+            }
+        }
+
+        private func commitFromOutsideEvent(_ field: NSTextField) {
+            guard !didFinish else { return }
+            // Resign first responder first so AppKit flushes any active IME marked text
+            // into `field.stringValue` (usually firing `controlTextDidEndEditing` synchronously).
+            if let window = field.window,
+               window.firstResponder === field.currentEditor() || window.firstResponder === field {
+                window.makeFirstResponder(nil)
+            }
+            if !didFinish {
+                finishCommit(from: field)
+            }
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
@@ -104,6 +179,7 @@ struct InlineRenameTextField: NSViewRepresentable {
         private func finishCommit(from control: NSControl) {
             guard !didFinish else { return }
             didFinish = true
+            teardown()
             let value = control.stringValue
             onCommit(value)
         }
@@ -111,6 +187,7 @@ struct InlineRenameTextField: NSViewRepresentable {
         private func finishCancel() {
             guard !didFinish else { return }
             didFinish = true
+            teardown()
             onCancel()
         }
     }
