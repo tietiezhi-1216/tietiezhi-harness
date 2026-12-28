@@ -132,7 +132,8 @@ struct SidebarProjectRowView: View {
 
     private var projectHeaderRow: some View {
         let isMoreHighlighted = hoveredButton.value == "more" || isMenuOpen.value
-        return HStack(spacing: 4) {
+        return ZStack {
+            // Layer 1: Full-pill hit target covering 100% of width & 30pt height
             Button {
                 if projectConversations.isEmpty {
                     viewModel.openDraftConversation(inProjectID: project.id, switchToChat: true)
@@ -142,6 +143,15 @@ struct SidebarProjectRowView: View {
                     }
                 }
             } label: {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(showHeaderActions ? HarnessTheme.hoverRowFill : Color.clear)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+
+            // Layer 2: Foreground icon/title (pass-through) + interactive hover action buttons on top
+            HStack(spacing: 4) {
                 HStack(spacing: 8) {
                     projectLeadingIcon
                         .frame(width: 18, height: 18, alignment: .center)
@@ -162,75 +172,71 @@ struct SidebarProjectRowView: View {
 
                     Spacer(minLength: 2)
                 }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                .allowsHitTesting(false)
 
-            if showHeaderActions {
-                HStack(spacing: 2) {
-                    Button {
-                        presentProjectMoreMenu()
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .rotationEffect(.degrees(90))
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(isMoreHighlighted ? .primary : .secondary)
-                            .frame(width: 22, height: 22)
-                            .background(
-                                Circle()
-                                    .fill(isMoreHighlighted ? HarnessTheme.selectedRowFill : Color.clear)
-                            )
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-                    .onHover { hovering in
-                        if hovering {
-                            hoveredButton.value = "more"
-                        } else if hoveredButton.value == "more" {
-                            hoveredButton.value = nil
+                if showHeaderActions {
+                    HStack(spacing: 2) {
+                        Button {
+                            presentProjectMoreMenu()
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .rotationEffect(.degrees(90))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(isMoreHighlighted ? .primary : .secondary)
+                                .frame(width: 22, height: 22)
+                                .background(
+                                    Circle()
+                                        .fill(isMoreHighlighted ? HarnessTheme.selectedRowFill : Color.clear)
+                                )
+                                .contentShape(Circle())
                         }
-                    }
-                    .background(NativeMenuAnchorView(box: projectMenuAnchor))
-                    .help("项目操作")
+                        .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                        .onHover { hovering in
+                            if hovering {
+                                hoveredButton.value = "more"
+                            } else if hoveredButton.value == "more" {
+                                hoveredButton.value = nil
+                            }
+                        }
+                        .background(NativeMenuAnchorView(box: projectMenuAnchor))
+                        .help("项目操作")
 
-                    Button {
-                        Task { await viewModel.createNewConversation(inProjectID: project.id) }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(hoveredButton.value == "add" ? .primary : .secondary)
-                            .frame(width: 22, height: 22)
-                            .background(
-                                Circle()
-                                    .fill(hoveredButton.value == "add" ? HarnessTheme.selectedRowFill : Color.clear)
-                            )
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-                    .onHover { hovering in
-                        if hovering {
-                            hoveredButton.value = "add"
-                        } else if hoveredButton.value == "add" {
-                            hoveredButton.value = nil
+                        Button {
+                            Task { await viewModel.createNewConversation(inProjectID: project.id) }
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(hoveredButton.value == "add" ? .primary : .secondary)
+                                .frame(width: 22, height: 22)
+                                .background(
+                                    Circle()
+                                        .fill(hoveredButton.value == "add" ? HarnessTheme.selectedRowFill : Color.clear)
+                                )
+                                .contentShape(Circle())
                         }
+                        .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                        .onHover { hovering in
+                            if hovering {
+                                hoveredButton.value = "add"
+                            } else if hoveredButton.value == "add" {
+                                hoveredButton.value = nil
+                            }
+                        }
+                        .help("在「\(project.name)」中新建对话")
                     }
-                    .help("在「\(project.name)」中新建对话")
+                    .animation(.easeOut(duration: 0.12), value: hoveredButton.value)
+                } else if project.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                        .padding(.trailing, 2)
+                        .allowsHitTesting(false)
                 }
-                .animation(.easeOut(duration: 0.12), value: hoveredButton.value)
-            } else if project.isPinned {
-                Image(systemName: "pin.fill")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
-                    .padding(.trailing, 2)
             }
+            .padding(.leading, 8)
+            .padding(.trailing, showHeaderActions ? 4 : 8)
         }
-        .padding(.leading, 8)
-        .padding(.trailing, showHeaderActions ? 4 : 8)
         .frame(height: 30)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(showHeaderActions ? HarnessTheme.hoverRowFill : Color.clear)
-        )
         .contentShape(Rectangle())
         .onHover { hovering in
             if hovering {

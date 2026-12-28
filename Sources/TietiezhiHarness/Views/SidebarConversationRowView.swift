@@ -111,7 +111,8 @@ struct SidebarConversationRowView: View {
     }
 
     private var displayRow: some View {
-        HStack(spacing: 4) {
+        ZStack {
+            // Layer 1: Full-pill hit target covering 100% of width & 30pt height (zero edge/padding dead zones)
             Button {
                 let event = NSApp.currentEvent
                 let isDoubleClick = (event?.type == .leftMouseUp || event?.type == .leftMouseDown)
@@ -122,6 +123,19 @@ struct SidebarConversationRowView: View {
                     Task { await viewModel.selectConversation(conversation.id) }
                 }
             } label: {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? HarnessTheme.selectedRowFill
+                            : (showActions ? HarnessTheme.hoverRowFill : Color.clear)
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+
+            // Layer 2: Foreground title/status/timestamp (pass-through) + interactive hover action buttons on top
+            HStack(spacing: 4) {
                 HStack(spacing: 6) {
                     leadingStatusOrLogo
 
@@ -134,93 +148,85 @@ struct SidebarConversationRowView: View {
 
                     Spacer(minLength: 2)
                 }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                .allowsHitTesting(false)
 
-            if showActions {
-                HStack(spacing: 2) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.16)) {
-                            viewModel.toggleConversationArchived(conversation.id)
+                if showActions {
+                    HStack(spacing: 2) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                viewModel.toggleConversationArchived(conversation.id)
+                            }
+                        } label: {
+                            Image(systemName: isArchived ? "tray.and.arrow.up" : "archivebox")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(hoveredButton.value == "archive" ? .primary : .secondary)
+                                .frame(width: 22, height: 22)
+                                .background(
+                                    Circle()
+                                        .fill(hoveredButton.value == "archive" ? HarnessTheme.selectedRowFill : Color.clear)
+                                )
+                                .contentShape(Circle())
                         }
-                    } label: {
-                        Image(systemName: isArchived ? "tray.and.arrow.up" : "archivebox")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(hoveredButton.value == "archive" ? .primary : .secondary)
-                            .frame(width: 22, height: 22)
-                            .background(
-                                Circle()
-                                    .fill(hoveredButton.value == "archive" ? HarnessTheme.selectedRowFill : Color.clear)
-                            )
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-                    .onHover { hovering in
-                        if hovering {
-                            hoveredButton.value = "archive"
-                        } else if hoveredButton.value == "archive" {
-                            hoveredButton.value = nil
+                        .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                        .onHover { hovering in
+                            if hovering {
+                                hoveredButton.value = "archive"
+                            } else if hoveredButton.value == "archive" {
+                                hoveredButton.value = nil
+                            }
                         }
-                    }
-                    .help(isArchived ? "取消归档" : "归档对话")
+                        .help(isArchived ? "取消归档" : "归档对话")
 
-                    Button {
-                        presentMoreMenu()
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .rotationEffect(.degrees(90))
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(isMoreHighlighted ? .primary : .secondary)
-                            .frame(width: 22, height: 22)
-                            .background(
-                                Circle()
-                                    .fill(isMoreHighlighted ? HarnessTheme.selectedRowFill : Color.clear)
-                            )
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-                    .onHover { hovering in
-                        if hovering {
-                            hoveredButton.value = "more"
-                        } else if hoveredButton.value == "more" {
-                            hoveredButton.value = nil
+                        Button {
+                            presentMoreMenu()
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .rotationEffect(.degrees(90))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(isMoreHighlighted ? .primary : .secondary)
+                                .frame(width: 22, height: 22)
+                                .background(
+                                    Circle()
+                                        .fill(isMoreHighlighted ? HarnessTheme.selectedRowFill : Color.clear)
+                                )
+                                .contentShape(Circle())
                         }
+                        .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                        .onHover { hovering in
+                            if hovering {
+                                hoveredButton.value = "more"
+                            } else if hoveredButton.value == "more" {
+                                hoveredButton.value = nil
+                            }
+                        }
+                        .background(NativeMenuAnchorView(box: menuAnchor))
+                        .help("更多操作")
                     }
-                    .background(NativeMenuAnchorView(box: menuAnchor))
-                    .help("更多操作")
-                }
-                .animation(.easeOut(duration: 0.12), value: hoveredButton.value)
-            } else {
-                HStack(spacing: 5) {
-                    if isPinned {
-                        Image(systemName: "pin.fill")
-                            .font(.system(size: 9))
+                    .animation(.easeOut(duration: 0.12), value: hoveredButton.value)
+                } else {
+                    HStack(spacing: 5) {
+                        if isPinned {
+                            Image(systemName: "pin.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(.tertiary)
+                        }
+                        if isArchived {
+                            Image(systemName: "archivebox")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.tertiary)
+                        }
+                        Text(relativeTime(conversation.updatedAt))
+                            .font(.system(size: 10.5))
                             .foregroundStyle(.tertiary)
+                            .fixedSize()
                     }
-                    if isArchived {
-                        Image(systemName: "archivebox")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.tertiary)
-                    }
-                    Text(relativeTime(conversation.updatedAt))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
-                        .fixedSize()
+                    .allowsHitTesting(false)
                 }
             }
+            .padding(.leading, 10)
+            .padding(.trailing, showActions ? 4 : 8)
         }
-        .padding(.leading, 10)
-        .padding(.trailing, showActions ? 4 : 8)
         .frame(height: 30)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(
-                    isSelected
-                        ? HarnessTheme.selectedRowFill
-                        : (showActions ? HarnessTheme.hoverRowFill : Color.clear)
-                )
-        )
         .padding(.leading, indented ? 14 : 0)
         .opacity(isDraggingThis ? 0.45 : 1.0)
         .contentShape(Rectangle())
