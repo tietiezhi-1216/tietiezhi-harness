@@ -42,7 +42,9 @@ public struct RightWorkspacePanelView: View {
 
         return VStack(spacing: 0) {
             // Clearance for the unified 52pt titlebar row hosted in `UnifiedWorkspaceTitlebarRow`.
-            Color.clear.frame(height: 52)
+            // Use 53pt (52pt + 1pt) so macOS 26 `HostingScrollView` stays 1pt below the titlebar
+            // safe-area boundary and never attaches `BackdropView` / `NSScrollPocket` on hover/scroll.
+            Color.clear.frame(height: 53)
 
             // Reversed layout: File Editor on LEFT, File Tree on RIGHT
             if hasOpenFile {
@@ -98,7 +100,7 @@ public struct RightWorkspacePanelView: View {
                     }
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 3)
             .padding(.bottom, 10)
             .padding(.horizontal, 6)
         }

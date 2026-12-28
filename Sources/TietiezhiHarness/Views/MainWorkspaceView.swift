@@ -102,7 +102,9 @@ public struct MainWorkspaceView: View {
                     }
 
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: 52)
+                        // Use 53pt (52pt + 1pt) so macOS 26 `HostingScrollView` in ChatView stays 1pt below
+                        // the titlebar safe-area edge and never attaches `BackdropView` / `NSScrollPocket`.
+                        Color.clear.frame(height: 53)
 
                         primaryStage
                             .frame(maxWidth: .infinity, maxHeight: .infinity)

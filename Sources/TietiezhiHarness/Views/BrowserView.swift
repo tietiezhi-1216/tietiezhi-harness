@@ -35,7 +35,8 @@ public struct BrowserView: View {
     public var body: some View {
         VStack(spacing: 0) {
             // Clearance for the unified 52pt browser navigation & URL bar in `UnifiedWorkspaceTitlebarRow`.
-            Color.clear.frame(height: 52)
+            // Use 53pt (52pt + 1pt) so macOS 26 `HostingScrollView` stays below the titlebar safe-area edge.
+            Color.clear.frame(height: 53)
 
             if hasActiveURL && viewModel.browserIsLoading {
                 ProgressView(value: viewModel.browserProgress)
