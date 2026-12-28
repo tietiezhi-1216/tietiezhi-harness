@@ -61,6 +61,14 @@ struct TietiezhiHarnessApp: App {
                     await viewModel.bootstrap(isSmokeMode: isSmokeMode)
                     if isSmokeMode {
                         try? await Task.sleep(nanoseconds: 500_000_000)
+                        if let window = NSApp.windows.first(where: { $0.styleMask.contains(.titled) }) {
+                            let frameH = window.frame.height
+                            let titlebarH = frameH - window.contentLayoutRect.maxY
+                            let closeBtn = window.standardWindowButton(.closeButton)
+                            let closeX = closeBtn.flatMap { b in b.superview.map { $0.convert(b.frame, to: nil).minX } } ?? -1
+                            let closeMidY = closeBtn.flatMap { b in b.superview.map { frameH - $0.convert(b.frame, to: nil).midY } } ?? -1
+                            print("SMOKE_TITLEBAR toolbar=\(window.toolbar != nil) titlebarH=\(titlebarH) closeX=\(closeX) closeMidY=\(closeMidY)")
+                        }
                         NSApplication.shared.terminate(nil)
                     }
                 }

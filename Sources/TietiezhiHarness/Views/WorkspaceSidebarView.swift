@@ -51,28 +51,73 @@ public struct WorkspaceSidebarView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            // 0. Top 52pt titlebar row (clears traffic lights on left; houses [🔍  ◫] on right)
-            HStack(spacing: 4) {
-                Spacer(minLength: isFullScreen ? 12 : 78)
-
-                Button {
-                    viewModel.isSearchPopoverPresented.toggle()
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 14.5, weight: .regular))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
+            // 0. Top 52pt titlebar row:
+            //    - Windowed mode: clears authentic macOS 26 Tahoe traffic lights (x=19..77, midY=26)
+            //      and aligns [🔍  ◫] dead-level at midY=26.
+            //    - Full-screen mode: traffic lights disappear, so expand search into a full-width
+            //      trigger bar alongside [◫] to eliminate top-left emptiness.
+            HStack(spacing: isFullScreen ? 6 : 4) {
+                if isFullScreen {
+                    Button {
+                        viewModel.isSearchPopoverPresented.toggle()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundStyle(.secondary)
+                            Text("搜索对话…")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text("⌘K")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 9)
+                        .frame(height: 28)
                         .background(
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(ui.hoveredRowID == "sidebar-search" ? HarnessTheme.hoverRowFill : Color.clear)
+                                .fill(
+                                    ui.hoveredRowID == "sidebar-search"
+                                        ? HarnessTheme.hoverRowFill
+                                        : HarnessTheme.subtleSurface.opacity(0.65)
+                                )
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(HarnessTheme.hairlineBorder.opacity(0.85), lineWidth: 0.7)
                         )
                         .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-search" : nil }
-                .help("搜索历史对话 (⌘K)")
-                .popover(isPresented: $viewModel.isSearchPopoverPresented, arrowEdge: .bottom) {
-                    ConversationSearchPopover(viewModel: viewModel)
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-search" : nil }
+                    .help("搜索历史对话 (⌘K)")
+                    .popover(isPresented: $viewModel.isSearchPopoverPresented, arrowEdge: .bottom) {
+                        ConversationSearchPopover(viewModel: viewModel)
+                    }
+                } else {
+                    Spacer(minLength: 88)
+
+                    Button {
+                        viewModel.isSearchPopoverPresented.toggle()
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 14.5, weight: .regular))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(ui.hoveredRowID == "sidebar-search" ? HarnessTheme.hoverRowFill : Color.clear)
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-search" : nil }
+                    .help("搜索历史对话 (⌘K)")
+                    .popover(isPresented: $viewModel.isSearchPopoverPresented, arrowEdge: .bottom) {
+                        ConversationSearchPopover(viewModel: viewModel)
+                    }
                 }
 
                 Button {
@@ -92,7 +137,8 @@ public struct WorkspaceSidebarView: View {
                 .onHover { hovering in ui.hoveredRowID = hovering ? "sidebar-toggle" : nil }
                 .help("隐藏或显示边栏")
             }
-            .padding(.trailing, 10)
+            .padding(.leading, isFullScreen ? 12 : 0)
+            .padding(.trailing, 12)
             .frame(height: 52, alignment: .center)
 
             // 1. Pinned Primary Nav — strictly ONLY "新建对话" & "自动化"

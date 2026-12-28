@@ -519,11 +519,26 @@ struct WorkspaceTopActionButtons: View {
     }
 }
 
+private final class WindowBridgeNSView: NSView {
+    var onWindowChange: (@MainActor (NSWindow?) -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let currentWindow = window
+        let callback = onWindowChange
+        DispatchQueue.main.async {
+            callback?(currentWindow)
+        }
+    }
+}
+
 /// Configures native macOS 26 window titlebar transparency and full-screen transitions:
-/// - Windowed mode: keeps a zero-item unified `NSToolbar` so macOS 26 renders the authentic 52pt
-///   titlebar & traffic-light positioning while passing all clicks cleanly to our SwiftUI header bar.
-/// - Full-screen mode: detaches `window.toolbar` on `willEnterFullScreenNotification` so AppKit
-///   never inserts a separate grey `NSToolbarFullScreenWindow` strip over the top of the workspace.
+/// - Windowed mode: enforces a visible zero-item unified `NSToolbar` via `viewDidMoveToWindow` +
+///   KVO retention guard so macOS 26 always renders the authentic 52pt concentric traffic-light
+///   alignment (`closeX=19, closeMidY=26`) dead-level with our SwiftUI 52pt header bar, even
+///   across full-screen roundtrips.
+/// - Full-screen mode: detaches `window.toolbar = nil` on `willEnterFullScreenNotification` so
+///   AppKit never inserts a separate grey `NSToolbarFullScreenWindow` strip over the workspace.
 struct SeamlessTitlebarBridge: NSViewRepresentable {
     let forceFullScreenLayout: Bool
     let onFullScreenChange: @MainActor (Bool) -> Void
@@ -533,9 +548,12 @@ struct SeamlessTitlebarBridge: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSView {
-        let view = NSView(frame: .zero)
+        let view = WindowBridgeNSView(frame: .zero)
         let coordinator = context.coordinator
         let forceFS = forceFullScreenLayout
+        view.onWindowChange = { window in
+            coordinator.attach(to: window, forceFullScreenLayout: forceFS)
+        }
         DispatchQueue.main.async { [weak view] in
             coordinator.attach(to: view?.window, forceFullScreenLayout: forceFS)
         }
@@ -544,20 +562,31 @@ struct SeamlessTitlebarBridge: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSView, context: Context) {
         context.coordinator.onFullScreenChange = onFullScreenChange
-        context.coordinator.attach(to: nsView.window, forceFullScreenLayout: forceFullScreenLayout)
+        let forceFS = forceFullScreenLayout
+        if let bridgeView = nsView as? WindowBridgeNSView {
+            let coordinator = context.coordinator
+            bridgeView.onWindowChange = { window in
+                coordinator.attach(to: window, forceFullScreenLayout: forceFS)
+            }
+        }
+        context.coordinator.attach(to: nsView.window, forceFullScreenLayout: forceFS)
     }
 
     @MainActor
     final class Coordinator: NSObject {
         var onFullScreenChange: @MainActor (Bool) -> Void
         private weak var observedWindow: NSWindow?
+        private var desiredFullScreen = false
+        private var isUpdatingToolbar = false
         nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+        nonisolated(unsafe) private var toolbarObservation: NSKeyValueObservation?
 
         init(onFullScreenChange: @escaping @MainActor (Bool) -> Void) {
             self.onFullScreenChange = onFullScreenChange
         }
 
         deinit {
+            toolbarObservation?.invalidate()
             for token in observers {
                 NotificationCenter.default.removeObserver(token)
             }
@@ -567,11 +596,21 @@ struct SeamlessTitlebarBridge: NSViewRepresentable {
             guard let window else { return }
 
             if observedWindow !== window {
+                toolbarObservation?.invalidate()
+                toolbarObservation = nil
                 for token in observers {
                     NotificationCenter.default.removeObserver(token)
                 }
                 observers.removeAll()
                 observedWindow = window
+                desiredFullScreen = forceFullScreenLayout || window.styleMask.contains(.fullScreen)
+
+                toolbarObservation = window.observe(\.toolbar, options: [.new]) { [weak self, weak window] _, _ in
+                    MainActor.assumeIsolated {
+                        guard let self, let window, !self.isUpdatingToolbar else { return }
+                        self.enforceToolbarState(on: window)
+                    }
+                }
 
                 let center = NotificationCenter.default
                 observers.append(center.addObserver(
@@ -580,9 +619,10 @@ struct SeamlessTitlebarBridge: NSViewRepresentable {
                     queue: .main
                 ) { [weak self, weak window] _ in
                     MainActor.assumeIsolated {
-                        guard let window else { return }
-                        window.toolbar = nil
-                        self?.onFullScreenChange(true)
+                        guard let self, let window else { return }
+                        self.desiredFullScreen = true
+                        self.enforceToolbarState(on: window)
+                        self.onFullScreenChange(true)
                     }
                 })
                 observers.append(center.addObserver(
@@ -591,9 +631,10 @@ struct SeamlessTitlebarBridge: NSViewRepresentable {
                     queue: .main
                 ) { [weak self, weak window] _ in
                     MainActor.assumeIsolated {
-                        guard let window else { return }
-                        window.toolbar = nil
-                        self?.onFullScreenChange(true)
+                        guard let self, let window else { return }
+                        self.desiredFullScreen = true
+                        self.enforceToolbarState(on: window)
+                        self.onFullScreenChange(true)
                     }
                 })
                 observers.append(center.addObserver(
@@ -602,9 +643,10 @@ struct SeamlessTitlebarBridge: NSViewRepresentable {
                     queue: .main
                 ) { [weak self, weak window] _ in
                     MainActor.assumeIsolated {
-                        guard let window else { return }
-                        Self.applyWindowedTitlebar(to: window)
-                        self?.onFullScreenChange(false)
+                        guard let self, let window else { return }
+                        self.desiredFullScreen = false
+                        self.enforceToolbarState(on: window)
+                        self.onFullScreenChange(false)
                     }
                 })
                 observers.append(center.addObserver(
@@ -613,15 +655,28 @@ struct SeamlessTitlebarBridge: NSViewRepresentable {
                     queue: .main
                 ) { [weak self, weak window] _ in
                     MainActor.assumeIsolated {
-                        guard let window else { return }
-                        Self.applyWindowedTitlebar(to: window)
-                        self?.onFullScreenChange(false)
+                        guard let self, let window else { return }
+                        self.desiredFullScreen = false
+                        self.enforceToolbarState(on: window)
+                        self.onFullScreenChange(false)
+                        DispatchQueue.main.async { [weak self, weak window] in
+                            guard let self, let window, !self.desiredFullScreen else { return }
+                            self.enforceToolbarState(on: window)
+                        }
                     }
                 })
+            } else if forceFullScreenLayout {
+                desiredFullScreen = true
             }
 
-            let isCurrentlyFullScreen = forceFullScreenLayout || window.styleMask.contains(.fullScreen)
-            if isCurrentlyFullScreen {
+            enforceToolbarState(on: window)
+        }
+
+        private func enforceToolbarState(on window: NSWindow) {
+            isUpdatingToolbar = true
+            defer { isUpdatingToolbar = false }
+
+            if desiredFullScreen {
                 if window.toolbar != nil {
                     window.toolbar = nil
                 }
@@ -646,8 +701,12 @@ struct SeamlessTitlebarBridge: NSViewRepresentable {
             if window.toolbar == nil {
                 let emptyToolbar = NSToolbar(identifier: NSToolbar.Identifier("TietiezhiUnifiedTitlebar"))
                 emptyToolbar.displayMode = .iconOnly
+                emptyToolbar.isVisible = true
                 window.toolbar = emptyToolbar
+            } else if window.toolbar?.isVisible == false {
+                window.toolbar?.isVisible = true
             }
+            window.layoutIfNeeded()
         }
     }
 }
