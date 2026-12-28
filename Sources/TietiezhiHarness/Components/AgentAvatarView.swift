@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TietiezhiHarnessCore
 
-/// Renders any modular Tietiezhi Octopus Squad avatar combination (750,000+ layered vector variations).
+/// Renders any modular 11-dimension Tietiezhi Octopus Squad avatar combination.
 public struct AgentAvatarView: View {
     public let recipe: OctopusAvatarRecipe
     public var size: CGFloat = 20

@@ -506,24 +506,65 @@ struct ToolsAndMacOSIntegrationTests {
         let builder = try #require(agents.first { $0.id == AgentProfile.defaultDeveloperID })
         #expect(builder.avatarID == "builder")
 
-        // Saving custom modular octopus recipe (octo:v1:...) persists across reopens and isn't overwritten by seedDefaults
-        #expect(OctopusAvatarRecipe.totalCombinationCount == 750_000)
+        // Verify all 11 modular octopus dimensions and preset round-trips
+        #expect(OctopusBodyColor.allCases.count == 12)
+        #expect(OctopusPattern.allCases.count == 7)
+        #expect(OctopusExpression.allCases.count == 10)
+        #expect(OctopusCheekStyle.allCases.count == 7)
+        #expect(OctopusHeadwear.allCases.count == 16)
+        #expect(OctopusEyewear.allCases.count == 8)
+        #expect(OctopusNeckwear.allCases.count == 8)
+        #expect(OctopusLeftProp.allCases.count == 14)
+        #expect(OctopusRightProp.allCases.count == 14)
+        #expect(OctopusAura.allCases.count == 7)
+        #expect(OctopusBackdrop.allCases.count == 8)
+
         #expect(Set(AgentAvatarPreset.allCases.map(\.recipe)).count == 10)
         for preset in AgentAvatarPreset.allCases {
             #expect(OctopusAvatarRecipe(encodedID: preset.rawValue) == preset.recipe)
             #expect(OctopusAvatarRecipe(encodedID: preset.recipe.encodedID) == preset.recipe)
         }
-        #expect(OctopusAvatarRecipe(encodedID: "octo:v1:bad:recipe") == nil)
 
-        let customRecipe = OctopusAvatarRecipe(
-            bodyColor: .sakura,
-            expression: .wink,
-            headwear: .crown,
-            eyewear: .sunglasses,
-            neckwear: .scarf,
-            leftProp: .coffee,
-            rightProp: .codeCard
+        // Backwards compatibility with legacy 7-field octo:v1: recipes
+        let legacyV1 = try #require(
+            OctopusAvatarRecipe(encodedID: "octo:v1:sakura:wink:crown:sunglasses:scarf:coffee:code_card")
         )
+        #expect(legacyV1.bodyTone == .preset(.sakura))
+        #expect(legacyV1.pattern == .solid)
+        #expect(legacyV1.expression == .wink)
+        #expect(legacyV1.cheekStyle == .classic)
+        #expect(legacyV1.headwear == .crown)
+        #expect(legacyV1.eyewear == .sunglasses)
+        #expect(legacyV1.neckwear == .scarf)
+        #expect(legacyV1.leftProp == .coffee)
+        #expect(legacyV1.rightProp == .codeCard)
+        #expect(legacyV1.aura == .none)
+        #expect(legacyV1.backdrop == .none)
+
+        // Malformed v1 / v2 / hex tokens return nil
+        #expect(OctopusAvatarRecipe(encodedID: "octo:v1:bad:recipe") == nil)
+        #expect(OctopusAvatarRecipe(encodedID: "octo:v2:#ZZZZZZ:solid:happy:classic:none:none:none:none:none:none:none") == nil)
+        #expect(OctopusPaletteRGB.normalizeHex("7c5cff") == "#7C5CFF")
+        #expect(OctopusPaletteRGB.normalizeHex("#12345") == nil)
+
+        // Custom #RRGGBB color-wheel 11-dimension octo:v2: recipe round-trips and persists across reopens
+        let customRecipe = OctopusAvatarRecipe(
+            bodyTone: .custom(hex: "#7C5CFF"),
+            pattern: .starSpots,
+            expression: .smug,
+            cheekStyle: .bandaid,
+            headwear: .beret,
+            eyewear: .catEye,
+            neckwear: .cape,
+            leftProp: .gamepad,
+            rightProp: .boba,
+            aura: .zzz,
+            backdrop: .starfield
+        )
+        #expect(customRecipe.encodedID.hasPrefix("octo:v2:#7C5CFF:"))
+        #expect(OctopusAvatarRecipe(encodedID: customRecipe.encodedID) == customRecipe)
+        #expect(customRecipe.bodyTone.palette == OctopusColorPalette.harmonized(fromHex: "#7C5CFF"))
+
         var customBuilder = builder
         customBuilder.avatarID = customRecipe.encodedID
         try await store.saveAgent(customBuilder)
