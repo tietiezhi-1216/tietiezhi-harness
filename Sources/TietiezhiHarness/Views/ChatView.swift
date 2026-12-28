@@ -599,7 +599,11 @@ private struct ChatComposerView: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(!canSend)
-                .help("发送消息 (⌘Return)")
+                .help(
+                    viewModel.generalPreferences.sendKeyBehavior == .enter
+                        ? "发送消息 (Enter，Shift+Enter 换行)"
+                        : "发送消息 (⌘Return)"
+                )
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 9)

@@ -6,14 +6,14 @@ import SwiftUI
 ///   so the blinking insertion caret is 100% pixel-aligned with the placeholder.
 /// - Disables vertical scrollbar completely while content fits within `maxHeight` (eliminating macOS's always-visible
 ///   preset scrollbar thumb on empty or short messages).
-/// - Smoothly auto-grows from `minHeight` up to `maxHeight` and intercepts `⌘Return` to submit.
+/// - Smoothly auto-grows from `minHeight` up to `maxHeight`, defaults to `Enter` submit and `Shift+Enter` newline (configurable in Settings).
 struct ComposerTextView: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
     @Binding var measuredHeight: CGFloat
     var minHeight: CGFloat = 24
     var maxHeight: CGFloat = 140
-    var sendWithPlainEnter: Bool = false
+    var sendWithPlainEnter: Bool = true
     var onSubmit: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -149,7 +149,7 @@ struct ComposerTextView: NSViewRepresentable {
 
 final class PlaceholderTextView: NSTextView {
     var placeholderText: String = ""
-    var sendWithPlainEnter: Bool = false
+    var sendWithPlainEnter: Bool = true
     var onSubmit: (() -> Void)?
 
     override func draw(_ dirtyRect: NSRect) {
@@ -175,14 +175,18 @@ final class PlaceholderTextView: NSTextView {
 
     override func keyDown(with event: NSEvent) {
         let isReturnKey = (event.keyCode == 36 || event.keyCode == 76)
-        if isReturnKey {
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if isReturnKey && !hasMarkedText() {
+            let mods = event.modifierFlags.intersection([.shift, .command, .option, .control])
             if sendWithPlainEnter {
-                if flags.isEmpty && !hasMarkedText() {
+                if mods.isEmpty {
                     onSubmit?()
                     return
                 }
-            } else if flags.contains(.command) {
+                if mods == .shift || mods == .option || mods == .control {
+                    insertNewlineIgnoringFieldEditor(nil)
+                    return
+                }
+            } else if mods.contains(.command) {
                 onSubmit?()
                 return
             }

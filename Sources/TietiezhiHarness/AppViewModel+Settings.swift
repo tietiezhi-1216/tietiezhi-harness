@@ -6,6 +6,7 @@ import TietiezhiHarnessCore
 /// pasteboard copy helpers, and agent completion desktop/sound alerts.
 extension AppViewModel {
     private static let generalPrefsKey = "TietiezhiHarness.GeneralPreferences.v1"
+    private static let sendKeyDefaultEnterMigratedKey = "TietiezhiHarness.SendKeyDefaultEnterMigrated.v1"
     private static let notificationPrefsKey = "TietiezhiHarness.NotificationPreferences.v1"
 
     public func loadSettingsPreferences() {
@@ -14,6 +15,15 @@ extension AppViewModel {
             generalPreferences = decoded
             if !decoded.defaultBrowserURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 browserURLString = decoded.defaultBrowserURL
+            }
+        }
+        if !UserDefaults.standard.bool(forKey: Self.sendKeyDefaultEnterMigratedKey) {
+            UserDefaults.standard.set(true, forKey: Self.sendKeyDefaultEnterMigratedKey)
+            if generalPreferences.sendKeyBehavior != .enter {
+                generalPreferences.sendKeyBehavior = .enter
+                if let data = try? JSONEncoder().encode(generalPreferences) {
+                    UserDefaults.standard.set(data, forKey: Self.generalPrefsKey)
+                }
             }
         }
         if let data = UserDefaults.standard.data(forKey: Self.notificationPrefsKey),

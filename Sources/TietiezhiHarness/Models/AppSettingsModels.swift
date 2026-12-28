@@ -28,7 +28,7 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
         autoGenerateTitle: Bool = true,
         titleVendor: VendorID? = nil,
         titleModelID: String? = nil,
-        sendKeyBehavior: SendKeyBehavior = .cmdEnter,
+        sendKeyBehavior: SendKeyBehavior = .enter,
         defaultBrowserURL: String = ""
     ) {
         self.autoGenerateTitle = autoGenerateTitle

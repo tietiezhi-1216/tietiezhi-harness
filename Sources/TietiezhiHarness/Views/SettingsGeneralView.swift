@@ -151,7 +151,7 @@ struct GeneralSettingsPane: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("发送消息快捷键")
                                 .font(.system(size: 13, weight: .medium))
-                            Text("选择在对话输入框中用于发送消息的按键。")
+                            Text("Enter 直接发送（Shift+Enter 换行），或切换为 ⌘+Enter 发送。")
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(.secondary)
                         }
