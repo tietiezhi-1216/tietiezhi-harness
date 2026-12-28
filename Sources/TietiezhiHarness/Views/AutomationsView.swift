@@ -118,6 +118,7 @@ public struct AutomationsView: View {
                         ForEach(Array(viewModel.automationJobs.enumerated()), id: \.element.id) { index, job in
                             AutomationJobRow(
                                 job: job,
+                                agent: viewModel.agents.first { $0.id == job.agentID },
                                 onToggleEnabled: { enabled in
                                     var copy = job
                                     copy.isEnabled = enabled
@@ -256,6 +257,7 @@ public struct AutomationsView: View {
 
 private struct AutomationJobRow: View {
     let job: AutomationJob
+    let agent: AgentProfile?
     let onToggleEnabled: (Bool) -> Void
     let onRunNow: () -> Void
     let onEdit: () -> Void
@@ -264,7 +266,7 @@ private struct AutomationJobRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                VendorLogoView(vendor: job.vendor, size: 18)
+                AgentAvatarView(preset: agent?.resolvedAvatarPreset ?? .tietiezhi, size: 22)
                 Text(job.name)
                     .font(.system(size: 13.5, weight: .semibold))
                 Text(job.schedule.displayDescription)
@@ -283,7 +285,7 @@ private struct AutomationJobRow: View {
                 .lineLimit(2)
 
             HStack(spacing: 10) {
-                Text("\(job.vendor.shortName) · \(job.modelID) · 思考 \(job.thinkingLevel.displayName)")
+                Text("\(agent?.name ?? "Tietiezhi") · \(job.vendor.shortName) · \(job.modelID) · 思考 \(job.thinkingLevel.displayName)")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                 if let next = job.nextRunAt {

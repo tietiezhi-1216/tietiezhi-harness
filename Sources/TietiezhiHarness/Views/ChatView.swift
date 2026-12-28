@@ -47,12 +47,14 @@ public struct ChatView: View {
                 }
 
                 if isEmptyThread {
+                    let activeAgent = viewModel.agents.first { $0.id == conversation.agentID } ?? AgentProfile.builtInPresets[0]
                     GeometryReader { geo in
                         ScrollView {
                             VStack(spacing: 14) {
                                 Spacer(minLength: 40)
 
-                                AppMascotView(size: 64)
+                                AgentAvatarView(agent: activeAgent, size: 74)
+                                    .id(activeAgent.resolvedAvatarPreset.rawValue)
 
                                 Text("今天想构建什么？")
                                     .font(.system(size: 24, weight: .medium))

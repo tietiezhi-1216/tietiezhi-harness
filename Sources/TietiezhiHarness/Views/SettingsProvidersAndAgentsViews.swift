@@ -351,7 +351,7 @@ private struct AddProviderSheetView: View {
 
 @MainActor
 private final class AgentPaneDraft: ObservableObject {
-    @Published var selectedAgentID: UUID = AgentProfile.defaultDeveloperID
+    @Published var selectedAgentID: UUID = AgentProfile.tietiezhiID
     @Published var draftAgent: AgentProfile = AgentProfile.builtInPresets[0]
     @Published var showWebTools = true
     @Published var showMacOSTools = true
@@ -378,28 +378,18 @@ struct AgentsSettingsPane: View {
         }
     }
 
-    private func symbolName(for agent: AgentProfile) -> String {
-        switch agent.id {
-        case AgentProfile.defaultDeveloperID: return "hammer"
-        case AgentProfile.plannerID: return "list.bullet.clipboard"
-        case AgentProfile.scoutID: return "safari"
-        case AgentProfile.keeperID: return "tray.full"
-        case AgentProfile.courierID: return "envelope"
-        default: return "sparkles"
-        }
-    }
-
     var body: some View {
         SettingsPageTemplate(
             title: "智能体",
-            subtitle: "管理智能体角色、系统提示词与工具集。"
+            subtitle: "管理智能体角色、拟人头像、系统提示词与工具集。"
         ) {
             Button {
                 let created = AgentProfile(
                     name: "自定义智能体",
                     summary: "自定义系统提示词与工具组合",
                     systemPrompt: "你是 Tietiezhi Harness 智能助手。",
-                    enabledToolIDs: Set(ToolSettingItem.v1CoreToolIDs)
+                    enabledToolIDs: Set(ToolSettingItem.v1CoreToolIDs),
+                    avatarID: AgentAvatarPreset.wizard.rawValue
                 )
                 Task { await viewModel.saveAgent(created); state.selectedAgentID = created.id }
             } label: {
@@ -410,7 +400,7 @@ struct AgentsSettingsPane: View {
             }
             .buttonStyle(HarnessPrimaryButtonStyle())
         } content: {
-            // Agent Selector Tabs (strictly equal 15×15 icon slots)
+            // Agent Selector Tabs with Octopus Squad Avatars
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(viewModel.agents) { agent in
@@ -419,11 +409,7 @@ struct AgentsSettingsPane: View {
                             state.selectedAgentID = agent.id
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: symbolName(for: agent))
-                                    .font(.system(size: 12, weight: .medium))
-                                    .imageScale(.medium)
-                                    .foregroundStyle(isSelected ? HarnessTheme.mintAccent : .secondary)
-                                    .frame(width: 15, height: 15, alignment: .center)
+                                AgentAvatarView(agent: agent, size: 18)
                                 Text(agent.name)
                                     .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
                                     .foregroundStyle(isSelected ? .primary : .secondary)
@@ -443,7 +429,7 @@ struct AgentsSettingsPane: View {
                             let id = state.draftAgent.id
                             Task {
                                 await viewModel.deleteAgent(id: id)
-                                state.selectedAgentID = viewModel.agents.first?.id ?? AgentProfile.defaultDeveloperID
+                                state.selectedAgentID = viewModel.agents.first?.id ?? AgentProfile.tietiezhiID
                             }
                         }
                         .buttonStyle(HarnessSecondaryButtonStyle())
@@ -455,6 +441,44 @@ struct AgentsSettingsPane: View {
             // Profile Fields (zero divider lines — clean flat cards)
             SettingsFlatRow {
                 VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .center, spacing: 14) {
+                        AgentAvatarView(preset: state.draftAgent.resolvedAvatarPreset, size: 48)
+                            .frame(width: 60, height: 60)
+                            .background(HarnessTheme.canvasBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(HarnessTheme.hairlineBorder, lineWidth: 1)
+                            )
+
+                        labeledField("角色头像（\(state.draftAgent.resolvedAvatarPreset.displayName)）") {
+                            LazyVGrid(
+                                columns: Array(repeating: GridItem(.fixed(34), spacing: 6), count: 5),
+                                alignment: .leading,
+                                spacing: 6
+                            ) {
+                                ForEach(AgentAvatarPreset.allCases) { preset in
+                                    let isPicked = state.draftAgent.resolvedAvatarPreset == preset
+                                    Button {
+                                        state.draftAgent.avatarID = preset.rawValue
+                                    } label: {
+                                        AgentAvatarView(preset: preset, size: 26)
+                                            .frame(width: 34, height: 34)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                    .fill(isPicked ? HarnessTheme.selectedRowFill : HarnessTheme.canvasBackground)
+                                            )
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                    .stroke(isPicked ? HarnessTheme.mintAccent : Color.clear, lineWidth: 1.5)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(preset.displayName)
+                                }
+                            }
+                        }
+                    }
+
                     HStack(spacing: 10) {
                         labeledField("名称") { styledTextField("名称", text: $state.draftAgent.name) }
                         labeledField("简介") { styledTextField("简短描述角色定位", text: $state.draftAgent.summary) }

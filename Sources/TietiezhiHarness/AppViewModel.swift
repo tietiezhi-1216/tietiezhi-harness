@@ -630,7 +630,7 @@ public final class AppViewModel {
             name: "\(agent.name) 副本", summary: agent.summary, systemPrompt: agent.systemPrompt,
             defaultVendor: agent.defaultVendor, defaultModelID: agent.defaultModelID,
             defaultThinkingLevel: agent.defaultThinkingLevel, enabledToolIDs: agent.enabledToolIDs,
-            maxToolIterations: agent.maxToolIterations, compactionThresholdRatio: agent.compactionThresholdRatio, isBuiltIn: false
+            maxToolIterations: agent.maxToolIterations, compactionThresholdRatio: agent.compactionThresholdRatio, isBuiltIn: false, avatarID: agent.avatarID
         )
         await saveAgent(copy); return copy
     }

@@ -57,7 +57,7 @@ public struct AutomationJob: Sendable, Codable, Equatable, Hashable, Identifiabl
         id: UUID = UUID(),
         name: String,
         prompt: String,
-        agentID: UUID = AgentProfile.defaultDeveloperID,
+        agentID: UUID = AgentProfile.tietiezhiID,
         vendor: VendorID = .openai,
         modelID: String = "gpt-5.4",
         thinkingLevel: ThinkingLevel = .medium,

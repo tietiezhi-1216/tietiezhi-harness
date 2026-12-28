@@ -496,7 +496,7 @@ extension AppViewModel {
     // MARK: - Lazy Draft Conversations (Persisted to SQLite ONLY on First Sent Message)
 
     public func makeDraftConversation(workspacePath targetPath: String) -> Conversation {
-        let agent = agents.first { $0.id == AgentProfile.defaultDeveloperID } ?? agents.first
+        let agent = agents.first { $0.id == AgentProfile.tietiezhiID } ?? agents.first
         let vendor = enabledModelVendors.first ?? (agent?.defaultVendor ?? .openai)
         let customIDs = providerConfigs.first { $0.vendor == vendor }?.customModelIDs ?? []
         let models = ModelCatalog.models(for: vendor, customModelIDs: customIDs)
@@ -506,7 +506,7 @@ extension AppViewModel {
         return Conversation(
             title: "新对话",
             workspacePath: targetPath,
-            agentID: agent?.id ?? AgentProfile.defaultDeveloperID,
+            agentID: agent?.id ?? AgentProfile.tietiezhiID,
             vendor: vendor,
             modelID: modelID,
             thinkingLevel: thinking

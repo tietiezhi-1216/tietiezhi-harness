@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TietiezhiHarnessCore
 
-/// Compact native in-composer Agent selector (`Builder` / `Planner` / `Scout` / `Keeper` / `Courier` + custom user agents).
+/// Compact native in-composer Agent selector (`Tietiezhi` default + `Builder` / `Planner` / `Scout` / `Keeper` / `Courier` + custom user agents).
 /// Works seamlessly both before starting a conversation and mid-conversation.
 public struct AgentModeSelector: View {
     public let viewModel: AppViewModel
@@ -28,31 +28,12 @@ public struct AgentModeSelector: View {
         return viewModel.agents.first ?? AgentProfile.builtInPresets[0]
     }
 
-    private func symbolName(for agent: AgentProfile) -> String {
-        switch agent.id {
-        case AgentProfile.defaultDeveloperID: return "hammer"
-        case AgentProfile.plannerID: return "list.bullet.clipboard"
-        case AgentProfile.scoutID: return "safari"
-        case AgentProfile.keeperID: return "tray.full"
-        case AgentProfile.courierID: return "envelope"
-        default:
-            let lower = agent.name.lowercased()
-            if lower == "build" || lower == "builder" { return "hammer" }
-            if lower == "plan" || lower == "planner" { return "list.bullet.clipboard" }
-            return "sparkles"
-        }
-    }
-
     public var body: some View {
         Button {
             presentMenu()
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: symbolName(for: activeAgent))
-                    .font(.system(size: 12, weight: .medium))
-                    .imageScale(.medium)
-                    .foregroundStyle(HarnessTheme.mintAccent)
-                    .frame(width: 15, height: 15, alignment: .center)
+                AgentAvatarView(agent: activeAgent, size: 18)
 
                 Text(activeAgent.name)
                     .font(.system(size: 12.5, weight: .medium))
@@ -97,7 +78,8 @@ public struct AgentModeSelector: View {
             item.target = dispatcher
             item.state = isSelected ? .on : .off
             item.toolTip = agent.summary
-            item.image = NSImage(systemSymbolName: symbolName(for: agent), accessibilityDescription: nil)
+            item.image = AgentAvatarView.menuIcon(for: agent, pointSize: 18)
+                ?? NSImage(systemSymbolName: agent.resolvedAvatarPreset.fallbackSymbol, accessibilityDescription: nil)
             item.representedObject = MenuClosureAction {
                 Task {
                     await viewModel.updateActiveSelection(agentID: agent.id)

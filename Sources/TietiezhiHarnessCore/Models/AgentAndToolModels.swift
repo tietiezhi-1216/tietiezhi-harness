@@ -1,6 +1,54 @@
 import Foundation
 
+public enum AgentAvatarPreset: String, Sendable, Codable, Equatable, Hashable, CaseIterable, Identifiable {
+    case tietiezhi
+    case builder
+    case planner
+    case scout
+    case keeper
+    case courier
+    case scholar
+    case wizard
+    case guardian
+    case astronaut
+
+    public var id: String { rawValue }
+
+    public var resourceName: String { "avatar-\(rawValue)" }
+
+    public var displayName: String {
+        switch self {
+        case .tietiezhi: return "贴贴纸章鱼"
+        case .builder: return "工程章鱼"
+        case .planner: return "规划章鱼"
+        case .scout: return "侦察章鱼"
+        case .keeper: return "管家章鱼"
+        case .courier: return "信使章鱼"
+        case .scholar: return "学者章鱼"
+        case .wizard: return "灵感章鱼"
+        case .guardian: return "守望章鱼"
+        case .astronaut: return "星际章鱼"
+        }
+    }
+
+    public var fallbackSymbol: String {
+        switch self {
+        case .tietiezhi: return "sparkles"
+        case .builder: return "hammer"
+        case .planner: return "list.bullet.clipboard"
+        case .scout: return "safari"
+        case .keeper: return "tray.full"
+        case .courier: return "envelope"
+        case .scholar: return "book"
+        case .wizard: return "wand.and.stars"
+        case .guardian: return "shield"
+        case .astronaut: return "moon.stars"
+        }
+    }
+}
+
 public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable {
+    public static let tietiezhiID = UUID(uuidString: "00000000-0000-4000-8000-000000000000")!
     public static let defaultDeveloperID = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
     public static let plannerID = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
     public static let codeReviewerID = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
@@ -19,6 +67,7 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
     public var maxToolIterations: Int
     public var compactionThresholdRatio: Double
     public var isBuiltIn: Bool
+    public var avatarID: String?
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -34,6 +83,7 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
         maxToolIterations: Int = 12,
         compactionThresholdRatio: Double = 0.75,
         isBuiltIn: Bool = false,
+        avatarID: String? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -48,13 +98,51 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
         self.maxToolIterations = max(1, maxToolIterations)
         self.compactionThresholdRatio = min(0.95, max(0.2, compactionThresholdRatio))
         self.isBuiltIn = isBuiltIn
+        self.avatarID = avatarID
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
 
+    public var resolvedAvatarPreset: AgentAvatarPreset {
+        if let raw = avatarID?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let preset = AgentAvatarPreset(rawValue: raw) {
+            return preset
+        }
+        switch id {
+        case Self.tietiezhiID: return .tietiezhi
+        case Self.defaultDeveloperID: return .builder
+        case Self.plannerID: return .planner
+        case Self.scoutID: return .scout
+        case Self.keeperID: return .keeper
+        case Self.courierID: return .courier
+        default: return .wizard
+        }
+    }
+
     public static let builtInPresets: [AgentProfile] = {
         let baselineDate = Date(timeIntervalSince1970: 1_766_000_000)
+        let defaultLeadDate = baselineDate.addingTimeInterval(-1)
         return [
+            AgentProfile(
+                id: tietiezhiID,
+                name: "Tietiezhi",
+                summary: "贴贴纸默认全能助手：兼顾代码开发、网页调研与日常 macOS 协作，开箱即用。",
+                systemPrompt: """
+                你是 Tietiezhi（贴贴纸），Tietiezhi Harness 的默认全能智能体。
+                作为用户的日常主助手，你既能直接读写工作区文件、精准编辑代码并执行终端命令，也能检索网络资料并协助处理日历、提醒事项、备忘录与邮件草稿（不会未经确认自动发送邮件）。
+                保持回复简洁高效、行动精准可验证；遇到需要更专精角色的任务时，用户也可随时切换至 Builder、Planner、Scout、Keeper 或 Courier。
+                """,
+                defaultVendor: .openai,
+                defaultModelID: "gpt-5.4",
+                defaultThinkingLevel: .medium,
+                enabledToolIDs: Set(ToolSettingItem.builtInDefaults.map(\.toolID)),
+                maxToolIterations: 12,
+                compactionThresholdRatio: 0.75,
+                isBuiltIn: true,
+                avatarID: AgentAvatarPreset.tietiezhi.rawValue,
+                createdAt: defaultLeadDate,
+                updatedAt: defaultLeadDate
+            ),
             AgentProfile(
                 id: defaultDeveloperID,
                 name: "Builder",
@@ -74,6 +162,7 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
                 maxToolIterations: 12,
                 compactionThresholdRatio: 0.75,
                 isBuiltIn: true,
+                avatarID: AgentAvatarPreset.builder.rawValue,
                 createdAt: baselineDate,
                 updatedAt: baselineDate
             ),
@@ -96,6 +185,7 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
                 maxToolIterations: 8,
                 compactionThresholdRatio: 0.75,
                 isBuiltIn: true,
+                avatarID: AgentAvatarPreset.planner.rawValue,
                 createdAt: baselineDate,
                 updatedAt: baselineDate
             ),
@@ -116,6 +206,7 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
                 maxToolIterations: 8,
                 compactionThresholdRatio: 0.75,
                 isBuiltIn: true,
+                avatarID: AgentAvatarPreset.scout.rawValue,
                 createdAt: baselineDate,
                 updatedAt: baselineDate
             ),
@@ -138,6 +229,7 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
                 maxToolIterations: 10,
                 compactionThresholdRatio: 0.75,
                 isBuiltIn: true,
+                avatarID: AgentAvatarPreset.keeper.rawValue,
                 createdAt: baselineDate,
                 updatedAt: baselineDate
             ),
@@ -158,6 +250,7 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
                 maxToolIterations: 6,
                 compactionThresholdRatio: 0.75,
                 isBuiltIn: true,
+                avatarID: AgentAvatarPreset.courier.rawValue,
                 createdAt: baselineDate,
                 updatedAt: baselineDate
             ),

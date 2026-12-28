@@ -38,6 +38,7 @@ let package = Package(
             resources: [
                 .copy("Resources/VendorLogos"),
                 .copy("Resources/Brand"),
+                .copy("Resources/AgentAvatars"),
                 .copy("Resources/MaterialFolderIcons"),
             ]
         ),

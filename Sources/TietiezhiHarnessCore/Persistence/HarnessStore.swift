@@ -46,7 +46,16 @@ public actor HarnessStore {
 
     public func seedDefaults() async throws {
         try await database.inTransaction { db in
-            for agent in AgentProfile.builtInPresets { try Self.insertAgent(agent, conflictAction: "IGNORE", on: db) }
+            for agent in AgentProfile.builtInPresets {
+                try Self.insertAgent(agent, conflictAction: "IGNORE", on: db)
+                if let defaultAvatar = agent.avatarID {
+                    try SQLiteDatabase.execute(
+                        "UPDATE agents SET avatar_id = ? WHERE id = ? AND is_built_in = 1 AND (avatar_id IS NULL OR avatar_id = '');",
+                        params: [.text(defaultAvatar), .text(agent.id.uuidString)],
+                        on: db
+                    )
+                }
+            }
             // Migrate legacy Chinese or short (Build/Plan) built-in agent presets to Osaurus names on existing databases.
             if let builderPreset = AgentProfile.builtInPresets.first(where: { $0.id == AgentProfile.defaultDeveloperID }) {
                 try SQLiteDatabase.execute(
@@ -175,7 +184,7 @@ public actor HarnessStore {
     public func createConversation(
         title: String = "新对话",
         workspacePath: String,
-        agentID: UUID = AgentProfile.defaultDeveloperID,
+        agentID: UUID = AgentProfile.tietiezhiID,
         vendor: VendorID = .openai,
         modelID: String = "gpt-5.4",
         thinkingLevel: ThinkingLevel = .medium
@@ -503,14 +512,15 @@ public actor HarnessStore {
         INSERT OR \(conflictAction) INTO agents (
             id, name, summary, system_prompt, default_vendor, default_model_id,
             default_thinking_level, enabled_tool_ids_json, max_tool_iterations,
-            compaction_threshold_ratio, is_built_in, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            compaction_threshold_ratio, is_built_in, created_at, updated_at, avatar_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
         try SQLiteDatabase.execute(sql, params: [
             .text(agent.id.uuidString), .text(agent.name), .text(agent.summary), .text(agent.systemPrompt),
             .text(agent.defaultVendor.rawValue), .text(agent.defaultModelID), .text(agent.defaultThinkingLevel.rawValue),
             .text(try SQLiteDatabase.encodeJSON(Array(agent.enabledToolIDs).sorted())), .int(agent.maxToolIterations),
             .double(agent.compactionThresholdRatio), .bool(agent.isBuiltIn), .date(agent.createdAt), .date(agent.updatedAt),
+            .optionalText(agent.avatarID),
         ], on: db)
     }
 
@@ -608,7 +618,7 @@ public actor HarnessStore {
             id: id, name: name, summary: summary, systemPrompt: prompt, defaultVendor: vendor,
             defaultModelID: modelID, defaultThinkingLevel: thinking, enabledToolIDs: Set(toolIDs),
             maxToolIterations: r.int(8), compactionThresholdRatio: r.double(9),
-            isBuiltIn: r.bool(10), createdAt: r.date(11), updatedAt: r.date(12)
+            isBuiltIn: r.bool(10), avatarID: r.text(13), createdAt: r.date(11), updatedAt: r.date(12)
         )
     }
 

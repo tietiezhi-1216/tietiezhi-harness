@@ -425,8 +425,11 @@ struct ToolsAndMacOSIntegrationTests {
         #expect(missingQueryRes.output.contains("query"))
 
         let presets = AgentProfile.builtInPresets
-        #expect(presets.count == 5)
-        #expect(presets.map(\.name) == ["Builder", "Planner", "Scout", "Keeper", "Courier"])
+        #expect(presets.count == 6)
+        #expect(presets.map(\.name) == ["Tietiezhi", "Builder", "Planner", "Scout", "Keeper", "Courier"])
+        let tietiezhi = try #require(presets.first { $0.id == AgentProfile.tietiezhiID })
+        #expect(tietiezhi.enabledToolIDs.count == ToolSettingItem.builtInDefaults.count)
+        #expect(tietiezhi.resolvedAvatarPreset == .tietiezhi)
         let scout = try #require(presets.first { $0.id == AgentProfile.scoutID })
         let courier = try #require(presets.first { $0.id == AgentProfile.courierID })
         #expect(scout.enabledToolIDs.contains("web_search"))
@@ -434,6 +437,85 @@ struct ToolsAndMacOSIntegrationTests {
         #expect(keeper.enabledToolIDs.contains("notes_search"))
         #expect(courier.enabledToolIDs.contains("mail_draft"))
         #expect(!courier.enabledToolIDs.contains("file_write"))
+    }
+
+    @Test("AgentAvatarPreset covers all 10 octopus presets and SQLite v2 -> v3 migration persists avatar_id and seeds Tietiezhi #1")
+    func testAgentAvatarPresetsAndSQLiteV3Migration() async throws {
+        #expect(AgentAvatarPreset.allCases.count == 10)
+        #expect(AgentProfile.builtInPresets.map(\.resolvedAvatarPreset) == [
+            .tietiezhi, .builder, .planner, .scout, .keeper, .courier,
+        ])
+
+        // Simulate a real v2 file-backed SQLite database (no avatar_id column on agents, no Tietiezhi row yet)
+        let fixture = try TempDirectoryFixture(prefix: "tietiezhi-v2-v3-avatar")
+        defer { fixture.cleanup() }
+        let dbURL = fixture.fileURL("v2.sqlite")
+        do {
+            let db = try SQLiteDatabase(url: dbURL)
+            // Rebuild agents table as legacy v2 schema without avatar_id and downgrade user_version to 2
+            try await db.inTransaction { conn in
+                try SQLiteDatabase.executeRaw("DROP TABLE agents;", on: conn)
+                try SQLiteDatabase.executeRaw(
+                    """
+                    CREATE TABLE agents (
+                        id TEXT PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        summary TEXT NOT NULL,
+                        system_prompt TEXT NOT NULL,
+                        default_vendor TEXT NOT NULL,
+                        default_model_id TEXT NOT NULL,
+                        default_thinking_level TEXT NOT NULL,
+                        enabled_tool_ids_json TEXT NOT NULL,
+                        max_tool_iterations INTEGER NOT NULL,
+                        compaction_threshold_ratio REAL NOT NULL,
+                        is_built_in INTEGER NOT NULL DEFAULT 0,
+                        created_at REAL NOT NULL,
+                        updated_at REAL NOT NULL
+                    );
+                    """,
+                    on: conn
+                )
+                try SQLiteDatabase.execute(
+                    """
+                    INSERT INTO agents (
+                        id, name, summary, system_prompt, default_vendor, default_model_id,
+                        default_thinking_level, enabled_tool_ids_json, max_tool_iterations,
+                        compaction_threshold_ratio, is_built_in, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    """,
+                    params: [
+                        .text(AgentProfile.defaultDeveloperID.uuidString), .text("Builder"), .text("s"), .text("p"),
+                        .text("openai"), .text("gpt-5.4"), .text("medium"),
+                        .text(#"["file_read","file_write","file_edit","file_search","shell_run","web_fetch"]"#),
+                        .int(12), .double(0.75), .bool(true), .double(1_766_000_000), .double(1_766_000_000),
+                    ],
+                    on: conn
+                )
+                try SQLiteDatabase.executeRaw("PRAGMA user_version = 2;", on: conn)
+            }
+        }
+
+        // Reopen with HarnessStore.open -> runs v2->v3 migration + seedDefaults
+        let store = try await HarnessStore.open(url: dbURL)
+        let agents = try await store.listAgents()
+        #expect(agents.count == 6)
+        #expect(agents.first?.id == AgentProfile.tietiezhiID)
+        #expect(agents.first?.name == "Tietiezhi")
+        #expect(agents.first?.avatarID == "tietiezhi")
+
+        let builder = try #require(agents.first { $0.id == AgentProfile.defaultDeveloperID })
+        #expect(builder.avatarID == "builder")
+
+        // Saving custom avatar choice persists across reopens and isn't overwritten by seedDefaults
+        var customBuilder = builder
+        customBuilder.avatarID = AgentAvatarPreset.astronaut.rawValue
+        try await store.saveAgent(customBuilder)
+        try await store.seedDefaults()
+
+        let reopenedStore = try await HarnessStore.open(url: dbURL)
+        let reloadedBuilder = try #require(try await reopenedStore.loadAgent(id: AgentProfile.defaultDeveloperID))
+        #expect(reloadedBuilder.avatarID == "astronaut")
+        #expect(reloadedBuilder.resolvedAvatarPreset == .astronaut)
     }
 
     @Test("HarnessStore seedDefaults migrates legacy Build/Plan names and legacy tool IDs losslessly and idempotently")

@@ -363,6 +363,23 @@ public actor SQLiteDatabase {
                 throw error
             }
         }
+
+        if currentVersion < 3 {
+            try executeRaw("BEGIN IMMEDIATE;", on: db)
+            do {
+                let existingAgentColumns = Set(try queryRows("PRAGMA table_info(agents);", on: db) { stmt in
+                    columnText(stmt, index: 1)
+                })
+                if !existingAgentColumns.contains("avatar_id") {
+                    try executeRaw("ALTER TABLE agents ADD COLUMN avatar_id TEXT;", on: db)
+                }
+                try executeRaw("PRAGMA user_version = 3;", on: db)
+                try executeRaw("COMMIT;", on: db)
+            } catch {
+                try? executeRaw("ROLLBACK;", on: db)
+                throw error
+            }
+        }
     }
 
     private static let schemaV1SQL = """
@@ -423,7 +440,8 @@ public actor SQLiteDatabase {
         compaction_threshold_ratio REAL NOT NULL,
         is_built_in INTEGER NOT NULL DEFAULT 0,
         created_at REAL NOT NULL,
-        updated_at REAL NOT NULL
+        updated_at REAL NOT NULL,
+        avatar_id TEXT
     );
 
     CREATE TABLE IF NOT EXISTS provider_configs (
