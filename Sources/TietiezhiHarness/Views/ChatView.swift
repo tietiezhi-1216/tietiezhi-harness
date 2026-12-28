@@ -10,6 +10,8 @@ public struct ChatView: View {
     @Bindable var viewModel: AppViewModel
     let onOpenSettings: (SettingsTab) -> Void
     @StateObject private var inertia = CenterInertiaState()
+    @StateObject private var scrollController = ChatScrollController()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(viewModel: AppViewModel, onOpenSettings: @escaping (SettingsTab) -> Void = { _ in }) {
         self.viewModel = viewModel
@@ -46,126 +48,63 @@ public struct ChatView: View {
                     Divider().overlay(HarnessTheme.hairlineBorder)
                 }
 
-                if isEmptyThread {
-                    let activeAgent = viewModel.agents.first { $0.id == conversation.agentID } ?? AgentProfile.builtInPresets[0]
-                    GeometryReader { geo in
-                        ScrollView {
-                            VStack(spacing: 14) {
-                                Spacer(minLength: 40)
+                ZStack {
+                    if isEmptyThread {
+                        let activeAgent = viewModel.agents.first { $0.id == conversation.agentID } ?? AgentProfile.builtInPresets[0]
+                        GeometryReader { geo in
+                            ScrollView {
+                                VStack(spacing: 14) {
+                                    Spacer(minLength: 40)
 
-                                AgentAvatarView(agent: activeAgent, size: 74)
-                                    .id(activeAgent.resolvedAvatarRecipe.encodedID)
+                                    AgentAvatarView(agent: activeAgent, size: 74)
+                                        .id(activeAgent.resolvedAvatarRecipe.encodedID)
 
-                                Text("今天想构建什么？")
-                                    .font(.system(size: 24, weight: .medium))
-                                    .foregroundStyle(.primary)
+                                    Text("今天想构建什么？")
+                                        .font(.system(size: 24, weight: .medium))
+                                        .foregroundStyle(.primary)
 
-                                Button {
-                                    viewModel.chooseWorkspaceFolder()
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        if viewModel.isActiveConversationStandalone {
-                                            Image(systemName: "bubble.left.and.bubble.right")
-                                                .font(.system(size: 11.5))
-                                        } else {
-                                            MaterialFolderIcon(isOpen: false, size: 13.5)
+                                    Button {
+                                        viewModel.chooseWorkspaceFolder()
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            if viewModel.isActiveConversationStandalone {
+                                                Image(systemName: "bubble.left.and.bubble.right")
+                                                    .font(.system(size: 11.5))
+                                            } else {
+                                                MaterialFolderIcon(isOpen: false, size: 13.5)
+                                            }
+                                            Text(viewModel.activeWorkspaceDisplayName)
+                                                .font(.system(size: 12.5))
+                                            Image(systemName: "chevron.down")
+                                                .font(.system(size: 9, weight: .semibold))
+                                                .foregroundStyle(.tertiary)
                                         }
-                                        Text(viewModel.activeWorkspaceDisplayName)
-                                            .font(.system(size: 12.5))
-                                        Image(systemName: "chevron.down")
-                                            .font(.system(size: 9, weight: .semibold))
-                                            .foregroundStyle(.tertiary)
+                                        .foregroundStyle(.secondary)
                                     }
-                                    .foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(HarnessGhostButtonStyle())
-                                .help("切换当前项目目录：\(viewModel.workspacePath)")
+                                    .buttonStyle(HarnessGhostButtonStyle())
+                                    .help("切换当前项目目录：\(viewModel.workspacePath)")
 
-                                Spacer(minLength: 40)
+                                    Spacer(minLength: 40)
+                                }
+                                .frame(minHeight: geo.size.height)
+                                .frame(maxWidth: .infinity)
                             }
-                            .frame(minHeight: geo.size.height)
-                            .frame(maxWidth: .infinity)
+                            .scrollIndicators(.hidden)
+                            .scrollEdgeEffectStyle(.none, for: .top)
                         }
-                        .scrollIndicators(.hidden)
-                        .scrollEdgeEffectStyle(.none, for: .top)
-                    }
-                } else {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVStack(alignment: .leading, spacing: 22) {
-                                if let summary = conversation.compactedSummary, !summary.isEmpty {
-                                    CompactedSummaryRow(
-                                        summary: summary,
-                                        compactedCount: conversation.compactedMessageCount
-                                    )
-                                }
-
-                                ForEach(visibleMessages) { message in
-                                    MessageRowView(
-                                        message: message,
-                                        vendor: conversation.vendor,
-                                        fallbackModelID: conversation.modelID,
-                                        onFork: { messageID in
-                                            Task { await viewModel.forkConversation(fromMessageID: messageID) }
-                                        }
-                                    )
-                                }
-
-                                if viewModel.isActiveConversationRunning {
-                                    StreamingMessageView(
-                                        vendor: conversation.vendor,
-                                        reasoning: viewModel.activeStreamingReasoning,
-                                        text: viewModel.activeStreamingText,
-                                        toolCalls: viewModel.activeToolCalls
-                                    )
-                                }
-
-                                if let err = viewModel.errorMessageByConversation[conversation.id] {
-                                    HStack(alignment: .top, spacing: 8) {
-                                        Image(systemName: "exclamationmark.triangle.fill")
-                                            .font(.system(size: 12.5))
-                                            .foregroundStyle(HarnessTheme.statusDanger)
-                                            .padding(.top, 1)
-                                        Text(err)
-                                            .font(.system(size: 12.5))
-                                            .foregroundStyle(HarnessTheme.statusDanger)
-                                            .textSelection(.enabled)
-                                    }
-                                    .padding(.vertical, 6)
-                                }
-
-                                Color.clear.frame(height: 8).id("chat-bottom")
-                            }
-                            .frame(maxWidth: HarnessTheme.chatMaxWidth, alignment: .leading)
-                            .padding(.horizontal, 28)
-                            .padding(.top, 22)
-                            .padding(.bottom, 12)
-                            .frame(maxWidth: .infinity)
-                        }
+                        .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                    } else {
+                        ChatMessageTimelineView(
+                            viewModel: viewModel,
+                            conversation: conversation,
+                            visibleMessages: visibleMessages,
+                            scrollController: scrollController
+                        )
                         .id(conversation.id)
-                        .defaultScrollAnchor(.bottom, for: .initialOffset)
-                        .defaultScrollAnchor(.top, for: .alignment)
-                        .scrollEdgeEffectStyle(.none, for: .top)
-                        .onAppear {
-                            scrollToBottom(proxy, settle: true)
-                        }
-                        .onChange(of: conversation.id) { _, _ in
-                            scrollToBottom(proxy, settle: true)
-                        }
-                        .onChange(of: visibleMessages.last?.id) { _, _ in
-                            scrollToBottom(proxy, settle: true)
-                        }
-                        .onChange(of: viewModel.activeStreamingText) { _, _ in
-                            scrollToBottom(proxy)
-                        }
-                        .onChange(of: viewModel.activeStreamingReasoning) { _, _ in
-                            scrollToBottom(proxy)
-                        }
-                        .onChange(of: viewModel.activeToolCalls.count) { _, _ in
-                            scrollToBottom(proxy)
-                        }
+                        .transition(.opacity)
                     }
                 }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: isEmptyThread)
 
                 // Centered Floating Composer
                 ChatComposerView(viewModel: viewModel, conversation: conversation, onOpenSettings: onOpenSettings)
@@ -199,22 +138,16 @@ public struct ChatView: View {
         } action: { _, newMidX in
             inertia.handleMidXChange(newMidX)
         }
-        .onDisappear { inertia.stop() }
-    }
-
-    private func scrollToBottom(_ proxy: ScrollViewProxy, settle: Bool = false) {
-        proxy.scrollTo("chat-bottom", anchor: .bottom)
-        guard settle else { return }
-        Task { @MainActor in
-            await Task.yield()
-            proxy.scrollTo("chat-bottom", anchor: .bottom)
+        .onDisappear {
+            inertia.stop()
+            scrollController.stop()
         }
     }
 }
 
 // MARK: - Compacted Context Disclosure
 
-private struct CompactedSummaryRow: View {
+struct CompactedSummaryRow: View {
     let summary: String
     let compactedCount: Int
     @StateObject private var isExpanded = LocalState(false)
@@ -256,10 +189,12 @@ private struct CompactedSummaryRow: View {
 
 // MARK: - Editorial Chat Messages
 
-private struct MessageRowView: View {
+struct MessageRowView: View {
     let message: ChatMessage
     let vendor: VendorID
     let fallbackModelID: String
+    let isNewlyArrivedUserMessage: Bool
+    let isJustFinalizedAssistantMessage: Bool
     let onFork: (UUID) -> Void
 
     var body: some View {
@@ -279,11 +214,25 @@ private struct MessageRowView: View {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(HarnessTheme.userBubbleFill)
                         )
+                        .modifier(
+                            UserMessageArrivalModifier(
+                                isNewlyArrived: isNewlyArrivedUserMessage,
+                                cornerRadius: 14
+                            )
+                        )
 
                     MessageFooterView(
                         message: message,
                         fallbackModelID: fallbackModelID,
                         onFork: { onFork(message.id) }
+                    )
+                    .modifier(
+                        SubtleRiseAppearModifier(
+                            enabled: isNewlyArrivedUserMessage,
+                            yOffset: 3,
+                            duration: 0.20,
+                            delay: 0.12
+                        )
                     )
                 }
             }
@@ -324,6 +273,13 @@ private struct MessageRowView: View {
                     fallbackModelID: fallbackModelID,
                     onFork: { onFork(message.id) }
                 )
+                .modifier(
+                    SubtleRiseAppearModifier(
+                        enabled: isJustFinalizedAssistantMessage,
+                        yOffset: 3,
+                        duration: 0.24
+                    )
+                )
             }
 
         case .tool:
@@ -337,11 +293,19 @@ private struct MessageRowView: View {
     }
 }
 
-private struct StreamingMessageView: View {
+struct StreamingMessageView: View {
     let vendor: VendorID
     let reasoning: String
     let text: String
     let toolCalls: [ToolCallRecord]
+
+    @StateObject private var revealController = StreamingTextRevealController()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var hasAppeared = LocalState(false)
+
+    private var hasRunningToolCall: Bool {
+        toolCalls.contains { $0.output == nil }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -350,9 +314,14 @@ private struct StreamingMessageView: View {
                 Text(vendor.shortName)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
-                ProgressView()
-                    .scaleEffect(0.45)
-                    .frame(width: 14, height: 14)
+
+                if hasRunningToolCall {
+                    ShimmerLabel(text: "执行工具…", font: .system(size: 11.5, weight: .medium))
+                } else if text.isEmpty {
+                    ShimmerLabel(text: "思考中…", font: .system(size: 11.5, weight: .medium))
+                } else {
+                    StreamingPulseDot()
+                }
             }
 
             if !reasoning.isEmpty {
@@ -363,13 +332,40 @@ private struct StreamingMessageView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(toolCalls) { call in
                         ToolCallInlineRow(call: call, isRunning: call.output == nil)
+                            .modifier(SubtleRiseAppearModifier(enabled: true, yOffset: 4, duration: 0.18))
                     }
                 }
             }
 
-            if !text.isEmpty {
-                MarkdownContentView(markdown: text)
+            if !revealController.displayedText.isEmpty {
+                MarkdownContentView(
+                    markdown: revealController.displayedText,
+                    isStreaming: true,
+                    inkFrontier: revealController.inkFrontier
+                )
             }
+        }
+        .opacity(reduceMotion ? 1.0 : (hasAppeared.value ? 1.0 : 0.0))
+        .offset(y: reduceMotion ? 0 : (hasAppeared.value ? 0 : 8))
+        .onAppear {
+            revealController.update(fullText: text, isLive: true, reduceMotion: reduceMotion)
+            guard !hasAppeared.value else { return }
+            if reduceMotion {
+                hasAppeared.value = true
+            } else {
+                withAnimation(.easeOut(duration: 0.22).delay(0.04)) {
+                    hasAppeared.value = true
+                }
+            }
+        }
+        .onChange(of: text) { _, newText in
+            revealController.update(fullText: newText, isLive: true, reduceMotion: reduceMotion)
+        }
+        .onChange(of: reduceMotion) { _, newReduce in
+            revealController.update(fullText: text, isLive: true, reduceMotion: newReduce)
+        }
+        .onDisappear {
+            revealController.stop()
         }
     }
 }
@@ -387,8 +383,12 @@ private struct ReasoningDisclosureView: View {
                 HStack(spacing: 5) {
                     Image(systemName: isExpanded.value ? "chevron.down" : "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
-                    Text(isLive ? "思考中…" : "已思考")
-                        .font(.system(size: 11.5, weight: .medium))
+                    if isLive {
+                        ShimmerLabel(text: "思考中…", font: .system(size: 11.5, weight: .medium))
+                    } else {
+                        Text("已思考")
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
                 }
                 .foregroundStyle(.secondary)
             }
@@ -432,9 +432,16 @@ private struct ToolCallInlineRow: View {
                             .font(.system(size: 11.5))
                             .foregroundStyle(call.isError ? HarnessTheme.statusDanger : HarnessTheme.statusSuccess)
                     }
-                    Text(call.name)
-                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                    if isRunning {
+                        ShimmerLabel(
+                            text: call.name,
+                            font: .system(size: 11.5, weight: .medium, design: .monospaced)
+                        )
+                    } else {
+                        Text(call.name)
+                            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
                     if let ms = call.durationMs {
                         Text("\(ms)ms")
                             .font(.system(size: 10.5, design: .monospaced))

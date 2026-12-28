@@ -1,0 +1,180 @@
+import SwiftUI
+import TietiezhiHarnessCore
+
+/// Conversation message scroll timeline with:
+/// - Non-lazy `VStack` so `contentSize.height` is exact on pass 1 (eliminating LazyVStack drift
+///   and leftover scrollable space below the bottom).
+/// - Pure `ScrollPosition` bottom pinning (`scrollTo(edge: .bottom)`) with zero `padding(.bottom)` offset gap.
+/// - Per-conversation scroll offset restoration via `ChatScrollMemory` + `ChatScrollController`.
+struct ChatMessageTimelineView: View {
+    @Bindable var viewModel: AppViewModel
+    let conversation: Conversation
+    let visibleMessages: [ChatMessage]
+    @ObservedObject var scrollController: ChatScrollController
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let initialOffsetAnchor: UnitPoint
+    @StateObject private var scrollPosition: LocalState<ScrollPosition>
+
+    init(
+        viewModel: AppViewModel,
+        conversation: Conversation,
+        visibleMessages: [ChatMessage],
+        scrollController: ChatScrollController
+    ) {
+        self.viewModel = viewModel
+        self.conversation = conversation
+        self.visibleMessages = visibleMessages
+        self.scrollController = scrollController
+
+        if let saved = ChatScrollMemory.shared.snapshot(for: conversation.id),
+           !saved.isPinnedToBottom {
+            self.initialOffsetAnchor = .top
+            self._scrollPosition = StateObject(wrappedValue: LocalState(ScrollPosition(y: saved.offsetY)))
+        } else {
+            self.initialOffsetAnchor = .bottom
+            self._scrollPosition = StateObject(wrappedValue: LocalState(ScrollPosition(edge: .bottom)))
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    if let summary = conversation.compactedSummary, !summary.isEmpty {
+                        CompactedSummaryRow(
+                            summary: summary,
+                            compactedCount: conversation.compactedMessageCount
+                        )
+                    }
+
+                    ForEach(visibleMessages) { message in
+                        MessageRowView(
+                            message: message,
+                            vendor: conversation.vendor,
+                            fallbackModelID: conversation.modelID,
+                            isNewlyArrivedUserMessage: message.id == viewModel.lastSentUserMessageID,
+                            isJustFinalizedAssistantMessage: message.id == viewModel.lastFinalizedAssistantMessageID,
+                            onFork: { messageID in
+                                Task { await viewModel.forkConversation(fromMessageID: messageID) }
+                            }
+                        )
+                    }
+
+                    if viewModel.isActiveConversationRunning {
+                        StreamingMessageView(
+                            vendor: conversation.vendor,
+                            reasoning: viewModel.activeStreamingReasoning,
+                            text: viewModel.activeStreamingText,
+                            toolCalls: viewModel.activeToolCalls
+                        )
+                    }
+
+                    if let err = viewModel.errorMessageByConversation[conversation.id] {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(HarnessTheme.statusDanger)
+                                .padding(.top, 1)
+                            Text(err)
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(HarnessTheme.statusDanger)
+                                .textSelection(.enabled)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                }
+                .frame(maxWidth: HarnessTheme.chatMaxWidth, alignment: .leading)
+                .padding(.horizontal, 28)
+                .padding(.top, 22)
+                .padding(.bottom, 22)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollPosition($scrollPosition.value)
+            .defaultScrollAnchor(initialOffsetAnchor, for: .initialOffset)
+            .defaultScrollAnchor(.top, for: .alignment)
+            .defaultScrollAnchor(
+                scrollController.isFollowing ? .bottom : .top,
+                for: .sizeChanges
+            )
+            .scrollEdgeEffectStyle(.none, for: .top)
+            .onScrollPhaseChange { _, newPhase in
+                scrollController.handleScrollPhaseChange(newPhase)
+            }
+            .onScrollGeometryChange(for: ChatScrollMetrics.self) { geo in
+                ChatScrollMetrics(
+                    contentHeight: Double(geo.contentSize.height),
+                    containerHeight: Double(geo.containerSize.height),
+                    visibleMinY: Double(geo.visibleRect.minY),
+                    visibleMaxY: Double(geo.visibleRect.maxY)
+                )
+            } action: { oldGeo, newGeo in
+                scrollController.handleGeometryChange(old: oldGeo, new: newGeo) { animated in
+                    performPinToBottom(animated: animated)
+                }
+            }
+            .onAppear {
+                scrollController.activateConversation(
+                    conversation.id,
+                    restoreOffset: { offsetY in
+                        performScrollToOffset(offsetY)
+                    },
+                    pinBottom: {
+                        performPinToBottom(animated: false)
+                    }
+                )
+            }
+            .onChange(of: viewModel.scrollToBottomTrigger) { _, _ in
+                scrollController.forceFollow(animated: !reduceMotion) { animated in
+                    performPinToBottom(animated: animated)
+                }
+            }
+            .onChange(of: viewModel.isActiveConversationRunning) { _, newRunning in
+                scrollController.handleWorkingChanged(newRunning) { animated in
+                    performPinToBottom(animated: animated)
+                }
+            }
+
+            // Soft bottom edge fade above floating composer (OpenCode COMPOSER_FADE = 20pt)
+            LinearGradient(
+                colors: [
+                    HarnessTheme.canvasBackground.opacity(0),
+                    HarnessTheme.canvasBackground,
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 20)
+            .allowsHitTesting(false)
+
+            JumpToLatestButton(isVisible: scrollController.showJumpToLatest) {
+                scrollController.forceFollow(animated: !reduceMotion) { animated in
+                    performPinToBottom(animated: animated)
+                }
+            }
+            .padding(.bottom, 10)
+        }
+    }
+
+    private func performPinToBottom(animated: Bool) {
+        if animated && !reduceMotion {
+            withAnimation(.easeOut(duration: 0.24)) {
+                scrollPosition.value.scrollTo(edge: .bottom)
+            }
+        } else {
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                scrollPosition.value.scrollTo(edge: .bottom)
+            }
+        }
+    }
+
+    private func performScrollToOffset(_ y: CGFloat) {
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            scrollPosition.value.scrollTo(y: y)
+        }
+    }
+}
