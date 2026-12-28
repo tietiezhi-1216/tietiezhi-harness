@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import TietiezhiHarnessCore
 
 /// Sidebar project entity supporting BOTH:
 /// - Single-folder projects (OpenCode style: 1 folder = 1 project)
@@ -51,7 +52,8 @@ public struct SidebarProject: Identifiable, Codable, Equatable, Hashable, Sendab
         self.isCollapsed = try container.decodeIfPresent(Bool.self, forKey: .isCollapsed) ?? false
         self.isPinned = try container.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
         self.sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
-        self.disabledToolIDs = try container.decodeIfPresent(Set<String>.self, forKey: .disabledToolIDs) ?? []
+        let rawDisabled = try container.decodeIfPresent(Set<String>.self, forKey: .disabledToolIDs) ?? []
+        self.disabledToolIDs = Set(rawDisabled.map(ToolSettingItem.canonicalToolID))
     }
 
     public var primaryPath: String {

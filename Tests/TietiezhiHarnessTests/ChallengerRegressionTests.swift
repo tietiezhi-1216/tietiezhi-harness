@@ -135,9 +135,9 @@ struct ChallengerRegressionTests {
 
         let llmClient = MockLLMClient(responses: [
             MockLLMResponse.toolCalls([
-                (id: "call_fast_write", name: "write_file", argumentsJSON: #"{"path":"fast.txt","content":"ok"}"#),
-                (id: "call_slow_shell", name: "run_shell", argumentsJSON: #"{"command":"sleep 5"}"#),
-                (id: "call_skipped_after", name: "write_file", argumentsJSON: #"{"path":"never.txt","content":"no"}"#),
+                (id: "call_fast_write", name: "file_write", argumentsJSON: #"{"path":"fast.txt","content":"ok"}"#),
+                (id: "call_slow_shell", name: "shell_run", argumentsJSON: #"{"command":"sleep 5"}"#),
+                (id: "call_skipped_after", name: "file_write", argumentsJSON: #"{"path":"never.txt","content":"no"}"#),
             ]),
         ])
         let runner = AgentRunner(
@@ -237,14 +237,14 @@ struct ChallengerRegressionTests {
             conversationID: conv2.id,
             role: .assistant,
             content: "",
-            toolCalls: [ToolCallRecord(id: "tc_1", name: "read_file", argumentsJSON: #"{"path":"x"}"#)]
+            toolCalls: [ToolCallRecord(id: "tc_1", name: "file_read", argumentsJSON: #"{"path":"x"}"#)]
         ))
         let t1 = try await store.appendMessage(ChatMessage(
             conversationID: conv2.id,
             role: .tool,
             content: "Tool output",
             toolCallID: "tc_1",
-            toolName: "read_file"
+            toolName: "file_read"
         ))
 
         let msgs2 = try await store.listMessages(conversationID: conv2.id, includeCompacted: false)
@@ -288,7 +288,7 @@ struct ChallengerRegressionTests {
         try fixture.writeFile("emoji.txt", content: emojiBoundaryContent)
 
         var settings = ToolSettingItem.builtInDefaults
-        if let idx = settings.firstIndex(where: { $0.toolID == "read_file" }) {
+        if let idx = settings.firstIndex(where: { $0.toolID == "file_read" }) {
             settings[idx].parameters["maxReadBytes"] = "1024"
         }
         let canonicalWorkspace = URL(fileURLWithPath: fixture.path).resolvingSymlinksInPath().path
@@ -319,7 +319,7 @@ struct ChallengerRegressionTests {
         try fixture.writeFile("huge.txt", content: String(repeating: "Z", count: 5_000))
 
         var settings = ToolSettingItem.builtInDefaults
-        if let idx = settings.firstIndex(where: { $0.toolID == "search_text" }) {
+        if let idx = settings.firstIndex(where: { $0.toolID == "file_search" }) {
             settings[idx].parameters["maxReadBytes"] = "1024" // maxFileBytes = 4096
         }
         let canonicalWorkspace = URL(fileURLWithPath: fixture.path).resolvingSymlinksInPath().path

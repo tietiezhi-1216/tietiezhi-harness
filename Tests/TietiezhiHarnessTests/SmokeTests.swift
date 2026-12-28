@@ -50,7 +50,7 @@ struct SmokeTests {
         #expect(metrics.contextUtilization == 1.0)
         #expect(metrics.sessionTotalTokens == 450)
         #expect(AgentProfile.builtInPresets.count == 5)
-        #expect(AgentProfile.builtInPresets.map(\.name) == ["Build", "Plan", "Scout", "Keeper", "Courier"])
+        #expect(AgentProfile.builtInPresets.map(\.name) == ["Builder", "Planner", "Scout", "Keeper", "Courier"])
         #expect(AgentProfile.builtInPresets.map(\.id).contains(AgentProfile.defaultDeveloperID))
     }
 

@@ -57,20 +57,19 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
         return [
             AgentProfile(
                 id: defaultDeveloperID,
-                name: "Build",
+                name: "Builder",
                 summary: "工程开发与构建（Osaurus Builder）：读写代码、执行命令与抓取技术文档。",
                 systemPrompt: """
-                你是 Tietiezhi Harness 的 Build（工程构建）智能体。
+                你是 Tietiezhi Harness 的 Builder（工程构建）智能体。
                 直接阅读、定位、编写与修改工作区代码并运行验证命令；无权限弹窗阻断，保持改动精准、安全且可验证。
-                需要查阅在线文档或接口返回时，可直接调用 web_fetch。
+                可通过 file_read 读取文件或列出目录，通过 file_edit 局部或批量修改，通过 shell_run 执行命令，需要查阅在线文档时可直接调用 web_fetch。
                 """,
                 defaultVendor: .openai,
                 defaultModelID: "gpt-5.4",
                 defaultThinkingLevel: .medium,
                 enabledToolIDs: [
-                    "read_file", "write_file", "edit_file",
-                    "list_directory", "search_text", "run_shell",
-                    "web_fetch",
+                    "file_read", "file_write", "file_edit",
+                    "file_search", "shell_run", "web_fetch",
                 ],
                 maxToolIterations: 12,
                 compactionThresholdRatio: 0.75,
@@ -80,19 +79,19 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
             ),
             AgentProfile(
                 id: plannerID,
-                name: "Plan",
-                summary: "方案规划与日程排期（Osaurus Planner）：只读调研代码库并管理日历与提醒。",
+                name: "Planner",
+                summary: "方案规划与日程排期（Osaurus Planner）：只读调研代码库并管理日历、提醒与通知。",
                 systemPrompt: """
-                你是 Tietiezhi Harness 的 Plan（规划与日程）智能体。
+                你是 Tietiezhi Harness 的 Planner（规划与日程）智能体。
                 以只读方式调研代码库、拆解目标与风险、制定清晰的执行方案，不直接修改代码文件；涉及日程排期、待办与提醒时直接调用日历、提醒事项与本地通知工具。
                 """,
                 defaultVendor: .openai,
                 defaultModelID: "gpt-5.4",
                 defaultThinkingLevel: .high,
                 enabledToolIDs: [
-                    "read_file", "list_directory", "search_text",
-                    "calendar_list_events", "calendar_create_event",
-                    "reminders_list", "reminders_create", "schedule_notification",
+                    "file_read", "file_search",
+                    "calendar_list", "calendar_create",
+                    "reminders_list", "reminders_create", "notification_schedule",
                 ],
                 maxToolIterations: 8,
                 compactionThresholdRatio: 0.75,
@@ -112,7 +111,7 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
                 defaultModelID: "gpt-5.4",
                 defaultThinkingLevel: .medium,
                 enabledToolIDs: [
-                    "web_search", "web_fetch", "read_file", "notes_create",
+                    "web_search", "web_fetch", "file_read", "notes_create",
                 ],
                 maxToolIterations: 8,
                 compactionThresholdRatio: 0.75,
@@ -132,8 +131,9 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
                 defaultModelID: "gpt-5.4",
                 defaultThinkingLevel: .low,
                 enabledToolIDs: [
-                    "read_file", "write_file", "list_directory", "search_text",
-                    "notes_list", "notes_create", "reminders_list", "reminders_create",
+                    "file_read", "file_write", "file_search",
+                    "notes_list", "notes_search", "notes_create",
+                    "reminders_list", "reminders_create",
                 ],
                 maxToolIterations: 10,
                 compactionThresholdRatio: 0.75,
@@ -153,7 +153,7 @@ public struct AgentProfile: Sendable, Codable, Equatable, Hashable, Identifiable
                 defaultModelID: "gpt-5.4",
                 defaultThinkingLevel: .low,
                 enabledToolIDs: [
-                    "mail_list_unread", "mail_draft", "calendar_list_events", "schedule_notification",
+                    "mail_list_unread", "mail_draft", "calendar_list", "notification_schedule",
                 ],
                 maxToolIterations: 6,
                 compactionThresholdRatio: 0.75,
@@ -208,45 +208,55 @@ public struct ToolSettingItem: Sendable, Codable, Equatable, Hashable, Identifia
 
     /// Minimal optimal 5-tool v1 core set displayed prominently in Settings.
     public static let v1CoreToolIDs: [String] = [
-        "read_file",
-        "write_file",
-        "edit_file",
-        "search_text",
-        "run_shell",
+        "file_read",
+        "file_write",
+        "file_edit",
+        "file_search",
+        "shell_run",
     ]
+
+    /// Legacy tool ID migration map for existing SQLite databases and project settings.
+    public static let legacyToolIDMap: [String: String] = [
+        "read_file": "file_read",
+        "write_file": "file_write",
+        "edit_file": "file_edit",
+        "list_directory": "file_read",
+        "search_text": "file_search",
+        "run_shell": "shell_run",
+        "calendar_list_events": "calendar_list",
+        "calendar_create_event": "calendar_create",
+        "schedule_notification": "notification_schedule",
+    ]
+
+    public static func canonicalToolID(_ rawID: String) -> String {
+        legacyToolIDMap[rawID] ?? rawID
+    }
 
     public static let builtInDefaults: [ToolSettingItem] = [
         ToolSettingItem(
-            toolID: "read_file",
-            displayName: "读取文件",
-            description: "读取工作区内指定文件及行号范围。",
+            toolID: "file_read",
+            displayName: "读取文件与目录",
+            description: "读取工作区文件内容（支持行号范围），或传入目录路径列出目录树。",
             category: .workspace,
             isEnabled: true,
             parameters: ["maxReadBytes": "262144"]
         ),
         ToolSettingItem(
-            toolID: "write_file",
+            toolID: "file_write",
             displayName: "写入文件",
             description: "创建或覆盖写入工作区文件。",
             category: .workspace,
             isEnabled: true
         ),
         ToolSettingItem(
-            toolID: "edit_file",
+            toolID: "file_edit",
             displayName: "精准编辑",
-            description: "按文本匹配局部替换文件内容。",
+            description: "按文本匹配局部替换文件内容，支持单次或批量多处替换。",
             category: .workspace,
             isEnabled: true
         ),
         ToolSettingItem(
-            toolID: "list_directory",
-            displayName: "列出目录",
-            description: "浏览目录树结构并支持深度控制。",
-            category: .workspace,
-            isEnabled: true
-        ),
-        ToolSettingItem(
-            toolID: "search_text",
+            toolID: "file_search",
             displayName: "搜索文本",
             description: "在工作区文件内搜索关键字或正则表达式。",
             category: .workspace,
@@ -254,7 +264,7 @@ public struct ToolSettingItem: Sendable, Codable, Equatable, Hashable, Identifia
             parameters: ["maxResults": "100"]
         ),
         ToolSettingItem(
-            toolID: "run_shell",
+            toolID: "shell_run",
             displayName: "执行 Shell 命令",
             description: "在工作区目录内非交互执行 zsh 命令并限制超时。",
             category: .system,
@@ -265,7 +275,7 @@ public struct ToolSettingItem: Sendable, Codable, Equatable, Hashable, Identifia
             ]
         ),
         ToolSettingItem(
-            toolID: "calendar_list_events",
+            toolID: "calendar_list",
             displayName: "读取系统日历",
             description: "查询 macOS 日历中指定时间段内的行程事件。",
             category: .macosNative,
@@ -273,7 +283,7 @@ public struct ToolSettingItem: Sendable, Codable, Equatable, Hashable, Identifia
             parameters: ["defaultCalendarName": ""]
         ),
         ToolSettingItem(
-            toolID: "calendar_create_event",
+            toolID: "calendar_create",
             displayName: "创建日历行程",
             description: "向 macOS 日历添加新的日程事件。",
             category: .macosNative,
@@ -297,7 +307,7 @@ public struct ToolSettingItem: Sendable, Codable, Equatable, Hashable, Identifia
             parameters: ["defaultReminderList": ""]
         ),
         ToolSettingItem(
-            toolID: "schedule_notification",
+            toolID: "notification_schedule",
             displayName: "发送/定时本地通知",
             description: "调度 macOS 本地通知或闹钟式提醒。",
             category: .macosNative,
@@ -322,6 +332,13 @@ public struct ToolSettingItem: Sendable, Codable, Equatable, Hashable, Identifia
             toolID: "notes_list",
             displayName: "读取备忘录",
             description: "列出 macOS 备忘录（Notes.app）中最近的记录（Osaurus Keeper）。",
+            category: .macosNative,
+            isEnabled: true
+        ),
+        ToolSettingItem(
+            toolID: "notes_search",
+            displayName: "搜索备忘录",
+            description: "按关键字检索 macOS 备忘录（Notes.app）的标题与正文。",
             category: .macosNative,
             isEnabled: true
         ),

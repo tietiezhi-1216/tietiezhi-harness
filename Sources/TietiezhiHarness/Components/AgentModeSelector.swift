@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TietiezhiHarnessCore
 
-/// Compact native in-composer Agent mode selector (`Build` / `Plan` + any custom user agents).
+/// Compact native in-composer Agent selector (`Builder` / `Planner` / `Scout` / `Keeper` / `Courier` + custom user agents).
 /// Works seamlessly both before starting a conversation and mid-conversation.
 public struct AgentModeSelector: View {
     public let viewModel: AppViewModel

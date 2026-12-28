@@ -351,8 +351,8 @@ enum MacOSDateParser {
 }
 
 public struct CalendarListEventsTool: HarnessTool, Sendable {
-    public let id = "calendar_list_events"
-    public let name = "calendar_list_events"
+    public let id = "calendar_list"
+    public let name = "calendar_list"
     public let description = "查询 macOS 日历中指定时间段内的行程事件。"
     public let parametersJSONSchema: [String: JSONValue] = [
         "type": .string("object"),
@@ -389,8 +389,8 @@ public struct CalendarListEventsTool: HarnessTool, Sendable {
 }
 
 public struct CalendarCreateEventTool: HarnessTool, Sendable {
-    public let id = "calendar_create_event"
-    public let name = "calendar_create_event"
+    public let id = "calendar_create"
+    public let name = "calendar_create"
     public let description = "向 macOS 日历创建新的行程事件。"
     public let parametersJSONSchema: [String: JSONValue] = [
         "type": .string("object"),
@@ -497,8 +497,8 @@ public struct RemindersCreateTool: HarnessTool, Sendable {
 }
 
 public struct ScheduleNotificationTool: HarnessTool, Sendable {
-    public let id = "schedule_notification"
-    public let name = "schedule_notification"
+    public let id = "notification_schedule"
+    public let name = "notification_schedule"
     public let description = "调度 macOS 本地通知或倒计时提醒。"
     public let parametersJSONSchema: [String: JSONValue] = [
         "type": .string("object"),

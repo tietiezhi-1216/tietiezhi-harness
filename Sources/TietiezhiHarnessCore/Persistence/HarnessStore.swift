@@ -47,29 +47,31 @@ public actor HarnessStore {
     public func seedDefaults() async throws {
         try await database.inTransaction { db in
             for agent in AgentProfile.builtInPresets { try Self.insertAgent(agent, conflictAction: "IGNORE", on: db) }
-            // Migrate legacy Chinese built-in agent presets to the default Build & Plan pair on existing databases.
-            if let buildPreset = AgentProfile.builtInPresets.first(where: { $0.id == AgentProfile.defaultDeveloperID }) {
+            // Migrate legacy Chinese or short (Build/Plan) built-in agent presets to Osaurus names on existing databases.
+            if let builderPreset = AgentProfile.builtInPresets.first(where: { $0.id == AgentProfile.defaultDeveloperID }) {
                 try SQLiteDatabase.execute(
-                    "UPDATE agents SET name = ?, summary = ?, system_prompt = ? WHERE id = ? AND is_built_in = 1 AND name = ?;",
+                    "UPDATE agents SET name = ?, summary = ?, system_prompt = ? WHERE id = ? AND is_built_in = 1 AND name IN (?, ?);",
                     params: [
-                        .text(buildPreset.name),
-                        .text(buildPreset.summary),
-                        .text(buildPreset.systemPrompt),
-                        .text(buildPreset.id.uuidString),
+                        .text(builderPreset.name),
+                        .text(builderPreset.summary),
+                        .text(builderPreset.systemPrompt),
+                        .text(builderPreset.id.uuidString),
                         .text("默认开发助手"),
+                        .text("Build"),
                     ],
                     on: db
                 )
             }
-            if let planPreset = AgentProfile.builtInPresets.first(where: { $0.id == AgentProfile.plannerID }) {
+            if let plannerPreset = AgentProfile.builtInPresets.first(where: { $0.id == AgentProfile.plannerID }) {
                 try SQLiteDatabase.execute(
-                    "UPDATE agents SET name = ?, summary = ?, system_prompt = ? WHERE id = ? AND is_built_in = 1 AND name = ?;",
+                    "UPDATE agents SET name = ?, summary = ?, system_prompt = ? WHERE id = ? AND is_built_in = 1 AND name IN (?, ?);",
                     params: [
-                        .text(planPreset.name),
-                        .text(planPreset.summary),
-                        .text(planPreset.systemPrompt),
-                        .text(planPreset.id.uuidString),
+                        .text(plannerPreset.name),
+                        .text(plannerPreset.summary),
+                        .text(plannerPreset.systemPrompt),
+                        .text(plannerPreset.id.uuidString),
                         .text("日程与规划专家"),
+                        .text("Plan"),
                     ],
                     on: db
                 )
@@ -90,8 +92,57 @@ public actor HarnessStore {
                 ],
                 on: db
             )
+
+            // Migrate legacy tool_settings IDs to unified domain_action IDs while preserving user overrides.
+            let existingTools = try SQLiteDatabase.queryRows("SELECT * FROM tool_settings;", on: db, decode: Self.decodeToolRow)
+            let existingToolsByID = Dictionary(uniqueKeysWithValues: existingTools.map { ($0.toolID, $0) })
+            let defaultsByID = Dictionary(uniqueKeysWithValues: ToolSettingItem.builtInDefaults.map { ($0.toolID, $0) })
+            var migratedToolOverrides: [String: ToolSettingItem] = [:]
+            for (legacyID, canonicalID) in ToolSettingItem.legacyToolIDMap where legacyID != "list_directory" {
+                guard let legacy = existingToolsByID[legacyID],
+                      existingToolsByID[canonicalID] == nil,
+                      var target = defaultsByID[canonicalID] else {
+                    continue
+                }
+                target.isEnabled = legacy.isEnabled
+                for (key, value) in legacy.parameters {
+                    target.parameters[key] = value
+                }
+                migratedToolOverrides[canonicalID] = target
+            }
+            try SQLiteDatabase.execute(
+                """
+                DELETE FROM tool_settings WHERE tool_id IN (
+                    'read_file', 'write_file', 'edit_file', 'list_directory', 'search_text',
+                    'run_shell', 'calendar_list_events', 'calendar_create_event', 'schedule_notification'
+                );
+                """,
+                on: db
+            )
+            for tool in ToolSettingItem.builtInDefaults {
+                try Self.insertTool(migratedToolOverrides[tool.toolID] ?? tool, conflictAction: "IGNORE", on: db)
+            }
+
+            // Migrate legacy tool IDs inside agents.enabled_tool_ids_json for both built-in and custom agents.
+            let existingAgents = try SQLiteDatabase.queryRows("SELECT * FROM agents;", on: db, decode: Self.decodeAgentRow)
+            for agent in existingAgents {
+                let hasLegacyID = agent.enabledToolIDs.contains { ToolSettingItem.legacyToolIDMap[$0] != nil }
+                guard hasLegacyID else { continue }
+                var remapped = Set(agent.enabledToolIDs.map(ToolSettingItem.canonicalToolID))
+                if agent.id == AgentProfile.keeperID && agent.isBuiltIn && remapped.contains("notes_list") {
+                    remapped.insert("notes_search")
+                }
+                try SQLiteDatabase.execute(
+                    "UPDATE agents SET enabled_tool_ids_json = ? WHERE id = ?;",
+                    params: [
+                        .text(try SQLiteDatabase.encodeJSON(Array(remapped).sorted())),
+                        .text(agent.id.uuidString),
+                    ],
+                    on: db
+                )
+            }
+
             for vendor in VendorID.allCases { try Self.insertProvider(ProviderConfig(vendor: vendor), conflictAction: "IGNORE", on: db) }
-            for tool in ToolSettingItem.builtInDefaults { try Self.insertTool(tool, conflictAction: "IGNORE", on: db) }
         }
     }
 

@@ -64,7 +64,7 @@ enum UIPreviewRenderer {
         {
           "projects": {
             "/Users/tietiezhi/Library/Application Support/TietiezhiHarness/scratch-workspaces/1ebc1099-d6c8-465c-9bed-2282ac435e83/scratch-2026-12-27": {
-              "allowedTools": ["read_file", "write_file", "edit_file", "search_text", "run_shell"],
+              "allowedTools": ["file_read", "file_write", "file_edit", "file_search", "shell_run"],
               "hasTrustDialogAccepted": true,
               "hasClaudeMdExternalIncludesApproved": false,
               "grantLeadsTo": "/Users/tietiezhi/projects/tietiezhi",
@@ -147,10 +147,10 @@ enum UIPreviewRenderer {
 
         | 工具 | 用途 | 支持参数 |
         | :--- | :--- | :---: |
-        | `read_file` | 读取文件，可选指定 `start_line` 和 `end_line` | 行范围 |
-        | `write_file` | 写入或覆盖文件，会自动创建父目录 | 自动建目录 |
-        | `edit_file` | 对目标文本片段做精确替换 | 多段替换 |
-        | `search_text` | 在工作区搜索关键字或正则 | Regex |
+        | `file_read` | 读取文件（支持行范围），或传入目录路径列出目录树 | 行范围 / 目录树 |
+        | `file_write` | 写入或覆盖文件，会自动创建父目录 | 自动建目录 |
+        | `file_edit` | 对目标文本片段做精确替换（支持单次或批量 `edits`） | 原子多段替换 |
+        | `file_search` | 在工作区搜索关键字或正则 | Regex |
 
         > 所有文件与终端工具均运行在当前工作区内，零额外弹窗。
 

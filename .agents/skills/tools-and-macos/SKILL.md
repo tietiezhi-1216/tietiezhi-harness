@@ -12,26 +12,25 @@ description: ToolRegistry 无权限拦截执行、精简工作区与 Shell 工�
 
 ## 2. 精简核心工具集（`WorkspaceTools.swift`）
 
-共 6 个工作区/系统工具：
-1. `read_file`：支持 `start_line` / `end_line`，受 `maxReadBytes`（默认 `262144`）限制，自动拒绝二进制文件。
-2. `write_file`：自动创建父目录并原子写入 UTF-8 文本。
-3. `edit_file`：局部精确替换，支持 `replace_all`，未匹配或非唯一匹配时明确报错。
-4. `list_directory`：默认跳过 `.git`、`.build`、`node_modules`、`.worktrees`，支持 `max_depth`（1...6）与 `include_hidden`。
-5. `search_text`：支持关键字大小写不敏感检索或 `is_regex`，受 `maxResults`（默认 100）限制。
-6. `run_shell`：非交互执行 `/bin/zsh -c`。
+统一采用 Osaurus 风格 `domain_action` 命名，共 5 个核心工作区/系统工具（`ToolSettingItem.v1CoreToolIDs`）：
+1. `file_read`：传入文件路径时支持 `start_line` / `end_line`，受 `maxReadBytes`（默认 `262144`）限制并自动拒绝二进制文件；传入目录路径（或留空默认工作区根目录）时列出目录树，默认跳过 `.git`、`.build`、`node_modules`、`.worktrees`，支持 `max_depth`（1...6）与 `include_hidden`。
+2. `file_write`：自动创建父目录并原子写入 UTF-8 文本。
+3. `file_edit`：局部精确替换，支持单次 `old_text`/`new_text` + `replace_all`，以及通过 `edits` 数组原子批量执行多处替换（任一替换失败则整文件不写入）。
+4. `file_search`：支持关键字大小写不敏感检索或 `is_regex`，受 `maxResults`（默认 100）限制。
+5. `shell_run`：非交互执行 `/bin/zsh -c`。
    - **并发与进程组安全**：使用 `posix_spawn` + `POSIX_SPAWN_SETPGROUP` 创建独立进程组，`stdin` 重定向 `/dev/null`，通过 `DispatchSourceRead` + `DispatchSourceProcess` + `DispatchSourceTimer`（超时 `shellTimeoutSeconds`，默认 30s）异步等待退出。超时或任务取消时执行 `killpg(..., SIGKILL)` 清理整组子进程；**禁止**在 Swift 协作线程池调用阻塞的 `Process.waitUntilExit()`。
 
 ## 3. macOS 原生系统与 Osaurus 扩展工具（`MacOSNativeTools.swift`, `OsaurusExtendedTools.swift`）
 
-参考 `osaurus-ai/osaurus`（小恐龙 macOS 原生 Harness），内置 5 个分工明确的预设智能体（`Build`、`Plan`、`Scout`、`Keeper`、`Courier`，各自配置独立 `enabledToolIDs` 子集）与共 **17 个工具**（6 工作区/Shell + 2 网页与研究 + 9 macOS 原生应用）：
+对齐 `osaurus-ai/osaurus`（小恐龙 macOS 原生 Harness）官方命名，内置 5 个分工明确的预设智能体（`Builder`、`Planner`、`Scout`、`Keeper`、`Courier`，各自配置独立 `enabledToolIDs` 子集）与共 **17 个全统一 `domain_action` 工具**（5 核心工作区/Shell + 2 网页与研究 + 10 macOS 原生应用）：
 
-- **Osaurus 网页与原生应用扩展（`OsaurusExtendedTools.swift`，共 6 个工具）**：
+- **Osaurus 网页与原生应用扩展（`OsaurusExtendedTools.swift`，共 7 个工具）**：
   - 网页与研究：`web_fetch`（抓取 HTTP/HTTPS 正文或 JSON）、`web_search`（在线检索并解析标题与来源链接）。
-  - Apple Notes / Mail：`notes_list`、`notes_create`、`mail_list_unread`、`mail_draft`（通过带超时保护的异步 `osascript` 调用，邮件仅创建草稿不自动发送）。
+  - Apple Notes / Mail：`notes_list`、`notes_search`、`notes_create`、`mail_list_unread`、`mail_draft`（通过带超时保护的异步 `osascript` 调用，邮件仅创建草稿不自动发送）。
 - **EventKit / UserNotifications 协议与测试替身（`MacOSNativeTools.swift`，共 5 个工具）**：
-  - `CalendarServiceProtocol`：`EventKitCalendarService`（生产） / `MockCalendarService`（测试）→ `calendar_list_events`、`calendar_create_event`（参数 `defaultCalendarName`）
+  - `CalendarServiceProtocol`：`EventKitCalendarService`（生产） / `MockCalendarService`（测试）→ `calendar_list`、`calendar_create`（参数 `defaultCalendarName`）
   - `ReminderServiceProtocol`：`EventKitReminderService`（生产） / `MockReminderService`（测试）→ `reminders_list`、`reminders_create`（参数 `defaultReminderList`）
-  - `NotificationServiceProtocol`：`UserNotificationService`（生产） / `MockNotificationService`（测试）→ `schedule_notification`
+  - `NotificationServiceProtocol`：`UserNotificationService`（生产） / `MockNotificationService`（测试）→ `notification_schedule`
 - **Swift 6 与 TCC 安全约束**：
   - 非 `Sendable` 的 `EKEventStore`、`EKEvent`、`EKReminder` 严格封装在 `actor` 内，仅对外返回 `Sendable` DTO（`CalendarEventDTO`、`ReminderItemDTO`、`NotificationScheduleResult`）。
   - **延迟 TCC 请求**：应用启动与自动化测试绝不主动请求日历/提醒权限，仅在真实工具被调用或用户点击设置页检测按钮时才向系统申请。

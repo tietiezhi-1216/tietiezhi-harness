@@ -114,7 +114,7 @@ struct PersistenceConcurrencyTests {
         openaiConfig.customModelIDs = ["gpt-custom"]
         try await store.saveProviderConfig(openaiConfig)
 
-        var shellTool = try #require(try await store.listToolSettings().first { $0.toolID == "run_shell" })
+        var shellTool = try #require(try await store.listToolSettings().first { $0.toolID == "shell_run" })
         shellTool.isEnabled = false
         shellTool.parameters["shellTimeoutSeconds"] = "12"
         try await store.saveToolSetting(shellTool)
@@ -136,7 +136,7 @@ struct PersistenceConcurrencyTests {
 
         let tools = try await store.listToolSettings()
         #expect(tools.count == ToolSettingItem.builtInDefaults.count)
-        let reloadedShell = try #require(tools.first { $0.toolID == "run_shell" })
+        let reloadedShell = try #require(tools.first { $0.toolID == "shell_run" })
         #expect(reloadedShell.isEnabled == false)
         #expect(reloadedShell.parameters["shellTimeoutSeconds"] == "12")
     }

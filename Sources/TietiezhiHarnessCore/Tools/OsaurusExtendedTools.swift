@@ -318,6 +318,63 @@ public struct NotesListTool: HarnessTool {
     }
 }
 
+public struct NotesSearchTool: HarnessTool {
+    public let id = "notes_search"
+    public let name = "notes_search"
+    public let description = "按关键字搜索 macOS 备忘录（Notes.app）的标题或正文并返回匹配条目。"
+    public let parametersJSONSchema: [String: JSONValue] = [
+        "type": .string("object"),
+        "properties": .object([
+            "query": .object([
+                "type": .string("string"),
+                "description": .string("搜索关键字。"),
+            ]),
+            "limit": .object([
+                "type": .string("integer"),
+                "description": .string("最多返回条数（默认 15）。"),
+            ]),
+        ]),
+        "required": .array([.string("query")]),
+    ]
+
+    public init() {}
+
+    public func execute(argumentsJSON: String, context: ToolExecutionContext) async -> ToolResult {
+        let start = Date()
+        let args = OsaurusToolSupport.parseArgs(argumentsJSON)
+        guard let query = OsaurusToolSupport.stringArg("query", in: args) else {
+            return ToolResult(output: "需要提供 query 参数。", isError: true, durationMs: OsaurusToolSupport.elapsedMs(since: start))
+        }
+        let limit = min(50, max(1, OsaurusToolSupport.intArg("limit", in: args, default: 15)))
+        let escQuery = OsaurusToolSupport.appleScriptEscape(query)
+        let script = """
+        tell application "Notes"
+            set matched to (every note whose name contains "\(escQuery)" or plaintext contains "\(escQuery)")
+            set n to count of matched
+            if n > \(limit) then set n to \(limit)
+            set outList to {}
+            repeat with i from 1 to n
+                set cur to item i of matched
+                set snippet to plaintext of cur
+                if (length of snippet) > 160 then set snippet to (text 1 thru 160 of snippet) & "..."
+                set end of outList to ((name of cur) & " | " & ((modification date of cur) as string) & " | " & snippet)
+            end repeat
+            set AppleScript's text item delimiters to linefeed
+            return outList as text
+        end tell
+        """
+        let res = await OsaurusToolSupport.runAppleScript(script)
+        if res.exitCode != 0 {
+            return ToolResult(output: res.stderr.isEmpty ? "搜索备忘录失败" : res.stderr, isError: true, durationMs: OsaurusToolSupport.elapsedMs(since: start))
+        }
+        return ToolResult(
+            output: res.stdout.isEmpty ? "未找到包含「\(query)」的备忘录。" : res.stdout,
+            isError: false,
+            durationMs: OsaurusToolSupport.elapsedMs(since: start)
+        )
+    }
+}
+
 public struct NotesCreateTool: HarnessTool {
     public let id = "notes_create"
     public let name = "notes_create"

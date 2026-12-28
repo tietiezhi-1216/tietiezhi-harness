@@ -118,7 +118,7 @@ struct RuntimeAndCompactionTests {
             let hasToolResult = request.messages.contains { $0.role == .tool }
             if !hasToolResult {
                 return .toolCalls([
-                    (id: "call_w1", name: "write_file", argumentsJSON: #"{"path":"notes/hello.txt","content":"Swift 6 OK"}"#),
+                    (id: "call_w1", name: "file_write", argumentsJSON: #"{"path":"notes/hello.txt","content":"Swift 6 OK"}"#),
                 ])
             }
             return .text("Done writing file.", usage: nil) // also exercises local fallback usage estimation
@@ -154,13 +154,13 @@ struct RuntimeAndCompactionTests {
 
         let messages = try await store.listMessages(conversationID: conv.id)
         #expect(messages.map(\.role) == [.user, .assistant, .tool, .assistant])
-        #expect(messages[1].toolCalls.first?.name == "write_file")
+        #expect(messages[1].toolCalls.first?.name == "file_write")
         #expect(messages[2].toolCallID == "call_w1")
-        #expect(messages[2].toolName == "write_file")
+        #expect(messages[2].toolName == "file_write")
 
         try await Task.sleep(nanoseconds: 20_000_000)
         let events = await recorder.all()
-        #expect(events.contains { if case .toolCallStarted(let cid, let call) = $0 { return cid == conv.id && call.name == "write_file" }; return false })
+        #expect(events.contains { if case .toolCallStarted(let cid, let call) = $0 { return cid == conv.id && call.name == "file_write" }; return false })
         #expect(events.contains { if case .toolCallCompleted(let cid, let call) = $0 { return cid == conv.id && !call.isError }; return false })
         #expect(events.contains(.titleUpdated(conversationID: conv.id, title: "写入测试文件")))
     }
@@ -304,14 +304,14 @@ struct RuntimeAndCompactionTests {
             conversationID: conv.id,
             role: .assistant,
             content: "",
-            toolCalls: [ToolCallRecord(id: "call_keep", name: "read_file", argumentsJSON: #"{"path":"a.swift"}"#)]
+            toolCalls: [ToolCallRecord(id: "call_keep", name: "file_read", argumentsJSON: #"{"path":"a.swift"}"#)]
         ))
         let toolResultMsg = try await store.appendMessage(ChatMessage(
             conversationID: conv.id,
             role: .tool,
             content: "Tool result \(padding)",
             toolCallID: "call_keep",
-            toolName: "read_file"
+            toolName: "file_read"
         ))
         _ = try await store.appendMessage(ChatMessage(conversationID: conv.id, role: .assistant, content: "M5 \(padding)"))
         _ = try await store.appendMessage(ChatMessage(conversationID: conv.id, role: .user, content: "M6"))

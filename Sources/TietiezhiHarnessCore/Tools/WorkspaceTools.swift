@@ -67,40 +67,47 @@ enum WorkspaceToolHelper {
     }
 }
 
-// MARK: - read_file
+// MARK: - file_read
 
 public struct ReadFileTool: HarnessTool, Sendable {
-    public let id = "read_file"
-    public let name = "read_file"
-    public let description = "读取指定文件内容，可选 start_line 与 end_line（1-indexed）。"
+    public let id = "file_read"
+    public let name = "file_read"
+    public let description = "读取指定文件内容（可选 start_line/end_line，1-indexed），或传入目录路径（或留空）列出目录树（可选 max_depth/include_hidden）。"
     public let parametersJSONSchema: [String: JSONValue] = [
         "type": .string("object"),
         "properties": .object([
             "path": .object(["type": .string("string")]),
             "start_line": .object(["type": .string("integer")]),
             "end_line": .object(["type": .string("integer")]),
+            "max_depth": .object(["type": .string("integer")]),
+            "include_hidden": .object(["type": .string("boolean")]),
         ]),
-        "required": .array([.string("path")]),
     ]
+    private static let ignoredDirs: Set<String> = [".git", ".build", "node_modules", ".worktrees"]
     public init() {}
 
     public func execute(argumentsJSON: String, context: ToolExecutionContext) async -> ToolResult {
         let start = Date()
-        guard let args = WorkspaceToolHelper.parseArguments(argumentsJSON),
-              let rawPath = WorkspaceToolHelper.stringArg(args, "path"),
-              !rawPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return ToolResult(output: "Invalid arguments: 'path' is required.", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
+        guard let args = WorkspaceToolHelper.parseArguments(argumentsJSON) else {
+            return ToolResult(output: "Invalid JSON arguments.", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
         }
-        let fileURL = WorkspaceToolHelper.resolveURL(path: rawPath, workspacePath: context.workspacePath)
+        let targetURL = WorkspaceToolHelper.resolveURL(path: WorkspaceToolHelper.stringArg(args, "path"), workspacePath: context.workspacePath)
         var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDir), !isDir.boolValue else {
-            return ToolResult(output: "Readable file not found: \(fileURL.path)", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
+        guard FileManager.default.fileExists(atPath: targetURL.path, isDirectory: &isDir) else {
+            return ToolResult(output: "Readable file or directory not found: \(targetURL.path)", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
+        }
+        if isDir.boolValue {
+            let maxDepth = min(6, max(1, WorkspaceToolHelper.intArg(args, "max_depth") ?? 2))
+            let includeHidden = WorkspaceToolHelper.boolArg(args, "include_hidden") ?? false
+            var lines: [String] = []
+            collectEntries(at: targetURL, prefix: "", depth: 1, maxDepth: maxDepth, includeHidden: includeHidden, into: &lines)
+            return ToolResult(output: lines.isEmpty ? "(empty directory)" : lines.joined(separator: "\n"), isError: false, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
         }
         let maxBytes = context.intParameter("maxReadBytes", for: id, default: 262_144, min: 1024)
         do {
-            let (data, truncated) = try WorkspaceToolHelper.readLimitedData(at: fileURL, maxBytes: maxBytes)
+            let (data, truncated) = try WorkspaceToolHelper.readLimitedData(at: targetURL, maxBytes: maxBytes)
             guard let text = WorkspaceToolHelper.decodeUTF8(data, truncated: truncated) else {
-                return ToolResult(output: "Binary or non-UTF8 file cannot be displayed as text: \(fileURL.path)", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
+                return ToolResult(output: "Binary or non-UTF8 file cannot be displayed as text: \(targetURL.path)", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
             }
             let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
             let startLine = max(1, WorkspaceToolHelper.intArg(args, "start_line") ?? 1)
@@ -116,13 +123,28 @@ public struct ReadFileTool: HarnessTool, Sendable {
             return ToolResult(output: "Failed to read file: \(error.localizedDescription)", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
         }
     }
+
+    private func collectEntries(at dirURL: URL, prefix: String, depth: Int, maxDepth: Int, includeHidden: Bool, into lines: inout [String]) {
+        guard let children = try? FileManager.default.contentsOfDirectory(
+            at: dirURL, includingPropertiesForKeys: [.isDirectoryKey], options: includeHidden ? [] : [.skipsHiddenFiles]
+        ) else { return }
+        for child in children.sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }) {
+            let name = child.lastPathComponent
+            if !includeHidden && Self.ignoredDirs.contains(name) { continue }
+            let isChildDir = (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            lines.append("\(prefix)\(name)\(isChildDir ? "/" : "")")
+            if isChildDir && depth < maxDepth && lines.count < 1000 {
+                collectEntries(at: child, prefix: prefix + "  ", depth: depth + 1, maxDepth: maxDepth, includeHidden: includeHidden, into: &lines)
+            }
+        }
+    }
 }
 
-// MARK: - write_file
+// MARK: - file_write
 
 public struct WriteFileTool: HarnessTool, Sendable {
-    public let id = "write_file"
-    public let name = "write_file"
+    public let id = "file_write"
+    public let name = "file_write"
     public let description = "创建或覆盖写入文件，必要时自动创建父目录。"
     public let parametersJSONSchema: [String: JSONValue] = [
         "type": .string("object"),
@@ -150,12 +172,12 @@ public struct WriteFileTool: HarnessTool, Sendable {
     }
 }
 
-// MARK: - edit_file
+// MARK: - file_edit
 
 public struct EditFileTool: HarnessTool, Sendable {
-    public let id = "edit_file"
-    public let name = "edit_file"
-    public let description = "精准替换文件中的目标文本片段。"
+    public let id = "file_edit"
+    public let name = "file_edit"
+    public let description = "精准替换文件中的目标文本片段，支持单次替换或通过 edits 数组一次原子执行多处替换。"
     public let parametersJSONSchema: [String: JSONValue] = [
         "type": .string("object"),
         "properties": .object([
@@ -163,107 +185,98 @@ public struct EditFileTool: HarnessTool, Sendable {
             "old_text": .object(["type": .string("string")]),
             "new_text": .object(["type": .string("string")]),
             "replace_all": .object(["type": .string("boolean")]),
+            "edits": .object([
+                "type": .string("array"),
+                "items": .object([
+                    "type": .string("object"),
+                    "properties": .object([
+                        "old_text": .object(["type": .string("string")]),
+                        "new_text": .object(["type": .string("string")]),
+                        "replace_all": .object(["type": .string("boolean")]),
+                    ]),
+                    "required": .array([.string("old_text"), .string("new_text")]),
+                ]),
+            ]),
         ]),
-        "required": .array([.string("path"), .string("old_text"), .string("new_text")]),
+        "required": .array([.string("path")]),
     ]
     public init() {}
+
+    private struct EditOp {
+        let oldText: String
+        let newText: String
+        let replaceAll: Bool
+    }
 
     public func execute(argumentsJSON: String, context: ToolExecutionContext) async -> ToolResult {
         let start = Date()
         guard let args = WorkspaceToolHelper.parseArguments(argumentsJSON),
               let rawPath = WorkspaceToolHelper.stringArg(args, "path"),
-              let oldText = WorkspaceToolHelper.stringArg(args, "old_text"),
-              let newText = WorkspaceToolHelper.stringArg(args, "new_text"),
-              !oldText.isEmpty else {
-            return ToolResult(output: "Invalid arguments: 'path', non-empty 'old_text', and 'new_text' are required.", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
+              !rawPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return ToolResult(output: "Invalid arguments: 'path' is required.", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
         }
-        let replaceAll = WorkspaceToolHelper.boolArg(args, "replace_all") ?? false
+
+        var ops: [EditOp] = []
+        if let rawEdits = args["edits"] {
+            guard let editArray = rawEdits as? [[String: Any]], !editArray.isEmpty else {
+                return ToolResult(output: "Invalid arguments: 'edits' must be a non-empty array of edit objects.", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
+            }
+            for (idx, item) in editArray.enumerated() {
+                guard let oldText = WorkspaceToolHelper.stringArg(item, "old_text"),
+                      let newText = WorkspaceToolHelper.stringArg(item, "new_text"),
+                      !oldText.isEmpty else {
+                    return ToolResult(output: "Invalid arguments: edit #\(idx + 1) requires non-empty 'old_text' and 'new_text'.", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
+                }
+                ops.append(EditOp(oldText: oldText, newText: newText, replaceAll: WorkspaceToolHelper.boolArg(item, "replace_all") ?? false))
+            }
+        } else {
+            guard let oldText = WorkspaceToolHelper.stringArg(args, "old_text"),
+                  let newText = WorkspaceToolHelper.stringArg(args, "new_text"),
+                  !oldText.isEmpty else {
+                return ToolResult(output: "Invalid arguments: 'path', non-empty 'old_text', and 'new_text' (or non-empty 'edits') are required.", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
+            }
+            ops.append(EditOp(oldText: oldText, newText: newText, replaceAll: WorkspaceToolHelper.boolArg(args, "replace_all") ?? false))
+        }
+
         let fileURL = WorkspaceToolHelper.resolveURL(path: rawPath, workspacePath: context.workspacePath)
         do {
-            let content = try String(contentsOf: fileURL, encoding: .utf8)
-            var occurrences = 0
-            var searchStart = content.startIndex
-            while let range = content.range(of: oldText, range: searchStart..<content.endIndex) {
-                occurrences += 1
-                searchStart = range.upperBound
+            var working = try String(contentsOf: fileURL, encoding: .utf8)
+            var totalReplacements = 0
+            for (idx, op) in ops.enumerated() {
+                let editTag = ops.count > 1 ? " (edit #\(idx + 1))" : ""
+                var occurrences = 0
+                var searchStart = working.startIndex
+                while let range = working.range(of: op.oldText, range: searchStart..<working.endIndex) {
+                    occurrences += 1
+                    searchStart = range.upperBound
+                }
+                if occurrences == 0 {
+                    return ToolResult(output: "Target 'old_text' not found in \(fileURL.path)\(editTag)", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
+                }
+                if !op.replaceAll && occurrences > 1 {
+                    return ToolResult(output: "Found \(occurrences) occurrences of 'old_text' in \(fileURL.path)\(editTag). Set replace_all=true or provide a more specific snippet.", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
+                }
+                if op.replaceAll {
+                    working = working.replacingOccurrences(of: op.oldText, with: op.newText)
+                    totalReplacements += occurrences
+                } else if let range = working.range(of: op.oldText) {
+                    working = working.replacingCharacters(in: range, with: op.newText)
+                    totalReplacements += 1
+                }
             }
-            if occurrences == 0 {
-                return ToolResult(output: "Target 'old_text' not found in \(fileURL.path)", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
-            }
-            if !replaceAll && occurrences > 1 {
-                return ToolResult(output: "Found \(occurrences) occurrences of 'old_text' in \(fileURL.path). Set replace_all=true or provide a more specific snippet.", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
-            }
-            let updated: String
-            if replaceAll {
-                updated = content.replacingOccurrences(of: oldText, with: newText)
-            } else if let range = content.range(of: oldText) {
-                updated = content.replacingCharacters(in: range, with: newText)
-            } else {
-                updated = content
-            }
-            try updated.write(to: fileURL, atomically: true, encoding: .utf8)
-            return ToolResult(output: "Updated \(fileURL.path) (\(replaceAll ? occurrences : 1) replacement(s)).", isError: false, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
+            try working.write(to: fileURL, atomically: true, encoding: .utf8)
+            return ToolResult(output: "Updated \(fileURL.path) (\(totalReplacements) replacement(s)).", isError: false, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
         } catch {
             return ToolResult(output: "Failed to edit file: \(error.localizedDescription)", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
         }
     }
 }
 
-// MARK: - list_directory
-
-public struct ListDirectoryTool: HarnessTool, Sendable {
-    public let id = "list_directory"
-    public let name = "list_directory"
-    public let description = "列出目录内容并支持深度控制。"
-    public let parametersJSONSchema: [String: JSONValue] = [
-        "type": .string("object"),
-        "properties": .object([
-            "path": .object(["type": .string("string")]),
-            "max_depth": .object(["type": .string("integer")]),
-            "include_hidden": .object(["type": .string("boolean")]),
-        ]),
-    ]
-    private static let ignoredDirs: Set<String> = [".git", ".build", "node_modules", ".worktrees"]
-    public init() {}
-
-    public func execute(argumentsJSON: String, context: ToolExecutionContext) async -> ToolResult {
-        let start = Date()
-        guard let args = WorkspaceToolHelper.parseArguments(argumentsJSON) else {
-            return ToolResult(output: "Invalid JSON arguments.", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
-        }
-        let targetURL = WorkspaceToolHelper.resolveURL(path: WorkspaceToolHelper.stringArg(args, "path"), workspacePath: context.workspacePath)
-        let maxDepth = min(6, max(1, WorkspaceToolHelper.intArg(args, "max_depth") ?? 2))
-        let includeHidden = WorkspaceToolHelper.boolArg(args, "include_hidden") ?? false
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: targetURL.path, isDirectory: &isDir), isDir.boolValue else {
-            return ToolResult(output: "Directory not found: \(targetURL.path)", isError: true, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
-        }
-        var lines: [String] = []
-        collectEntries(at: targetURL, prefix: "", depth: 1, maxDepth: maxDepth, includeHidden: includeHidden, into: &lines)
-        return ToolResult(output: lines.isEmpty ? "(empty directory)" : lines.joined(separator: "\n"), isError: false, durationMs: WorkspaceToolHelper.elapsedMs(since: start))
-    }
-
-    private func collectEntries(at dirURL: URL, prefix: String, depth: Int, maxDepth: Int, includeHidden: Bool, into lines: inout [String]) {
-        guard let children = try? FileManager.default.contentsOfDirectory(
-            at: dirURL, includingPropertiesForKeys: [.isDirectoryKey], options: includeHidden ? [] : [.skipsHiddenFiles]
-        ) else { return }
-        for child in children.sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }) {
-            let name = child.lastPathComponent
-            if !includeHidden && Self.ignoredDirs.contains(name) { continue }
-            let isChildDir = (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            lines.append("\(prefix)\(name)\(isChildDir ? "/" : "")")
-            if isChildDir && depth < maxDepth && lines.count < 1000 {
-                collectEntries(at: child, prefix: prefix + "  ", depth: depth + 1, maxDepth: maxDepth, includeHidden: includeHidden, into: &lines)
-            }
-        }
-    }
-}
-
-// MARK: - search_text
+// MARK: - file_search
 
 public struct SearchTextTool: HarnessTool, Sendable {
-    public let id = "search_text"
-    public let name = "search_text"
+    public let id = "file_search"
+    public let name = "file_search"
     public let description = "在工作区文件内搜索关键字或正则表达式。"
     public let parametersJSONSchema: [String: JSONValue] = [
         "type": .string("object"),
@@ -340,11 +353,11 @@ public struct SearchTextTool: HarnessTool, Sendable {
     }
 }
 
-// MARK: - run_shell
+// MARK: - shell_run
 
 public struct RunShellTool: HarnessTool, Sendable {
-    public let id = "run_shell"
-    public let name = "run_shell"
+    public let id = "shell_run"
+    public let name = "shell_run"
     public let description = "在工作区目录内非交互执行 zsh 命令并限制超时与输出大小。"
     public let parametersJSONSchema: [String: JSONValue] = [
         "type": .string("object"),
