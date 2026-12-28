@@ -109,9 +109,16 @@ public struct BrowserView: View {
                     .buttonStyle(HarnessGhostButtonStyle())
                     .help("将当前网页标题、URL 与选中文本发送到对话输入框")
                 }
+
+                Rectangle()
+                    .fill(HarnessTheme.hairlineBorder)
+                    .frame(width: 1, height: 14)
+                    .padding(.horizontal, 4)
+
+                WorkspaceTopActionButtons(viewModel: viewModel)
             }
             .padding(.leading, 10)
-            .padding(.trailing, 158)
+            .padding(.trailing, 12)
             .frame(height: 52, alignment: .center)
 
             if hasActiveURL && viewModel.browserIsLoading {

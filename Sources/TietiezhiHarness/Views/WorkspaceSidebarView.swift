@@ -20,6 +20,7 @@ private final class SidebarUIState: ObservableObject {
 /// - Clean full-width bottom Settings row (zero green dot / CLI status clutter, zero divider line).
 public struct WorkspaceSidebarView: View {
     @Bindable var viewModel: AppViewModel
+    let isFullScreen: Bool
     let onOpenSettings: (SettingsTab) -> Void
     let onRequestRename: (Conversation) -> Void
     let onRequestRenameProject: (SidebarProject) -> Void
@@ -32,6 +33,7 @@ public struct WorkspaceSidebarView: View {
 
     public init(
         viewModel: AppViewModel,
+        isFullScreen: Bool = false,
         onOpenSettings: @escaping (SettingsTab) -> Void,
         onRequestRename: @escaping (Conversation) -> Void,
         onRequestRenameProject: @escaping (SidebarProject) -> Void = { _ in },
@@ -39,6 +41,7 @@ public struct WorkspaceSidebarView: View {
         onToggleSidebar: @escaping () -> Void = {}
     ) {
         self.viewModel = viewModel
+        self.isFullScreen = isFullScreen
         self.onOpenSettings = onOpenSettings
         self.onRequestRename = onRequestRename
         self.onRequestRenameProject = onRequestRenameProject
@@ -50,7 +53,7 @@ public struct WorkspaceSidebarView: View {
         VStack(spacing: 0) {
             // 0. Top 52pt titlebar row (clears traffic lights on left; houses [🔍  ◫] on right)
             HStack(spacing: 4) {
-                Spacer(minLength: 78)
+                Spacer(minLength: isFullScreen ? 12 : 78)
 
                 Button {
                     viewModel.isSearchPopoverPresented.toggle()

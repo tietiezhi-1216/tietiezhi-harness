@@ -115,6 +115,20 @@ enum UIPreviewRenderer {
             to: dir.appendingPathComponent("03-collapsed-sidebar-dark.png")
         )
 
+        // 2c. Full-Screen Unified 52pt Header Verification (Zero NSToolbarFullScreenWindow grey strip!)
+        viewModel.openFileTabs = [sampleTab]
+        viewModel.selectedFileTabID = sampleTab.id
+        viewModel.rightInspectorMode = .files
+        await render(
+            MainWorkspaceView(viewModel: viewModel, initialIsFullScreen: true),
+            size: NSSize(width: 1440, height: 860),
+            appearance: .darkAqua,
+            captureWindowFrame: false,
+            simulateFullScreen: true,
+            to: dir.appendingPathComponent("04-fullscreen-dark.png")
+        )
+        viewModel.rightInspectorMode = nil
+
         // 3. Settings Modal — 常规 (Unified SettingsPageTemplate)
         viewModel.selectedSettingsTab = .general
         await render(
@@ -161,6 +175,7 @@ enum UIPreviewRenderer {
         size: NSSize,
         appearance name: NSAppearance.Name,
         captureWindowFrame: Bool,
+        simulateFullScreen: Bool = false,
         settleSeconds: TimeInterval = 0.4,
         to url: URL
     ) async {
@@ -178,17 +193,22 @@ enum UIPreviewRenderer {
         host.appearance = appearance
         host.frame = NSRect(origin: .zero, size: size)
 
+        let styleMask: NSWindow.StyleMask = simulateFullScreen
+            ? [.borderless]
+            : [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            styleMask: styleMask,
             backing: .buffered,
             defer: false
         )
         window.appearance = appearance
         window.title = "Tietiezhi Harness"
-        window.toolbarStyle = .unified
-        window.titlebarAppearsTransparent = true
-        window.titlebarSeparatorStyle = .none
+        if !simulateFullScreen {
+            window.toolbarStyle = .unified
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+        }
         window.contentView = host
         window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
         window.orderFront(nil)

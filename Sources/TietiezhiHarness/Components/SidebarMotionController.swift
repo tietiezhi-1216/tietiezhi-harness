@@ -256,6 +256,49 @@ final class RightPanelResizeHandleNSView: NSView {
     }
 }
 
+/// Transparent horizontal drag handle for resizing the bottom terminal drawer without AppKit `VSplitView`.
+struct TerminalResizeHandle: NSViewRepresentable {
+    let currentHeight: @MainActor () -> CGFloat
+    let onUpdateHeight: @MainActor (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> TerminalResizeHandleNSView {
+        let view = TerminalResizeHandleNSView()
+        view.currentHeight = currentHeight
+        view.onUpdateHeight = onUpdateHeight
+        return view
+    }
+
+    func updateNSView(_ nsView: TerminalResizeHandleNSView, context: Context) {
+        nsView.currentHeight = currentHeight
+        nsView.onUpdateHeight = onUpdateHeight
+    }
+}
+
+final class TerminalResizeHandleNSView: NSView {
+    var currentHeight: (@MainActor () -> CGFloat)?
+    var onUpdateHeight: (@MainActor (CGFloat) -> Void)?
+    private var dragStartWindowY: CGFloat = 0
+    private var dragStartHeight: CGFloat = 240
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .resizeUpDown)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        dragStartWindowY = event.locationInWindow.y
+        dragStartHeight = currentHeight?() ?? 240
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let delta = event.locationInWindow.y - dragStartWindowY
+        onUpdateHeight?(dragStartHeight + delta)
+    }
+}
+
 /// Native macOS 26 behind-window sidebar vibrancy matching authentic Tahoe translucency.
 struct SidebarMaterialBackground: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {

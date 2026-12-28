@@ -89,10 +89,17 @@ public struct RightWorkspacePanelView: View {
                     }
                     .buttonStyle(HarnessGhostButtonStyle())
                     .help(panelState.isFileTreeVisibleWhenEditing ? "隐藏右侧目录树" : "显示右侧目录树")
+
+                    Rectangle()
+                        .fill(HarnessTheme.hairlineBorder)
+                        .frame(width: 1, height: 14)
+                        .padding(.horizontal, 2)
                 }
+
+                WorkspaceTopActionButtons(viewModel: viewModel)
             }
             .padding(.leading, 12)
-            .padding(.trailing, 158)
+            .padding(.trailing, 12)
             .frame(height: 52, alignment: .center)
             .background(HarnessTheme.canvasBackground)
 

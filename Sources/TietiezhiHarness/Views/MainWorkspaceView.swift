@@ -11,20 +11,34 @@ private final class WorkspaceDialogState: ObservableObject {
     @Published var isCreateProjectSheetPresented = false
     @Published var rightTreeWidth: CGFloat = 280
     @Published var rightWideWidth: CGFloat = 480
+    @Published var terminalHeight: CGFloat = 240
+    @Published var isFullScreen = false
+    @Published var isRestoreButtonHovered = false
+
+    init(initiallyFullScreen: Bool = false) {
+        self.isFullScreen = initiallyFullScreen
+    }
 }
 
-/// Native macOS 26/27 root window using `NavigationSplitView` + `.toolbar` + `.inspector`.
-/// Zero custom titlebar/drag hacks, authentic Tahoe Liquid Glass sidebar & traffic lights,
-/// right-side project directory tree & file editor, and aligned native toolbar actions.
+/// Native macOS 26/27 root window with unified 52pt single-row titlebar across both windowed
+/// and full-screen modes (detaching the empty `NSToolbar` on full-screen so macOS never inserts
+/// an empty `NSToolbarFullScreenWindow` strip over the workspace header).
 public struct MainWorkspaceView: View {
     @Bindable var viewModel: AppViewModel
     @Environment(\.colorScheme) private var colorScheme
 
-    @StateObject private var dialogState = WorkspaceDialogState()
+    @StateObject private var dialogState: WorkspaceDialogState
     @StateObject private var sidebarMotion: SidebarMotionController
+    private let forceFullScreenLayout: Bool
 
-    public init(viewModel: AppViewModel, initialSidebarCollapsed: Bool = false) {
+    public init(
+        viewModel: AppViewModel,
+        initialSidebarCollapsed: Bool = false,
+        initialIsFullScreen: Bool = false
+    ) {
         self.viewModel = viewModel
+        self.forceFullScreenLayout = initialIsFullScreen
+        _dialogState = StateObject(wrappedValue: WorkspaceDialogState(initiallyFullScreen: initialIsFullScreen))
         _sidebarMotion = StateObject(wrappedValue: SidebarMotionController(initiallyCollapsed: initialSidebarCollapsed))
     }
 
@@ -104,6 +118,7 @@ public struct MainWorkspaceView: View {
                 if m.hasSidebar {
                     WorkspaceSidebarView(
                         viewModel: viewModel,
+                        isFullScreen: dialogState.isFullScreen,
                         onOpenSettings: { tab in
                             viewModel.openSettings(tab)
                         },
@@ -127,47 +142,54 @@ public struct MainWorkspaceView: View {
                     .frame(width: m.sidebarW, alignment: .trailing)
                     .clipped()
                     .background(SidebarMaterialBackground())
-                    .ignoresSafeArea(.container, edges: .top)
                     .environment(\.colorScheme, colorScheme)
 
                     Rectangle()
                         .fill(HarnessTheme.hairlineBorder)
                         .frame(width: 1)
-                        .ignoresSafeArea(.container, edges: .top)
                         .overlay {
                             if !sidebarMotion.isCollapsed {
                                 SidebarResizeHandle(motion: sidebarMotion, maxAllowedWidth: m.maxAllowedSidebarW)
                                     .frame(width: 9)
-                                    .ignoresSafeArea(.container, edges: .top)
                             }
                         }
                         .zIndex(10)
                 }
 
-                VSplitView {
+                VStack(spacing: 0) {
+                    centerTitlebarHeader(hasRightPanel: m.hasRight)
+                        .frame(height: 52, alignment: .center)
+                        .zIndex(2)
+
                     primaryStage
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     if viewModel.isTerminalDrawerVisible {
+                        let maxTerminalH = max(180, min(440, rootGeo.size.height - 260))
+                        let clampedTerminalH = max(160, min(maxTerminalH, dialogState.terminalHeight))
                         TerminalDrawerView(viewModel: viewModel)
-                            .frame(minHeight: 180, idealHeight: 240, maxHeight: 420)
+                            .frame(height: clampedTerminalH)
+                            .overlay(alignment: .top) {
+                                TerminalResizeHandle(
+                                    currentHeight: { clampedTerminalH },
+                                    onUpdateHeight: { newHeight in
+                                        dialogState.terminalHeight = max(160, min(maxTerminalH, newHeight))
+                                    }
+                                )
+                                .frame(height: 8)
+                                .offset(y: -4)
+                            }
                     }
                 }
                 .frame(width: m.centerW)
                 .frame(maxHeight: .infinity)
+                .background(HarnessTheme.canvasBackground)
                 .clipped()
-                .background(HarnessTheme.canvasBackground.ignoresSafeArea(.container, edges: .top))
-                .overlay(alignment: .topLeading) {
-                    detailTitlebarHeader
-                        .frame(height: 52, alignment: .center)
-                        .ignoresSafeArea(.container, edges: .top)
-                }
 
                 if m.hasRight {
                     Rectangle()
                         .fill(HarnessTheme.hairlineBorder)
                         .frame(width: 1)
-                        .ignoresSafeArea(.container, edges: .top)
                         .overlay {
                             RightPanelResizeHandle(
                                 currentWidth: { m.rightW },
@@ -181,7 +203,6 @@ public struct MainWorkspaceView: View {
                                 }
                             )
                             .frame(width: 9)
-                            .ignoresSafeArea(.container, edges: .top)
                         }
                         .zIndex(10)
 
@@ -189,64 +210,20 @@ public struct MainWorkspaceView: View {
                         .frame(width: m.rightW)
                         .frame(maxHeight: .infinity)
                         .clipped()
-                        .ignoresSafeArea(.container, edges: .top)
                         .environment(\.colorScheme, colorScheme)
                 }
             }
             .frame(width: m.totalWidth, height: rootGeo.size.height, alignment: .leading)
         }
+        .ignoresSafeArea(.container, edges: .top)
         .coordinateSpace(name: "workspace-root")
         .navigationTitle("")
-        .toolbar(removing: .title)
-        .toolbar {
-            if sidebarMotion.isCollapsed {
-                ToolbarItem(placement: .navigation) {
-                    Button {
-                        sidebarMotion.setCollapsed(false)
-                    } label: {
-                        Label("显示边栏", systemImage: "sidebar.leading")
-                    }
-                    .help("显示边栏")
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
-
-            ToolbarSpacer(.flexible)
-
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    Task { await viewModel.createNewConversation() }
-                } label: {
-                    Label("新建对话", systemImage: "square.and.pencil")
-                }
-                .help("新建对话 (⌘N)")
-
-                Button {
-                    viewModel.toggleRightInspector(.files)
-                } label: {
-                    Label("项目文件", systemImage: "sidebar.right")
-                }
-                .help("展开/收起右侧项目目录树与编辑器 (⌘E)")
-
-                Button {
-                    viewModel.toggleRightInspector(.browser)
-                } label: {
-                    Label("内置浏览器", systemImage: "globe")
-                }
-                .help("内置浏览器 (⌘B)")
-
-                Button {
-                    viewModel.toggleTerminalDrawer()
-                } label: {
-                    Label("终端", systemImage: "terminal")
-                }
-                .help("显示/隐藏交互式终端 (⌘J)")
-            }
-            .sharedBackgroundVisibility(.hidden)
-        }
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .containerBackground(HarnessTheme.canvasBackground, for: .window)
-        .background(SeamlessTitlebarBridge())
+        .background(
+            SeamlessTitlebarBridge(forceFullScreenLayout: forceFullScreenLayout) { isFS in
+                dialogState.isFullScreen = isFS
+            }
+        )
         .onDisappear { sidebarMotion.stopAllTimers() }
         .overlay {
             if viewModel.isSettingsPresented {
@@ -337,20 +314,51 @@ public struct MainWorkspaceView: View {
         }
     }
 
-    private var detailTitlebarHeader: some View {
+    private func centerTitlebarHeader(hasRightPanel: Bool) -> some View {
         let reveal = sidebarMotion.collapsedRevealProgress
-        return VStack(alignment: .leading, spacing: 1) {
-            Text(detailTitle)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-            Text(workspaceBasename)
-                .font(.system(size: 11, weight: .regular))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+        let leadingClearance: CGFloat = dialogState.isFullScreen ? 16 : (16 + 68 * reveal)
+
+        return HStack(spacing: 10) {
+            if reveal > 0.02 {
+                Button {
+                    sidebarMotion.setCollapsed(false)
+                } label: {
+                    Image(systemName: "sidebar.leading")
+                        .font(.system(size: 14.5, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(dialogState.isRestoreButtonHovered ? HarnessTheme.hoverRowFill : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in dialogState.isRestoreButtonHovered = hovering }
+                .opacity(Double(reveal))
+                .allowsHitTesting(sidebarMotion.isCollapsed)
+                .help("显示边栏")
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(detailTitle)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(workspaceBasename)
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            if !hasRightPanel {
+                WorkspaceTopActionButtons(viewModel: viewModel)
+            }
         }
-        .padding(.leading, 16 + 126 * reveal)
-        .allowsHitTesting(false)
+        .padding(.leading, leadingClearance)
+        .padding(.trailing, 12)
     }
 
     @ViewBuilder
@@ -435,32 +443,211 @@ struct ConversationSearchPopover: View {
     }
 }
 
-/// Configures native macOS 26 window titlebar transparency without modifying `styleMask`
-/// or traffic-light placement — eliminating the shaded top strip, 1px hairline, and hover darkening.
+/// Uniform borderless top-right workspace action icons (`[📝  ◫  🌐  >_]`), styled identically
+/// to the left sidebar's `[🔍  ◫]` buttons and rendered inside the unified 52pt top header row
+/// so windowed mode and macOS full-screen mode behave identically.
+struct WorkspaceTopActionButtons: View {
+    @Bindable var viewModel: AppViewModel
+    @StateObject private var hoveredID = LocalState<String?>(nil)
+
+    var body: some View {
+        HStack(spacing: 4) {
+            actionButton(
+                id: "new-chat",
+                symbol: "square.and.pencil",
+                isActive: false,
+                help: "新建对话 (⌘N)"
+            ) {
+                Task { await viewModel.createNewConversation() }
+            }
+
+            actionButton(
+                id: "files",
+                symbol: "sidebar.right",
+                isActive: viewModel.rightInspectorMode == .files,
+                help: "展开/收起右侧项目目录树与编辑器 (⌘E)"
+            ) {
+                viewModel.toggleRightInspector(.files)
+            }
+
+            actionButton(
+                id: "browser",
+                symbol: "globe",
+                isActive: viewModel.rightInspectorMode == .browser,
+                help: "内置浏览器 (⌘B)"
+            ) {
+                viewModel.toggleRightInspector(.browser)
+            }
+
+            actionButton(
+                id: "terminal",
+                symbol: "terminal",
+                isActive: viewModel.isTerminalDrawerVisible,
+                help: "显示/隐藏交互式终端 (⌘J)"
+            ) {
+                viewModel.toggleTerminalDrawer()
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func actionButton(
+        id: String,
+        symbol: String,
+        isActive: Bool,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14.5, weight: .regular))
+                .foregroundStyle(isActive ? .primary : .secondary)
+                .frame(width: 28, height: 28)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(
+                            hoveredID.value == id
+                                ? HarnessTheme.hoverRowFill
+                                : (isActive ? HarnessTheme.selectedRowFill.opacity(0.65) : Color.clear)
+                        )
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in hoveredID.value = hovering ? id : nil }
+        .help(help)
+    }
+}
+
+/// Configures native macOS 26 window titlebar transparency and full-screen transitions:
+/// - Windowed mode: keeps a zero-item unified `NSToolbar` so macOS 26 renders the authentic 52pt
+///   titlebar & traffic-light positioning while passing all clicks cleanly to our SwiftUI header bar.
+/// - Full-screen mode: detaches `window.toolbar` on `willEnterFullScreenNotification` so AppKit
+///   never inserts a separate grey `NSToolbarFullScreenWindow` strip over the top of the workspace.
 struct SeamlessTitlebarBridge: NSViewRepresentable {
+    let forceFullScreenLayout: Bool
+    let onFullScreenChange: @MainActor (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onFullScreenChange: onFullScreenChange)
+    }
+
     func makeNSView(context: Context) -> NSView {
         let view = NSView(frame: .zero)
+        let coordinator = context.coordinator
+        let forceFS = forceFullScreenLayout
         DispatchQueue.main.async { [weak view] in
-            Self.configure(view?.window)
+            coordinator.attach(to: view?.window, forceFullScreenLayout: forceFS)
         }
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        Self.configure(nsView.window)
+        context.coordinator.onFullScreenChange = onFullScreenChange
+        context.coordinator.attach(to: nsView.window, forceFullScreenLayout: forceFullScreenLayout)
     }
 
     @MainActor
-    private static func configure(_ window: NSWindow?) {
-        guard let window else { return }
-        if window.titleVisibility != .hidden {
-            window.titleVisibility = .hidden
+    final class Coordinator: NSObject {
+        var onFullScreenChange: @MainActor (Bool) -> Void
+        private weak var observedWindow: NSWindow?
+        nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+
+        init(onFullScreenChange: @escaping @MainActor (Bool) -> Void) {
+            self.onFullScreenChange = onFullScreenChange
         }
-        if !window.titlebarAppearsTransparent {
-            window.titlebarAppearsTransparent = true
+
+        deinit {
+            for token in observers {
+                NotificationCenter.default.removeObserver(token)
+            }
         }
-        if window.titlebarSeparatorStyle != .none {
-            window.titlebarSeparatorStyle = .none
+
+        func attach(to window: NSWindow?, forceFullScreenLayout: Bool) {
+            guard let window else { return }
+
+            if observedWindow !== window {
+                for token in observers {
+                    NotificationCenter.default.removeObserver(token)
+                }
+                observers.removeAll()
+                observedWindow = window
+
+                let center = NotificationCenter.default
+                observers.append(center.addObserver(
+                    forName: NSWindow.willEnterFullScreenNotification,
+                    object: window,
+                    queue: .main
+                ) { [weak self, weak window] _ in
+                    MainActor.assumeIsolated {
+                        guard let window else { return }
+                        window.toolbar = nil
+                        self?.onFullScreenChange(true)
+                    }
+                })
+                observers.append(center.addObserver(
+                    forName: NSWindow.didEnterFullScreenNotification,
+                    object: window,
+                    queue: .main
+                ) { [weak self, weak window] _ in
+                    MainActor.assumeIsolated {
+                        guard let window else { return }
+                        window.toolbar = nil
+                        self?.onFullScreenChange(true)
+                    }
+                })
+                observers.append(center.addObserver(
+                    forName: NSWindow.willExitFullScreenNotification,
+                    object: window,
+                    queue: .main
+                ) { [weak self, weak window] _ in
+                    MainActor.assumeIsolated {
+                        guard let window else { return }
+                        Self.applyWindowedTitlebar(to: window)
+                        self?.onFullScreenChange(false)
+                    }
+                })
+                observers.append(center.addObserver(
+                    forName: NSWindow.didExitFullScreenNotification,
+                    object: window,
+                    queue: .main
+                ) { [weak self, weak window] _ in
+                    MainActor.assumeIsolated {
+                        guard let window else { return }
+                        Self.applyWindowedTitlebar(to: window)
+                        self?.onFullScreenChange(false)
+                    }
+                })
+            }
+
+            let isCurrentlyFullScreen = forceFullScreenLayout || window.styleMask.contains(.fullScreen)
+            if isCurrentlyFullScreen {
+                if window.toolbar != nil {
+                    window.toolbar = nil
+                }
+            } else {
+                Self.applyWindowedTitlebar(to: window)
+            }
+        }
+
+        private static func applyWindowedTitlebar(to window: NSWindow) {
+            if window.titleVisibility != .hidden {
+                window.titleVisibility = .hidden
+            }
+            if !window.titlebarAppearsTransparent {
+                window.titlebarAppearsTransparent = true
+            }
+            if window.titlebarSeparatorStyle != .none {
+                window.titlebarSeparatorStyle = .none
+            }
+            if window.toolbarStyle != .unified {
+                window.toolbarStyle = .unified
+            }
+            if window.toolbar == nil {
+                let emptyToolbar = NSToolbar(identifier: NSToolbar.Identifier("TietiezhiUnifiedTitlebar"))
+                emptyToolbar.displayMode = .iconOnly
+                window.toolbar = emptyToolbar
+            }
         }
     }
 }

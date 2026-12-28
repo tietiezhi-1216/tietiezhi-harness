@@ -153,7 +153,7 @@ public struct ChatView: View {
             }
             .offset(x: inertia.contentOffset)
             .clipped()
-            .background(HarnessTheme.canvasBackground)
+            .background(HarnessTheme.canvasBackground, ignoresSafeAreaEdges: [])
         } else {
             VStack(spacing: 14) {
                 AppMascotView(size: 60)
@@ -167,7 +167,7 @@ public struct ChatView: View {
             .offset(x: inertia.contentOffset)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-            .background(HarnessTheme.canvasBackground)
+            .background(HarnessTheme.canvasBackground, ignoresSafeAreaEdges: [])
         }
         }
         .onGeometryChange(for: CGFloat.self) { proxy in
