@@ -49,6 +49,14 @@ public struct WorkspaceSidebarView: View {
         self.onToggleSidebar = onToggleSidebar
     }
 
+    private var shouldShowStandaloneSection: Bool {
+        viewModel.showStandaloneConversationsSection && (
+            !viewModel.standaloneConversations.isEmpty
+                || viewModel.isActiveConversationStandalone
+                || dragCoordinator.draggingConversationID != nil
+        )
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             // 0. Top 52pt clearance for the unified titlebar row hosted in `UnifiedWorkspaceTitlebarRow`.
@@ -84,7 +92,7 @@ public struct WorkspaceSidebarView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     projectsSection
 
-                    if viewModel.showStandaloneConversationsSection {
+                    if shouldShowStandaloneSection {
                         standaloneSection
                     }
                 }
@@ -205,16 +213,33 @@ public struct WorkspaceSidebarView: View {
             }
 
             if !viewModel.isProjectsSectionCollapsed {
-                ForEach(viewModel.displayedSidebarProjects) { project in
-                    SidebarProjectRowView(
-                        viewModel: viewModel,
-                        project: project,
-                        hoveredRowID: $ui.hoveredRowID,
-                        dragCoordinator: dragCoordinator,
-                        onOpenSettings: onOpenSettings,
-                        onRequestRenameConversation: onRequestRename,
-                        onRequestRenameProject: onRequestRenameProject
-                    )
+                if viewModel.displayedSidebarProjects.isEmpty
+                    && viewModel.projectFilter == .withConversations
+                    && !viewModel.sidebarProjects.isEmpty {
+                    Button {
+                        viewModel.setProjectFilter(.all)
+                    } label: {
+                        Text("已隐藏 \(viewModel.sidebarProjects.count) 个无对话项目 · 显示全部")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    ForEach(viewModel.displayedSidebarProjects) { project in
+                        SidebarProjectRowView(
+                            viewModel: viewModel,
+                            project: project,
+                            hoveredRowID: $ui.hoveredRowID,
+                            dragCoordinator: dragCoordinator,
+                            onOpenSettings: onOpenSettings,
+                            onRequestRenameConversation: onRequestRename,
+                            onRequestRenameProject: onRequestRenameProject
+                        )
+                    }
                 }
             }
         }
@@ -397,6 +422,17 @@ public struct WorkspaceSidebarView: View {
         menu.addItem(collapseAll)
 
         menu.addItem(.separator())
+        let newStandalone = NSMenuItem(
+            title: "新建独立对话",
+            action: #selector(MenuActionDispatcher.invoke(_:)),
+            keyEquivalent: ""
+        )
+        newStandalone.target = dispatcher
+        newStandalone.representedObject = MenuClosureAction {
+            Task { await viewModel.createStandaloneConversation() }
+        }
+        menu.addItem(newStandalone)
+
         let toggleStandalone = NSMenuItem(
             title: "显示独立「对话」分区",
             action: #selector(MenuActionDispatcher.invoke(_:)),

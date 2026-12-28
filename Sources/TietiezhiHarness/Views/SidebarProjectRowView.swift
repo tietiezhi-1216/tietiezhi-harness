@@ -128,8 +128,12 @@ struct SidebarProjectRowView: View {
     private var projectHeaderRow: some View {
         HStack(spacing: 6) {
             Button {
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    viewModel.toggleProjectCollapsed(project.id)
+                if projectConversations.isEmpty {
+                    viewModel.openDraftConversation(inProjectID: project.id, switchToChat: true)
+                } else {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        viewModel.toggleProjectCollapsed(project.id)
+                    }
                 }
             } label: {
                 HStack(spacing: 8) {
@@ -300,7 +304,7 @@ struct SidebarProjectRowView: View {
     private var projectLeadingIcon: some View {
         switch viewModel.projectDisplayStyle {
         case .antigravityFolder:
-            AnimatedFolderIcon(isOpen: !project.isCollapsed, size: 14.5)
+            AnimatedFolderIcon(isOpen: !project.isCollapsed && !projectConversations.isEmpty, size: 14.5)
                 .foregroundStyle(isActiveProject ? .primary : .secondary)
 
         case .openCodeLogo:

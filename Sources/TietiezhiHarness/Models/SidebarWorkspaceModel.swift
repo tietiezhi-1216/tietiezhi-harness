@@ -116,7 +116,7 @@ public enum SidebarProjectFilter: String, Codable, CaseIterable, Sendable {
     public var displayName: String {
         switch self {
         case .all: return "全部项目"
-        case .withConversations: return "仅显示有对话"
+        case .withConversations: return "隐藏无对话项目"
         }
     }
 }
