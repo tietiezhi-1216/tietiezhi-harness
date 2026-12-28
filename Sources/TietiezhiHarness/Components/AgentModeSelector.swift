@@ -1,23 +1,17 @@
+import AppKit
+import QuartzCore
 import SwiftUI
 import TietiezhiHarnessCore
 
-@MainActor
-private final class AgentSelectorPopoverState: ObservableObject {
-    @Published var isPresented = false
-    @Published var isTriggerHovered = false
-    @Published var hoveredAgentID: UUID?
-    @Published var isManageHovered = false
-}
-
-/// Borderless native SwiftUI popover Agent selector (`Tietiezhi` default + `Builder` / `Planner` / `Scout` / `Keeper` / `Courier` + custom user agents).
-/// Uses background-fill selection with a left-to-right sweep-light shimmer on the active agent, with no checkmarks or divider lines.
+/// Compact native macOS 27 Liquid Glass in-composer Agent selector (`Tietiezhi` default + `Builder` / `Planner` / `Scout` / `Keeper` / `Courier` + custom user agents).
+/// Uses native `NSMenu` Liquid Glass chrome with `showsStateColumn = false` (no checkmarks, no dividers),
+/// translucent background selection, and a 120Hz Core Animation left-to-right sweep-light shimmer on the active agent.
 public struct AgentModeSelector: View {
     public let viewModel: AppViewModel
     public let conversation: Conversation
     public let onOpenSettings: (SettingsTab) -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-    @StateObject private var state = AgentSelectorPopoverState()
+    @StateObject private var anchor = NativeMenuAnchorBox()
 
     public init(
         viewModel: AppViewModel,
@@ -38,7 +32,7 @@ public struct AgentModeSelector: View {
 
     public var body: some View {
         Button {
-            state.isPresented.toggle()
+            presentMenu()
         } label: {
             HStack(spacing: 5) {
                 AgentAvatarView(agent: activeAgent, size: 18)
@@ -51,240 +45,454 @@ public struct AgentModeSelector: View {
                 Image(systemName: "chevron.up")
                     .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(.tertiary)
-                    .rotationEffect(.degrees(state.isPresented ? 180 : 0))
-                    .animation(.easeInOut(duration: 0.16), value: state.isPresented)
             }
             .padding(.horizontal, 7)
             .padding(.vertical, 4.5)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(
-                        state.isPresented
-                            ? HarnessTheme.selectedRowFill
-                            : (state.isTriggerHovered ? HarnessTheme.hoverRowFill : Color.clear)
-                    )
+                    .fill(anchor.isHovered ? HarnessTheme.hoverRowFill : Color.clear)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-        .onHover { hovering in state.isTriggerHovered = hovering }
-        .onChange(of: state.isPresented) { _, presented in
-            if !presented {
-                state.hoveredAgentID = nil
-                state.isManageHovered = false
-            }
-        }
+        .onHover { hovering in anchor.isHovered = hovering }
+        .background(NativeMenuAnchorView(box: anchor))
         .help("切换智能体（对话进行中亦可随时切换）")
-        .popover(isPresented: $state.isPresented, arrowEdge: .top) {
-            popoverContent
-        }
     }
 
-    private var popoverContent: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Text("智能体")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(HarnessTheme.tertiaryText)
+    private func presentMenu() {
+        guard let anchorView = anchor.anchorView else { return }
 
-                Spacer()
+        let dispatcher = MenuActionDispatcher()
+        let menu = NSMenu(title: "智能体")
+        menu.autoenablesItems = false
+        menu.showsStateColumn = false
+        menu.appearance = anchorView.effectiveAppearance
 
-                Button {
-                    state.isPresented = false
-                    onOpenSettings(.agents)
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(state.isManageHovered ? HarnessTheme.primaryText : HarnessTheme.tertiaryText)
-                        .frame(width: 22, height: 22)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(state.isManageHovered ? HarnessTheme.hoverRowFill : Color.clear)
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        let boldFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let maxNameWidth = viewModel.agents.map {
+            ($0.name as NSString).size(withAttributes: [.font: boldFont]).width
+        }.max() ?? 64
+        let menuWidth = ceil(max(138, min(184, maxNameWidth + 58)))
+        menu.minimumWidth = menuWidth
+
+        // Compact header with quiet top-right settings icon (no divider, no footer row)
+        let headerItem = NSMenuItem()
+        let headerView = AgentMenuHeaderNSView(width: menuWidth) {
+            onOpenSettings(.agents)
+        }
+        headerItem.view = headerView
+        menu.addItem(headerItem)
+
+        for agent in viewModel.agents {
+            let isSelected = agent.id == activeAgent.id
+            let icon = AgentAvatarView.menuIcon(for: agent, pointSize: 18)
+                ?? NSImage(systemSymbolName: agent.resolvedAvatarPreset.fallbackSymbol, accessibilityDescription: nil)
+            let swatch = agent.resolvedAvatarRecipe.bodyTone.swatchRGB
+            let tintColor = NSColor(srgbRed: swatch.r, green: swatch.g, blue: swatch.b, alpha: 1.0)
+
+            let item = NSMenuItem(title: agent.name, action: nil, keyEquivalent: "")
+            let rowView = AgentMenuRowNSView(
+                title: agent.name,
+                summary: agent.summary,
+                icon: icon,
+                tintColor: tintColor,
+                isSelected: isSelected,
+                width: menuWidth
+            ) {
+                Task {
+                    await viewModel.updateActiveSelection(agentID: agent.id)
                 }
-                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-                .onHover { hovering in state.isManageHovered = hovering }
-                .help("管理智能体")
             }
-            .padding(.horizontal, 8)
-            .padding(.top, 2)
-            .padding(.bottom, 2)
+            item.view = rowView
+            menu.addItem(item)
+        }
 
-            if viewModel.agents.count > 8 {
-                ScrollView(.vertical, showsIndicators: false) {
-                    agentRowsList
-                }
-                .frame(height: 300)
+        popUpMenuAboveAnchor(menu, anchorView: anchorView, dispatcher: dispatcher)
+    }
+}
+
+// MARK: - Native Liquid Glass NSMenu Custom Views
+
+private final class AgentMenuHeaderNSView: NSView {
+    private let titleLabel = NSTextField(labelWithString: "智能体")
+    private let manageButton: AgentMenuIconButtonNSView
+
+    override var isFlipped: Bool { true }
+
+    init(width: CGFloat, onManage: @escaping @MainActor () -> Void) {
+        self.manageButton = AgentMenuIconButtonNSView(
+            symbolName: "slider.horizontal.3",
+            toolTip: "管理智能体",
+            onClick: onManage
+        )
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 24))
+        autoresizingMask = [.width]
+
+        titleLabel.font = NSFont.systemFont(ofSize: 11, weight: .medium)
+        titleLabel.textColor = NSColor.secondaryLabelColor.withAlphaComponent(0.85)
+        titleLabel.isBezeled = false
+        titleLabel.drawsBackground = false
+        titleLabel.isEditable = false
+        titleLabel.isSelectable = false
+        addSubview(titleLabel)
+        addSubview(manageButton)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        titleLabel.sizeToFit()
+        let labelH = titleLabel.frame.height
+        titleLabel.frame = NSRect(
+            x: 13,
+            y: round((bounds.height - labelH) * 0.5) + 1,
+            width: max(40, bounds.width - 44),
+            height: labelH
+        )
+        manageButton.frame = NSRect(
+            x: bounds.width - 28,
+            y: round((bounds.height - 20) * 0.5),
+            width: 20,
+            height: 20
+        )
+    }
+}
+
+private final class AgentMenuIconButtonNSView: NSView {
+    private let iconView = NSImageView()
+    private let hoverLayer = CALayer()
+    private let onClick: @MainActor () -> Void
+    private var isHovered = false
+    private var isPressed = false
+
+    override var isFlipped: Bool { true }
+
+    init(symbolName: String, toolTip: String, onClick: @escaping @MainActor () -> Void) {
+        self.onClick = onClick
+        super.init(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+        self.toolTip = toolTip
+        wantsLayer = true
+
+        hoverLayer.cornerRadius = 6
+        hoverLayer.cornerCurve = .continuous
+        layer?.addSublayer(hoverLayer)
+
+        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
+        iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: toolTip)?
+            .withSymbolConfiguration(config)
+        iconView.imageScaling = .scaleNone
+        iconView.contentTintColor = .tertiaryLabelColor
+        addSubview(iconView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        hoverLayer.frame = bounds
+        CATransaction.commit()
+        iconView.frame = bounds
+        refreshAppearance()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshAppearance()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        refreshAppearance()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        isPressed = false
+        refreshAppearance()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        isPressed = true
+        refreshAppearance()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let inside = bounds.contains(point)
+        isPressed = false
+        refreshAppearance()
+        guard inside else { return }
+        enclosingMenuItem?.menu?.cancelTracking()
+        onClick()
+    }
+
+    private func refreshAppearance() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            if isPressed {
+                hoverLayer.backgroundColor = NSColor.labelColor.withAlphaComponent(0.14).cgColor
+                iconView.contentTintColor = .labelColor
+            } else if isHovered {
+                hoverLayer.backgroundColor = NSColor.labelColor.withAlphaComponent(0.09).cgColor
+                iconView.contentTintColor = .labelColor
             } else {
-                agentRowsList
+                hoverLayer.backgroundColor = NSColor.clear.cgColor
+                iconView.contentTintColor = .tertiaryLabelColor
             }
-        }
-        .padding(8)
-        .frame(width: 192)
-        .background(HarnessTheme.canvasBackground)
-    }
-
-    private var agentRowsList: some View {
-        VStack(spacing: 3) {
-            ForEach(viewModel.agents) { agent in
-                let isSelected = agent.id == activeAgent.id
-                let isHovered = state.hoveredAgentID == agent.id
-                AgentSelectorRowView(
-                    agent: agent,
-                    isSelected: isSelected,
-                    isHovered: isHovered,
-                    isDark: colorScheme == .dark
-                ) {
-                    state.isPresented = false
-                    Task {
-                        await viewModel.updateActiveSelection(agentID: agent.id)
-                    }
-                } onHoverChanged: { hovering in
-                    if hovering {
-                        state.hoveredAgentID = agent.id
-                    } else if state.hoveredAgentID == agent.id {
-                        state.hoveredAgentID = nil
-                    }
-                }
-            }
+            CATransaction.commit()
         }
     }
 }
 
-private struct AgentSelectorRowView: View {
-    let agent: AgentProfile
-    let isSelected: Bool
-    let isHovered: Bool
-    let isDark: Bool
-    let onSelect: () -> Void
-    let onHoverChanged: (Bool) -> Void
+private final class AgentMenuRowNSView: NSView {
+    private static let shimmerAnimationKey = "tietiezhi.agentMenu.sweepLight"
 
-    private var accentTint: Color {
-        let rgb = agent.resolvedAvatarRecipe.bodyTone.swatchRGB
-        return Color(red: rgb.r, green: rgb.g, blue: rgb.b)
+    private let tintColor: NSColor
+    private let isSelected: Bool
+    private let onSelect: @MainActor () -> Void
+
+    private let pillLayer = CALayer()
+    private let tintLayer = CALayer()
+    private let shimmerLayer = CAGradientLayer()
+    private let iconView = NSImageView()
+    private let titleLabel = NSTextField(labelWithString: "")
+
+    private var isHovered = false
+    private var isPressed = false
+    private var lastShimmerWidth: CGFloat = 0
+
+    override var isFlipped: Bool { true }
+
+    init(
+        title: String,
+        summary: String,
+        icon: NSImage?,
+        tintColor: NSColor,
+        isSelected: Bool,
+        width: CGFloat,
+        onSelect: @escaping @MainActor () -> Void
+    ) {
+        self.tintColor = tintColor
+        self.isSelected = isSelected
+        self.onSelect = onSelect
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 28))
+        autoresizingMask = [.width]
+        toolTip = summary
+        wantsLayer = true
+
+        pillLayer.cornerRadius = 8
+        pillLayer.cornerCurve = .continuous
+        pillLayer.masksToBounds = true
+        layer?.addSublayer(pillLayer)
+
+        if isSelected {
+            pillLayer.addSublayer(tintLayer)
+
+            shimmerLayer.startPoint = CGPoint(x: 0.0, y: 0.5)
+            shimmerLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
+            shimmerLayer.locations = [0.0, 0.28, 0.50, 0.72, 1.0]
+            shimmerLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            shimmerLayer.transform = CATransform3DMakeRotation(16.0 * .pi / 180.0, 0, 0, 1)
+            pillLayer.addSublayer(shimmerLayer)
+        }
+
+        iconView.image = icon
+        iconView.imageScaling = .scaleProportionallyDown
+        addSubview(iconView)
+
+        titleLabel.stringValue = title
+        titleLabel.font = NSFont.systemFont(ofSize: 13, weight: isSelected ? .semibold : .regular)
+        titleLabel.textColor = .labelColor
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.isBezeled = false
+        titleLabel.drawsBackground = false
+        titleLabel.isEditable = false
+        titleLabel.isSelectable = false
+        addSubview(titleLabel)
     }
 
-    var body: some View {
-        Button(action: onSelect) {
-            HStack(spacing: 9) {
-                AgentAvatarView(agent: agent, size: 22)
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
 
-                Text(agent.name)
-                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected || isHovered ? HarnessTheme.primaryText : HarnessTheme.secondaryText)
-                    .lineLimit(1)
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 9)
-            .frame(height: 34)
-            .background {
-                if isSelected {
-                    SelectedAgentShimmerBackground(tint: accentTint, isDark: isDark)
-                } else {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(isHovered ? HarnessTheme.hoverRowFill : Color.clear)
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        }
-        .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-        .onHover(perform: onHoverChanged)
-        .help(agent.summary)
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
     }
-}
 
-/// Tinted background selection card with a smooth left-to-right angled sweep-light shimmer.
-/// Runs inside `TimelineView` only while the popover is open on the selected row (0% idle CPU when closed).
-private struct SelectedAgentShimmerBackground: View {
-    let tint: Color
-    let isDark: Bool
-
-    @StateObject private var startDate = LocalState(Date.now)
-
-    private static let initialDelay: TimeInterval = 0.08
-    private static let sweepDuration: TimeInterval = 1.15
-    private static let cyclePeriod: TimeInterval = 2.60
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
-            let progress = sweepProgress(at: timeline.date)
-            ZStack {
-                shape
-                    .fill(HarnessTheme.selectedRowFill)
-                shape
-                    .fill(tint.opacity(isDark ? 0.16 : 0.14))
-
-                GeometryReader { geo in
-                    let width = geo.size.width
-                    let height = geo.size.height
-                    let beamWidth = max(56, width * 0.56)
-
-                    if let p = progress {
-                        let startX = -beamWidth * 1.15
-                        let endX = width + beamWidth * 1.15
-                        let currentX = startX + (endX - startX) * p
-
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: 0.0),
-                                .init(color: tint.opacity(isDark ? 0.16 : 0.18), location: 0.28),
-                                .init(color: Color.white.opacity(isDark ? 0.28 : 0.72), location: 0.50),
-                                .init(color: tint.opacity(isDark ? 0.16 : 0.18), location: 0.72),
-                                .init(color: .clear, location: 1.0),
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                        .frame(width: beamWidth, height: height * 2.2)
-                        .rotationEffect(.degrees(16))
-                        .position(x: currentX, y: height * 0.5)
-                    }
-                }
-                .clipShape(shape)
-
-                shape
-                    .strokeBorder(tint.opacity(isDark ? 0.34 : 0.30), lineWidth: 0.9)
-
-                if let p = progress {
-                    let center = max(0.05, min(0.95, p))
-                    let leading = max(0.0, center - 0.22)
-                    let trailing = min(1.0, center + 0.22)
-                    shape
-                        .strokeBorder(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .clear, location: 0.0),
-                                    .init(color: .clear, location: leading),
-                                    .init(color: Color.white.opacity(isDark ? 0.45 : 0.75), location: center),
-                                    .init(color: .clear, location: trailing),
-                                    .init(color: .clear, location: 1.0),
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            ),
-                            lineWidth: 1.0
-                        )
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .onAppear {
-            startDate.value = .now
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            refreshAppearance()
+            startShimmerIfNeeded(forceRestart: true)
+        } else {
+            shimmerLayer.removeAnimation(forKey: Self.shimmerAnimationKey)
         }
     }
 
-    private func sweepProgress(at date: Date) -> CGFloat? {
-        let elapsed = date.timeIntervalSince(startDate.value) - Self.initialDelay
-        guard elapsed >= 0 else { return nil }
-        let phase = elapsed.truncatingRemainder(dividingBy: Self.cyclePeriod)
-        guard phase <= Self.sweepDuration else { return nil }
-        let t = phase / Self.sweepDuration
-        let eased = t < 0.5
-            ? 4.0 * t * t * t
-            : 1.0 - pow(-2.0 * t + 2.0, 3.0) / 2.0
-        return CGFloat(eased)
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshAppearance()
+    }
+
+    override func layout() {
+        super.layout()
+        let pillRect = bounds.insetBy(dx: 5, dy: 1)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pillLayer.frame = pillRect
+        if isSelected {
+            tintLayer.frame = pillLayer.bounds
+        }
+        CATransaction.commit()
+
+        iconView.frame = NSRect(
+            x: pillRect.minX + 8,
+            y: round((bounds.height - 18) * 0.5),
+            width: 18,
+            height: 18
+        )
+
+        titleLabel.sizeToFit()
+        let labelH = titleLabel.frame.height
+        let labelX = iconView.frame.maxX + 7
+        titleLabel.frame = NSRect(
+            x: labelX,
+            y: round((bounds.height - labelH) * 0.5),
+            width: max(20, pillRect.maxX - labelX - 8),
+            height: labelH
+        )
+
+        refreshAppearance()
+        if window != nil, abs(pillRect.width - lastShimmerWidth) > 0.5 {
+            startShimmerIfNeeded(forceRestart: true)
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        refreshAppearance()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        isPressed = false
+        refreshAppearance()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        isPressed = true
+        refreshAppearance()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let inside = bounds.contains(point)
+        isPressed = false
+        refreshAppearance()
+        guard inside else { return }
+        enclosingMenuItem?.menu?.cancelTracking()
+        onSelect()
+    }
+
+    private func refreshAppearance() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            if isSelected {
+                let baseAlpha: CGFloat = isPressed ? 0.14 : (isHovered ? 0.11 : 0.08)
+                let baseColor = isDark
+                    ? NSColor.white.withAlphaComponent(baseAlpha)
+                    : NSColor.black.withAlphaComponent(isPressed ? 0.09 : 0.05)
+                pillLayer.backgroundColor = baseColor.cgColor
+                pillLayer.borderWidth = 0.5
+                pillLayer.borderColor = NSColor.white.withAlphaComponent(isDark ? 0.18 : 0.55).cgColor
+
+                tintLayer.backgroundColor = tintColor.withAlphaComponent(isDark ? 0.20 : 0.18).cgColor
+
+                shimmerLayer.colors = [
+                    NSColor.clear.cgColor,
+                    tintColor.withAlphaComponent(isDark ? 0.14 : 0.16).cgColor,
+                    NSColor.white.withAlphaComponent(isDark ? 0.30 : 0.65).cgColor,
+                    tintColor.withAlphaComponent(isDark ? 0.14 : 0.16).cgColor,
+                    NSColor.clear.cgColor,
+                ]
+            } else if isPressed {
+                pillLayer.backgroundColor = NSColor.labelColor.withAlphaComponent(0.14).cgColor
+                pillLayer.borderWidth = 0
+            } else if isHovered {
+                pillLayer.backgroundColor = NSColor.labelColor.withAlphaComponent(0.10).cgColor
+                pillLayer.borderWidth = 0
+            } else {
+                pillLayer.backgroundColor = NSColor.clear.cgColor
+                pillLayer.borderWidth = 0
+            }
+            CATransaction.commit()
+        }
+    }
+
+    private func startShimmerIfNeeded(forceRestart: Bool) {
+        guard isSelected else { return }
+        let pillBounds = pillLayer.bounds
+        guard pillBounds.width > 10 else { return }
+        if !forceRestart, shimmerLayer.animation(forKey: Self.shimmerAnimationKey) != nil {
+            return
+        }
+
+        lastShimmerWidth = pillBounds.width
+        let beamWidth = max(48, pillBounds.width * 0.52)
+        let startX = -beamWidth * 0.85
+        let endX = pillBounds.width + beamWidth * 0.85
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shimmerLayer.bounds = CGRect(x: 0, y: 0, width: beamWidth, height: pillBounds.height * 2.4)
+        shimmerLayer.position = CGPoint(x: startX, y: pillBounds.height * 0.5)
+        CATransaction.commit()
+
+        let sweep = CABasicAnimation(keyPath: "position.x")
+        sweep.fromValue = startX
+        sweep.toValue = endX
+        sweep.beginTime = 0.08
+        sweep.duration = 1.15
+        sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+
+        let group = CAAnimationGroup()
+        group.animations = [sweep]
+        group.duration = 2.65
+        group.repeatCount = .infinity
+        group.isRemovedOnCompletion = false
+
+        shimmerLayer.removeAnimation(forKey: Self.shimmerAnimationKey)
+        shimmerLayer.add(group, forKey: Self.shimmerAnimationKey)
     }
 }
