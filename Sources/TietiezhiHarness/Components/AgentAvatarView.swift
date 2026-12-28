@@ -43,9 +43,19 @@ public struct AgentAvatarView: View {
 
     @MainActor
     public static func menuIcon(for recipe: OctopusAvatarRecipe, pointSize: CGFloat = 18) -> NSImage? {
-        let img = OctopusAvatarRenderer.image(for: recipe, pointSize: pointSize)
-        img.size = NSSize(width: pointSize, height: pointSize)
-        img.isTemplate = false
-        return img
+        let source = OctopusAvatarRenderer.image(for: recipe, pointSize: pointSize * 2)
+        let targetSize = NSSize(width: pointSize, height: pointSize)
+        let image = NSImage(size: targetSize, flipped: false) { dstRect in
+            NSGraphicsContext.current?.imageInterpolation = .high
+            source.draw(
+                in: dstRect,
+                from: NSRect(origin: .zero, size: source.size),
+                operation: .sourceOver,
+                fraction: 1.0
+            )
+            return true
+        }
+        image.isTemplate = false
+        return image
     }
 }

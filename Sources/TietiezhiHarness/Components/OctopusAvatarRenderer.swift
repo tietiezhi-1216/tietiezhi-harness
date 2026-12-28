@@ -309,120 +309,181 @@ public enum OctopusAvatarRenderer {
     private nonisolated static func drawBackAccessories(_ ctx: CGContext, recipe: OctopusAvatarRecipe, palette p: OctopusColorPalette, ink: CGColor, strokeW: CGFloat) {
         if recipe.neckwear == .cape {
             let cloak = CGMutablePath()
-            cloak.move(to: CGPoint(x: 84, y: 168))
-            cloak.addLine(to: CGPoint(x: 172, y: 168))
-            cloak.addCurve(to: CGPoint(x: 212, y: 226), control1: CGPoint(x: 194, y: 184), control2: CGPoint(x: 206, y: 206))
-            cloak.addQuadCurve(to: CGPoint(x: 44, y: 226), control: CGPoint(x: 128, y: 238))
-            cloak.addCurve(to: CGPoint(x: 84, y: 168), control1: CGPoint(x: 50, y: 206), control2: CGPoint(x: 62, y: 184))
+            cloak.move(to: CGPoint(x: 82, y: 166))
+            cloak.addLine(to: CGPoint(x: 174, y: 166))
+            cloak.addCurve(to: CGPoint(x: 218, y: 228), control1: CGPoint(x: 198, y: 184), control2: CGPoint(x: 212, y: 206))
+            cloak.addQuadCurve(to: CGPoint(x: 38, y: 228), control: CGPoint(x: 128, y: 240))
+            cloak.addCurve(to: CGPoint(x: 82, y: 166), control1: CGPoint(x: 44, y: 206), control2: CGPoint(x: 58, y: 184))
             cloak.closeSubpath()
             fillLinearGradient(
                 ctx, path: cloak,
                 top: cgColor(p.accent),
                 bottom: cgColor(p.accentDark),
-                start: CGPoint(x: 128, y: 168), end: CGPoint(x: 128, y: 234)
+                start: CGPoint(x: 128, y: 166), end: CGPoint(x: 128, y: 236)
             )
             strokePath(ctx, path: cloak, color: ink, width: 4.8)
         }
 
         if recipe.headwear == .headphones {
             let band = CGMutablePath()
-            band.move(to: CGPoint(x: 62, y: 120))
-            band.addCurve(to: CGPoint(x: 194, y: 120), control1: CGPoint(x: 56, y: 28), control2: CGPoint(x: 200, y: 28))
+            band.move(to: CGPoint(x: 62, y: 118))
+            band.addCurve(to: CGPoint(x: 194, y: 118), control1: CGPoint(x: 56, y: 26), control2: CGPoint(x: 200, y: 26))
             strokePath(ctx, path: band, color: ink, width: 17)
             strokePath(ctx, path: band, color: rgba(0.28, 0.56, 0.62), width: 9)
         }
     }
 
-    // MARK: - Layer 1 & 3: Tentacles
+    // MARK: - Layer 1 & 3: Brand-Logo 6-Tentacle Octopus Silhouette
 
     private nonisolated static func drawTentacles(_ ctx: CGContext, palette p: OctopusColorPalette, ink: CGColor, strokeW: CGFloat) {
         let topC = cgColor(p.top)
         let botC = cgColor(p.bottom)
         let shadeC = cgColor(p.shade)
 
-        let leftArm = CGMutablePath()
-        leftArm.move(to: CGPoint(x: 82, y: 158))
-        leftArm.addCurve(to: CGPoint(x: 34, y: 146), control1: CGPoint(x: 56, y: 170), control2: CGPoint(x: 42, y: 162))
-        leftArm.addCurve(to: CGPoint(x: 48, y: 132), control1: CGPoint(x: 28, y: 136), control2: CGPoint(x: 40, y: 126))
-        leftArm.addCurve(to: CGPoint(x: 86, y: 144), control1: CGPoint(x: 56, y: 144), control2: CGPoint(x: 68, y: 150))
-        leftArm.closeSubpath()
-
-        let rightArm = CGMutablePath()
-        rightArm.move(to: CGPoint(x: 174, y: 158))
-        rightArm.addCurve(to: CGPoint(x: 222, y: 146), control1: CGPoint(x: 200, y: 170), control2: CGPoint(x: 214, y: 162))
-        rightArm.addCurve(to: CGPoint(x: 208, y: 132), control1: CGPoint(x: 228, y: 136), control2: CGPoint(x: 216, y: 126))
-        rightArm.addCurve(to: CGPoint(x: 170, y: 144), control1: CGPoint(x: 200, y: 144), control2: CGPoint(x: 188, y: 150))
-        rightArm.closeSubpath()
-
+        // Back-layer outer resting feet (deeper gradient for crisp 3D separation from front curled tentacles)
         let outerLeft = CGMutablePath()
-        outerLeft.move(to: CGPoint(x: 92, y: 166))
-        outerLeft.addCurve(to: CGPoint(x: 50, y: 206), control1: CGPoint(x: 78, y: 184), control2: CGPoint(x: 60, y: 192))
-        outerLeft.addCurve(to: CGPoint(x: 64, y: 218), control1: CGPoint(x: 42, y: 214), control2: CGPoint(x: 52, y: 224))
-        outerLeft.addCurve(to: CGPoint(x: 108, y: 186), control1: CGPoint(x: 84, y: 212), control2: CGPoint(x: 98, y: 198))
+        outerLeft.move(to: CGPoint(x: 96, y: 174))
+        outerLeft.addCurve(to: CGPoint(x: 40, y: 200), control1: CGPoint(x: 76, y: 182), control2: CGPoint(x: 52, y: 188))
+        outerLeft.addCurve(to: CGPoint(x: 46, y: 224), control1: CGPoint(x: 28, y: 208), control2: CGPoint(x: 34, y: 223))
+        outerLeft.addCurve(to: CGPoint(x: 96, y: 204), control1: CGPoint(x: 62, y: 224), control2: CGPoint(x: 80, y: 214))
         outerLeft.closeSubpath()
 
         let outerRight = CGMutablePath()
-        outerRight.move(to: CGPoint(x: 164, y: 166))
-        outerRight.addCurve(to: CGPoint(x: 206, y: 206), control1: CGPoint(x: 178, y: 184), control2: CGPoint(x: 196, y: 192))
-        outerRight.addCurve(to: CGPoint(x: 192, y: 218), control1: CGPoint(x: 214, y: 214), control2: CGPoint(x: 204, y: 224))
-        outerRight.addCurve(to: CGPoint(x: 148, y: 186), control1: CGPoint(x: 172, y: 212), control2: CGPoint(x: 158, y: 198))
+        outerRight.move(to: CGPoint(x: 160, y: 174))
+        outerRight.addCurve(to: CGPoint(x: 216, y: 200), control1: CGPoint(x: 180, y: 182), control2: CGPoint(x: 204, y: 188))
+        outerRight.addCurve(to: CGPoint(x: 210, y: 224), control1: CGPoint(x: 228, y: 208), control2: CGPoint(x: 222, y: 223))
+        outerRight.addCurve(to: CGPoint(x: 160, y: 204), control1: CGPoint(x: 194, y: 224), control2: CGPoint(x: 176, y: 214))
         outerRight.closeSubpath()
 
-        let skirt = CGPath(roundedRect: CGRect(x: 84, y: 158, width: 88, height: 34), cornerWidth: 16, cornerHeight: 16, transform: nil)
-
-        for path in [leftArm, rightArm, outerLeft, outerRight] {
-            fillLinearGradient(ctx, path: path, top: topC, bottom: shadeC, start: CGPoint(x: 128, y: 132), end: CGPoint(x: 128, y: 222))
+        for path in [outerLeft, outerRight] {
+            fillLinearGradient(ctx, path: path, top: botC, bottom: shadeC, start: CGPoint(x: 128, y: 176), end: CGPoint(x: 128, y: 226))
             strokePath(ctx, path: path, color: ink, width: strokeW)
         }
-        fillLinearGradient(ctx, path: skirt, top: botC, bottom: shadeC, start: CGPoint(x: 128, y: 158), end: CGPoint(x: 128, y: 196))
+
+        // Soft glossy highlight ticks on the outer resting feet
+        let outerHighlight = CGMutablePath()
+        outerHighlight.move(to: CGPoint(x: 42, y: 209))
+        outerHighlight.addQuadCurve(to: CGPoint(x: 64, y: 196), control: CGPoint(x: 50, y: 199))
+        outerHighlight.move(to: CGPoint(x: 214, y: 209))
+        outerHighlight.addQuadCurve(to: CGPoint(x: 192, y: 196), control: CGPoint(x: 206, y: 199))
+        strokePath(ctx, path: outerHighlight, color: rgba(1, 1, 1, 0.24), width: 3.0)
+
+        // Graceful sweeping raised arms dipping beneath cheeks and curling UP to hold left/right props
+        let leftArm = CGMutablePath()
+        leftArm.move(to: CGPoint(x: 84, y: 150))
+        leftArm.addCurve(to: CGPoint(x: 36, y: 134), control1: CGPoint(x: 64, y: 174), control2: CGPoint(x: 48, y: 162))
+        leftArm.addCurve(to: CGPoint(x: 24, y: 144), control1: CGPoint(x: 30, y: 128), control2: CGPoint(x: 21, y: 134))
+        leftArm.addCurve(to: CGPoint(x: 98, y: 170), control1: CGPoint(x: 34, y: 184), control2: CGPoint(x: 72, y: 196))
+        leftArm.closeSubpath()
+
+        let rightArm = CGMutablePath()
+        rightArm.move(to: CGPoint(x: 172, y: 150))
+        rightArm.addCurve(to: CGPoint(x: 220, y: 134), control1: CGPoint(x: 192, y: 174), control2: CGPoint(x: 208, y: 162))
+        rightArm.addCurve(to: CGPoint(x: 232, y: 144), control1: CGPoint(x: 226, y: 128), control2: CGPoint(x: 235, y: 134))
+        rightArm.addCurve(to: CGPoint(x: 158, y: 170), control1: CGPoint(x: 222, y: 184), control2: CGPoint(x: 184, y: 196))
+        rightArm.closeSubpath()
+
+        for path in [leftArm, rightArm] {
+            fillLinearGradient(ctx, path: path, top: topC, bottom: botC, start: CGPoint(x: 128, y: 130), end: CGPoint(x: 128, y: 196))
+            ctx.saveGState()
+            ctx.addPath(path)
+            ctx.clip()
+            // Subtle bottom underside shade inside arms
+            ctx.setFillColor(cgColor(p.shade, alpha: 0.22))
+            ctx.fill(CGRect(x: 20, y: 172, width: 216, height: 28))
+            ctx.restoreGState()
+            strokePath(ctx, path: path, color: ink, width: strokeW)
+        }
+
+        // Bright specular ribbon inside the raised arms
+        let armHighlight = CGMutablePath()
+        armHighlight.move(to: CGPoint(x: 34, y: 146))
+        armHighlight.addQuadCurve(to: CGPoint(x: 74, y: 173), control: CGPoint(x: 48, y: 172))
+        armHighlight.move(to: CGPoint(x: 222, y: 146))
+        armHighlight.addQuadCurve(to: CGPoint(x: 182, y: 173), control: CGPoint(x: 208, y: 172))
+        strokePath(ctx, path: armHighlight, color: rgba(1, 1, 1, 0.28), width: 3.0)
+
+        // Seamless body skirt fill behind neck junction (prevents any background gap)
+        let skirt = CGPath(roundedRect: CGRect(x: 86, y: 156, width: 84, height: 36), cornerWidth: 16, cornerHeight: 16, transform: nil)
+        fillLinearGradient(ctx, path: skirt, top: botC, bottom: shadeC, start: CGPoint(x: 128, y: 156), end: CGPoint(x: 128, y: 194))
     }
 
     private nonisolated static func drawFrontTentacles(_ ctx: CGContext, palette p: OctopusColorPalette, ink: CGColor, strokeW: CGFloat) {
         let topC = cgColor(p.top)
         let botC = cgColor(p.bottom)
 
-        let innerLeft = CGMutablePath()
-        innerLeft.move(to: CGPoint(x: 124, y: 172))
-        innerLeft.addCurve(to: CGPoint(x: 82, y: 210), control1: CGPoint(x: 120, y: 198), control2: CGPoint(x: 102, y: 216))
-        innerLeft.addCurve(to: CGPoint(x: 78, y: 196), control1: CGPoint(x: 72, y: 206), control2: CGPoint(x: 72, y: 198))
-        innerLeft.addCurve(to: CGPoint(x: 104, y: 174), control1: CGPoint(x: 88, y: 194), control2: CGPoint(x: 98, y: 186))
-        innerLeft.closeSubpath()
+        // Unified front pair: 2 lush upturned U-curled tentacles meeting at a crisp inverted-V center arch
+        let frontFill = CGMutablePath()
+        frontFill.move(to: CGPoint(x: 102, y: 169))
+        frontFill.addCurve(to: CGPoint(x: 82, y: 202), control1: CGPoint(x: 98, y: 184), control2: CGPoint(x: 90, y: 198))
+        frontFill.addCurve(to: CGPoint(x: 68, y: 192), control1: CGPoint(x: 76, y: 204), control2: CGPoint(x: 72, y: 196))
+        frontFill.addCurve(to: CGPoint(x: 60, y: 206), control1: CGPoint(x: 60, y: 188), control2: CGPoint(x: 56, y: 197))
+        frontFill.addCurve(to: CGPoint(x: 94, y: 228), control1: CGPoint(x: 66, y: 222), control2: CGPoint(x: 80, y: 229))
+        frontFill.addCurve(to: CGPoint(x: 128, y: 194), control1: CGPoint(x: 112, y: 227), control2: CGPoint(x: 123, y: 212))
+        frontFill.addCurve(to: CGPoint(x: 162, y: 228), control1: CGPoint(x: 133, y: 212), control2: CGPoint(x: 144, y: 227))
+        frontFill.addCurve(to: CGPoint(x: 196, y: 206), control1: CGPoint(x: 176, y: 229), control2: CGPoint(x: 190, y: 222))
+        frontFill.addCurve(to: CGPoint(x: 188, y: 192), control1: CGPoint(x: 200, y: 197), control2: CGPoint(x: 196, y: 188))
+        frontFill.addCurve(to: CGPoint(x: 174, y: 202), control1: CGPoint(x: 184, y: 196), control2: CGPoint(x: 180, y: 204))
+        frontFill.addCurve(to: CGPoint(x: 154, y: 169), control1: CGPoint(x: 166, y: 198), control2: CGPoint(x: 158, y: 184))
+        frontFill.closeSubpath()
 
-        let innerRight = CGMutablePath()
-        innerRight.move(to: CGPoint(x: 132, y: 172))
-        innerRight.addCurve(to: CGPoint(x: 174, y: 210), control1: CGPoint(x: 136, y: 198), control2: CGPoint(x: 154, y: 216))
-        innerRight.addCurve(to: CGPoint(x: 178, y: 196), control1: CGPoint(x: 184, y: 206), control2: CGPoint(x: 184, y: 198))
-        innerRight.addCurve(to: CGPoint(x: 152, y: 174), control1: CGPoint(x: 168, y: 194), control2: CGPoint(x: 158, y: 186))
-        innerRight.closeSubpath()
-
-        for path in [innerLeft, innerRight] {
-            fillLinearGradient(ctx, path: path, top: topC, bottom: botC, start: CGPoint(x: 128, y: 172), end: CGPoint(x: 128, y: 216))
-            strokePath(ctx, path: path, color: ink, width: strokeW)
-        }
+        fillLinearGradient(ctx, path: frontFill, top: topC, bottom: botC, start: CGPoint(x: 128, y: 169), end: CGPoint(x: 128, y: 229))
 
         ctx.saveGState()
-        ctx.setFillColor(botC)
-        ctx.fillEllipse(in: CGRect(x: 96, y: 165, width: 64, height: 14))
+        ctx.addPath(frontFill)
+        ctx.clip()
+        // Subtle chin cast shadow & plump lower rim shade
+        ctx.setFillColor(cgColor(p.shade, alpha: 0.24))
+        ctx.fillEllipse(in: CGRect(x: 92, y: 160, width: 72, height: 18))
+        ctx.fill(CGRect(x: 56, y: 216, width: 144, height: 18))
+        // Glossy specular highlights curving inside both front U-curls
+        let frontSheen = CGMutablePath()
+        frontSheen.move(to: CGPoint(x: 72, y: 209))
+        frontSheen.addCurve(to: CGPoint(x: 112, y: 204), control1: CGPoint(x: 82, y: 222), control2: CGPoint(x: 102, y: 219))
+        frontSheen.move(to: CGPoint(x: 184, y: 209))
+        frontSheen.addCurve(to: CGPoint(x: 144, y: 204), control1: CGPoint(x: 174, y: 222), control2: CGPoint(x: 154, y: 219))
+        strokePath(ctx, path: frontSheen, color: rgba(1, 1, 1, 0.34), width: 3.4)
         ctx.restoreGState()
+
+        // Open outer contour stroke (leaves top junction seamless right beneath the head chin outline)
+        let frontOutline = CGMutablePath()
+        frontOutline.move(to: CGPoint(x: 102, y: 171))
+        frontOutline.addCurve(to: CGPoint(x: 82, y: 202), control1: CGPoint(x: 98, y: 185), control2: CGPoint(x: 90, y: 198))
+        frontOutline.addCurve(to: CGPoint(x: 68, y: 192), control1: CGPoint(x: 76, y: 204), control2: CGPoint(x: 72, y: 196))
+        frontOutline.addCurve(to: CGPoint(x: 60, y: 206), control1: CGPoint(x: 60, y: 188), control2: CGPoint(x: 56, y: 197))
+        frontOutline.addCurve(to: CGPoint(x: 94, y: 228), control1: CGPoint(x: 66, y: 222), control2: CGPoint(x: 80, y: 229))
+        frontOutline.addCurve(to: CGPoint(x: 128, y: 194), control1: CGPoint(x: 112, y: 227), control2: CGPoint(x: 123, y: 212))
+        frontOutline.addCurve(to: CGPoint(x: 162, y: 228), control1: CGPoint(x: 133, y: 212), control2: CGPoint(x: 144, y: 227))
+        frontOutline.addCurve(to: CGPoint(x: 196, y: 206), control1: CGPoint(x: 176, y: 229), control2: CGPoint(x: 190, y: 222))
+        frontOutline.addCurve(to: CGPoint(x: 188, y: 192), control1: CGPoint(x: 200, y: 197), control2: CGPoint(x: 196, y: 188))
+        frontOutline.addCurve(to: CGPoint(x: 174, y: 202), control1: CGPoint(x: 184, y: 196), control2: CGPoint(x: 180, y: 204))
+        frontOutline.addCurve(to: CGPoint(x: 154, y: 171), control1: CGPoint(x: 166, y: 198), control2: CGPoint(x: 158, y: 185))
+        strokePath(ctx, path: frontOutline, color: ink, width: strokeW)
+
+        // Crisp chin arc separating head cleanly from the front tentacle skirt (exact G1 tangent to headRect flat bottom x=102...154)
+        let chinArc = CGMutablePath()
+        chinArc.move(to: CGPoint(x: 102, y: 172))
+        chinArc.addLine(to: CGPoint(x: 154, y: 172))
+        strokePath(ctx, path: chinArc, color: ink, width: strokeW)
     }
 
     // MARK: - Layer 2: Sticky-Note Head + Body Pattern
 
     private nonisolated static func drawHead(_ ctx: CGContext, pattern: OctopusPattern, palette p: OctopusColorPalette, ink: CGColor, strokeW: CGFloat) {
-        let headRect = CGRect(x: 68, y: 74, width: 120, height: 102)
-        let headPath = CGPath(roundedRect: headRect, cornerWidth: 32, cornerHeight: 32, transform: nil)
+        let headRect = CGRect(x: 68, y: 70, width: 120, height: 102)
+        let headPath = CGPath(roundedRect: headRect, cornerWidth: 34, cornerHeight: 34, transform: nil)
 
         if pattern == .dualTone {
             fillLinearGradient(
                 ctx, path: headPath,
                 top: cgColor(p.top), bottom: cgColor(p.accent, alpha: 0.90),
-                start: CGPoint(x: 128, y: 74), end: CGPoint(x: 128, y: 180)
+                start: CGPoint(x: 128, y: 70), end: CGPoint(x: 128, y: 176)
             )
         } else {
             fillLinearGradient(
                 ctx, path: headPath,
                 top: cgColor(p.top), bottom: cgColor(p.bottom),
-                start: CGPoint(x: 128, y: 74), end: CGPoint(x: 128, y: 176)
+                start: CGPoint(x: 128, y: 70), end: CGPoint(x: 128, y: 172)
             )
         }
 
@@ -433,21 +494,31 @@ public enum OctopusAvatarRenderer {
         // Optional clipped head pattern
         drawHeadPattern(ctx, pattern: pattern, palette: p)
 
-        // Subtle inner rim shading at bottom of head
-        ctx.setFillColor(cgColor(p.shade, alpha: 0.25))
-        ctx.fillEllipse(in: CGRect(x: 60, y: 156, width: 136, height: 34))
+        // Plush cel-shaded inner crescent shadow along bottom & right walls (matching brand logo volume)
+        let shadeStroke = CGPath(roundedRect: headRect.offsetBy(dx: -7, dy: -8), cornerWidth: 34, cornerHeight: 34, transform: nil)
+        ctx.saveGState()
+        ctx.addRect(headRect.insetBy(dx: -8, dy: -8))
+        ctx.addPath(shadeStroke)
+        ctx.setFillColor(cgColor(p.shade, alpha: 0.28))
+        ctx.fillPath(using: .evenOdd)
+        ctx.restoreGState()
 
-        // Top soft specular sheen
-        let sheen = CGPath(roundedRect: CGRect(x: 96, y: 80, width: 64, height: 12), cornerWidth: 6, cornerHeight: 6, transform: nil)
+        // Top soft specular rim highlight
+        let sheen = CGPath(roundedRect: CGRect(x: 102, y: 75, width: 58, height: 10), cornerWidth: 5, cornerHeight: 5, transform: nil)
         ctx.addPath(sheen)
-        ctx.setFillColor(rgba(1, 1, 1, 0.28))
+        ctx.setFillColor(rgba(1, 1, 1, 0.34))
         ctx.fillPath()
 
-        // Signature top-left curled sticky-note corner
+        // Signature top-left peeled sticky-note corner with soft cast shadow underneath
+        let foldShadow = CGMutablePath()
+        foldShadow.move(to: CGPoint(x: 70, y: 108))
+        foldShadow.addCurve(to: CGPoint(x: 106, y: 72), control1: CGPoint(x: 94, y: 108), control2: CGPoint(x: 103, y: 95))
+        strokePath(ctx, path: foldShadow, color: cgColor(p.shade, alpha: 0.38), width: 7.0)
+
         let fold = CGMutablePath()
         fold.move(to: CGPoint(x: 68, y: 104))
-        fold.addCurve(to: CGPoint(x: 98, y: 74), control1: CGPoint(x: 92, y: 104), control2: CGPoint(x: 98, y: 94))
-        fold.addLine(to: CGPoint(x: 68, y: 74))
+        fold.addCurve(to: CGPoint(x: 102, y: 70), control1: CGPoint(x: 92, y: 104), control2: CGPoint(x: 100, y: 92))
+        fold.addLine(to: CGPoint(x: 68, y: 70))
         fold.closeSubpath()
         ctx.addPath(fold)
         ctx.setFillColor(cgColor(p.foldHighlight))
@@ -455,8 +526,8 @@ public enum OctopusAvatarRenderer {
 
         let foldCrease = CGMutablePath()
         foldCrease.move(to: CGPoint(x: 68, y: 104))
-        foldCrease.addCurve(to: CGPoint(x: 98, y: 74), control1: CGPoint(x: 90, y: 104), control2: CGPoint(x: 97, y: 94))
-        strokePath(ctx, path: foldCrease, color: ink, width: 4.5)
+        foldCrease.addCurve(to: CGPoint(x: 102, y: 70), control1: CGPoint(x: 92, y: 104), control2: CGPoint(x: 100, y: 92))
+        strokePath(ctx, path: foldCrease, color: ink, width: 4.8)
         ctx.restoreGState()
 
         strokePath(ctx, path: headPath, color: ink, width: strokeW)
@@ -521,9 +592,9 @@ public enum OctopusAvatarRenderer {
 
         case .classic:
             ctx.saveGState()
-            ctx.setFillColor(cgColor(p.cheek, alpha: 0.85))
-            ctx.fillEllipse(in: CGRect(x: 77, y: 133, width: 20, height: 11))
-            ctx.fillEllipse(in: CGRect(x: 159, y: 133, width: 20, height: 11))
+            ctx.setFillColor(cgColor(p.cheek, alpha: 0.88))
+            ctx.fillEllipse(in: CGRect(x: 75, y: 132, width: 22, height: 12))
+            ctx.fillEllipse(in: CGRect(x: 159, y: 132, width: 22, height: 12))
             ctx.restoreGState()
 
         case .animeBlush:
@@ -576,13 +647,13 @@ public enum OctopusAvatarRenderer {
     }
 
     private nonisolated static func drawExpression(_ ctx: CGContext, expression: OctopusExpression, palette p: OctopusColorPalette, ink: CGColor) {
-        func drawGlossyEye(cx: CGFloat, cy: CGFloat, rx: CGFloat = 8.5, ry: CGFloat = 10.0) {
+        func drawGlossyEye(cx: CGFloat, cy: CGFloat, rx: CGFloat = 9.6, ry: CGFloat = 10.6) {
             ctx.saveGState()
             ctx.setFillColor(ink)
             ctx.fillEllipse(in: CGRect(x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2))
             ctx.setFillColor(rgba(1, 1, 1, 0.96))
-            ctx.fillEllipse(in: CGRect(x: cx - rx * 0.48, y: cy - ry * 0.56, width: 5.6, height: 5.6))
-            ctx.fillEllipse(in: CGRect(x: cx + rx * 0.14, y: cy + ry * 0.16, width: 2.6, height: 2.6))
+            ctx.fillEllipse(in: CGRect(x: cx - rx * 0.48, y: cy - ry * 0.56, width: 6.2, height: 6.2))
+            ctx.fillEllipse(in: CGRect(x: cx + rx * 0.16, y: cy + ry * 0.18, width: 2.8, height: 2.8))
             ctx.restoreGState()
         }
 
@@ -591,94 +662,94 @@ public enum OctopusAvatarRenderer {
         let rightBrow = CGMutablePath()
         switch expression {
         case .happy, .gentle, .starry, .laugh:
-            leftBrow.move(to: CGPoint(x: 95, y: 105)); leftBrow.addQuadCurve(to: CGPoint(x: 107, y: 103), control: CGPoint(x: 101, y: 100))
-            rightBrow.move(to: CGPoint(x: 149, y: 103)); rightBrow.addQuadCurve(to: CGPoint(x: 161, y: 105), control: CGPoint(x: 155, y: 100))
+            leftBrow.move(to: CGPoint(x: 94, y: 103)); leftBrow.addQuadCurve(to: CGPoint(x: 107, y: 101), control: CGPoint(x: 100, y: 98))
+            rightBrow.move(to: CGPoint(x: 149, y: 101)); rightBrow.addQuadCurve(to: CGPoint(x: 162, y: 103), control: CGPoint(x: 156, y: 98))
         case .focused:
-            leftBrow.move(to: CGPoint(x: 94, y: 103)); leftBrow.addLine(to: CGPoint(x: 109, y: 107))
-            rightBrow.move(to: CGPoint(x: 162, y: 103)); rightBrow.addLine(to: CGPoint(x: 147, y: 107))
+            leftBrow.move(to: CGPoint(x: 93, y: 101)); leftBrow.addLine(to: CGPoint(x: 109, y: 105))
+            rightBrow.move(to: CGPoint(x: 163, y: 101)); rightBrow.addLine(to: CGPoint(x: 147, y: 105))
         case .wink:
-            leftBrow.move(to: CGPoint(x: 95, y: 104)); leftBrow.addQuadCurve(to: CGPoint(x: 107, y: 102), control: CGPoint(x: 101, y: 99))
-            rightBrow.move(to: CGPoint(x: 149, y: 106)); rightBrow.addQuadCurve(to: CGPoint(x: 161, y: 108), control: CGPoint(x: 155, y: 103))
+            leftBrow.move(to: CGPoint(x: 94, y: 102)); leftBrow.addQuadCurve(to: CGPoint(x: 107, y: 100), control: CGPoint(x: 100, y: 97))
+            rightBrow.move(to: CGPoint(x: 149, y: 104)); rightBrow.addQuadCurve(to: CGPoint(x: 162, y: 106), control: CGPoint(x: 156, y: 101))
         case .curious:
-            leftBrow.move(to: CGPoint(x: 94, y: 102)); leftBrow.addQuadCurve(to: CGPoint(x: 107, y: 99), control: CGPoint(x: 100, y: 95))
-            rightBrow.move(to: CGPoint(x: 149, y: 101)); rightBrow.addQuadCurve(to: CGPoint(x: 162, y: 103), control: CGPoint(x: 156, y: 97))
+            leftBrow.move(to: CGPoint(x: 93, y: 100)); leftBrow.addQuadCurve(to: CGPoint(x: 107, y: 97), control: CGPoint(x: 100, y: 93))
+            rightBrow.move(to: CGPoint(x: 149, y: 99)); rightBrow.addQuadCurve(to: CGPoint(x: 163, y: 101), control: CGPoint(x: 156, y: 95))
         case .shy:
-            leftBrow.move(to: CGPoint(x: 94, y: 107)); leftBrow.addQuadCurve(to: CGPoint(x: 108, y: 103), control: CGPoint(x: 102, y: 103))
-            rightBrow.move(to: CGPoint(x: 148, y: 103)); rightBrow.addQuadCurve(to: CGPoint(x: 162, y: 107), control: CGPoint(x: 154, y: 103))
+            leftBrow.move(to: CGPoint(x: 93, y: 105)); leftBrow.addQuadCurve(to: CGPoint(x: 108, y: 101), control: CGPoint(x: 102, y: 101))
+            rightBrow.move(to: CGPoint(x: 148, y: 101)); rightBrow.addQuadCurve(to: CGPoint(x: 163, y: 105), control: CGPoint(x: 154, y: 101))
         case .sleepy:
-            leftBrow.move(to: CGPoint(x: 95, y: 108)); leftBrow.addLine(to: CGPoint(x: 108, y: 107))
-            rightBrow.move(to: CGPoint(x: 148, y: 107)); rightBrow.addLine(to: CGPoint(x: 161, y: 108))
+            leftBrow.move(to: CGPoint(x: 94, y: 106)); leftBrow.addLine(to: CGPoint(x: 108, y: 105))
+            rightBrow.move(to: CGPoint(x: 148, y: 105)); rightBrow.addLine(to: CGPoint(x: 162, y: 106))
         case .smug:
-            leftBrow.move(to: CGPoint(x: 95, y: 104)); leftBrow.addLine(to: CGPoint(x: 108, y: 106))
-            rightBrow.move(to: CGPoint(x: 148, y: 104)); rightBrow.addQuadCurve(to: CGPoint(x: 162, y: 101), control: CGPoint(x: 155, y: 99))
+            leftBrow.move(to: CGPoint(x: 94, y: 102)); leftBrow.addLine(to: CGPoint(x: 108, y: 104))
+            rightBrow.move(to: CGPoint(x: 148, y: 102)); rightBrow.addQuadCurve(to: CGPoint(x: 163, y: 99), control: CGPoint(x: 156, y: 97))
         }
-        strokePath(ctx, path: leftBrow, color: ink, width: 3.6)
-        strokePath(ctx, path: rightBrow, color: ink, width: 3.6)
+        strokePath(ctx, path: leftBrow, color: ink, width: 3.8)
+        strokePath(ctx, path: rightBrow, color: ink, width: 3.8)
 
         // Eyes
         switch expression {
         case .wink:
-            drawGlossyEye(cx: 103, cy: 122)
+            drawGlossyEye(cx: 102, cy: 121)
             let winkArc = CGMutablePath()
-            winkArc.move(to: CGPoint(x: 145, y: 123)); winkArc.addQuadCurve(to: CGPoint(x: 163, y: 123), control: CGPoint(x: 154, y: 112))
-            strokePath(ctx, path: winkArc, color: ink, width: 4.5)
+            winkArc.move(to: CGPoint(x: 144, y: 122)); winkArc.addQuadCurve(to: CGPoint(x: 164, y: 122), control: CGPoint(x: 154, y: 110))
+            strokePath(ctx, path: winkArc, color: ink, width: 4.6)
 
         case .curious:
-            drawGlossyEye(cx: 103, cy: 122, rx: 9.2, ry: 10.6)
-            drawGlossyEye(cx: 153, cy: 122, rx: 9.2, ry: 10.6)
+            drawGlossyEye(cx: 102, cy: 121, rx: 10.0, ry: 11.2)
+            drawGlossyEye(cx: 154, cy: 121, rx: 10.0, ry: 11.2)
 
         case .starry:
-            drawGlossyEye(cx: 103, cy: 122, rx: 9.8, ry: 10.8)
-            drawGlossyEye(cx: 153, cy: 122, rx: 9.8, ry: 10.8)
-            drawMiniStar(ctx, center: CGPoint(x: 103, y: 121), radius: 5.5, fill: rgba(1.00, 0.92, 0.45), stroke: nil)
-            drawMiniStar(ctx, center: CGPoint(x: 153, y: 121), radius: 5.5, fill: rgba(1.00, 0.92, 0.45), stroke: nil)
+            drawGlossyEye(cx: 102, cy: 121, rx: 10.2, ry: 11.2)
+            drawGlossyEye(cx: 154, cy: 121, rx: 10.2, ry: 11.2)
+            drawMiniStar(ctx, center: CGPoint(x: 102, y: 120), radius: 5.8, fill: rgba(1.00, 0.92, 0.45), stroke: nil)
+            drawMiniStar(ctx, center: CGPoint(x: 154, y: 120), radius: 5.8, fill: rgba(1.00, 0.92, 0.45), stroke: nil)
 
         case .sleepy:
             let lClosed = CGMutablePath()
-            lClosed.move(to: CGPoint(x: 94, y: 122)); lClosed.addQuadCurve(to: CGPoint(x: 112, y: 122), control: CGPoint(x: 103, y: 129))
+            lClosed.move(to: CGPoint(x: 93, y: 121)); lClosed.addQuadCurve(to: CGPoint(x: 112, y: 121), control: CGPoint(x: 102, y: 128))
             let rClosed = CGMutablePath()
-            rClosed.move(to: CGPoint(x: 144, y: 122)); rClosed.addQuadCurve(to: CGPoint(x: 162, y: 122), control: CGPoint(x: 153, y: 129))
-            strokePath(ctx, path: lClosed, color: ink, width: 4.4)
-            strokePath(ctx, path: rClosed, color: ink, width: 4.4)
+            rClosed.move(to: CGPoint(x: 144, y: 121)); rClosed.addQuadCurve(to: CGPoint(x: 163, y: 121), control: CGPoint(x: 154, y: 128))
+            strokePath(ctx, path: lClosed, color: ink, width: 4.5)
+            strokePath(ctx, path: rClosed, color: ink, width: 4.5)
 
         case .laugh:
             let lArc = CGMutablePath()
-            lArc.move(to: CGPoint(x: 94, y: 124)); lArc.addQuadCurve(to: CGPoint(x: 112, y: 124), control: CGPoint(x: 103, y: 112))
+            lArc.move(to: CGPoint(x: 93, y: 123)); lArc.addQuadCurve(to: CGPoint(x: 112, y: 123), control: CGPoint(x: 102, y: 110))
             let rArc = CGMutablePath()
-            rArc.move(to: CGPoint(x: 144, y: 124)); rArc.addQuadCurve(to: CGPoint(x: 162, y: 124), control: CGPoint(x: 153, y: 112))
+            rArc.move(to: CGPoint(x: 144, y: 123)); rArc.addQuadCurve(to: CGPoint(x: 163, y: 123), control: CGPoint(x: 154, y: 110))
             strokePath(ctx, path: lArc, color: ink, width: 4.6)
             strokePath(ctx, path: rArc, color: ink, width: 4.6)
 
         case .smug:
-            drawGlossyEye(cx: 103, cy: 124, rx: 8.5, ry: 7.5)
-            drawGlossyEye(cx: 153, cy: 124, rx: 8.5, ry: 7.5)
+            drawGlossyEye(cx: 102, cy: 123, rx: 9.2, ry: 7.8)
+            drawGlossyEye(cx: 154, cy: 123, rx: 9.2, ry: 7.8)
             let lids = CGMutablePath()
-            lids.move(to: CGPoint(x: 93, y: 119)); lids.addLine(to: CGPoint(x: 113, y: 119))
-            lids.move(to: CGPoint(x: 143, y: 119)); lids.addLine(to: CGPoint(x: 163, y: 119))
+            lids.move(to: CGPoint(x: 92, y: 118)); lids.addLine(to: CGPoint(x: 113, y: 118))
+            lids.move(to: CGPoint(x: 143, y: 118)); lids.addLine(to: CGPoint(x: 164, y: 118))
             strokePath(ctx, path: lids, color: ink, width: 4.2)
 
         default:
-            drawGlossyEye(cx: 103, cy: 122)
-            drawGlossyEye(cx: 153, cy: 122)
+            drawGlossyEye(cx: 102, cy: 121)
+            drawGlossyEye(cx: 154, cy: 121)
         }
 
         // Mouth
         switch expression {
         case .happy, .wink, .starry, .laugh:
             let mouth = CGMutablePath()
-            let halfW: CGFloat = (expression == .laugh) ? 14 : 12
-            let depth: CGFloat = (expression == .laugh) ? 19 : 17
-            mouth.move(to: CGPoint(x: 128 - halfW, y: 134))
-            mouth.addLine(to: CGPoint(x: 128 + halfW, y: 134))
-            mouth.addCurve(to: CGPoint(x: 128 - halfW, y: 134), control1: CGPoint(x: 128 + halfW - 1, y: 134 + depth), control2: CGPoint(x: 128 - halfW + 1, y: 134 + depth))
+            let halfW: CGFloat = (expression == .laugh) ? 15.5 : 13.5
+            let depth: CGFloat = (expression == .laugh) ? 20 : 18
+            mouth.move(to: CGPoint(x: 128 - halfW, y: 133))
+            mouth.addQuadCurve(to: CGPoint(x: 128 + halfW, y: 133), control: CGPoint(x: 128, y: 136))
+            mouth.addCurve(to: CGPoint(x: 128 - halfW, y: 133), control1: CGPoint(x: 128 + halfW - 1, y: 133 + depth), control2: CGPoint(x: 128 - halfW + 1, y: 133 + depth))
             mouth.closeSubpath()
             ctx.saveGState()
-            ctx.addPath(mouth); ctx.setFillColor(ink); ctx.fillPath()
+            ctx.addPath(mouth); ctx.setFillColor(rgba(0.64, 0.22, 0.24)); ctx.fillPath()
             ctx.addPath(mouth); ctx.clip()
-            ctx.setFillColor(rgba(0.95, 0.45, 0.42))
-            ctx.fillEllipse(in: CGRect(x: 119, y: 139, width: 18, height: 10))
+            ctx.setFillColor(rgba(0.96, 0.50, 0.45))
+            ctx.fillEllipse(in: CGRect(x: 118, y: 139, width: 20, height: 11))
             ctx.restoreGState()
-            strokePath(ctx, path: mouth, color: ink, width: 3.2)
+            strokePath(ctx, path: mouth, color: ink, width: 3.4)
 
         case .gentle:
             let smile = CGMutablePath()
@@ -820,23 +891,27 @@ public enum OctopusAvatarRenderer {
 
         case .bowtie:
             let leftWing = CGMutablePath()
-            leftWing.move(to: CGPoint(x: 124, y: 175))
-            leftWing.addCurve(to: CGPoint(x: 102, y: 164), control1: CGPoint(x: 114, y: 164), control2: CGPoint(x: 106, y: 162))
-            leftWing.addCurve(to: CGPoint(x: 102, y: 186), control1: CGPoint(x: 98, y: 170), control2: CGPoint(x: 98, y: 180))
-            leftWing.addCurve(to: CGPoint(x: 124, y: 175), control1: CGPoint(x: 108, y: 188), control2: CGPoint(x: 116, y: 182))
+            leftWing.move(to: CGPoint(x: 124, y: 172))
+            leftWing.addCurve(to: CGPoint(x: 99, y: 159), control1: CGPoint(x: 114, y: 160), control2: CGPoint(x: 104, y: 157))
+            leftWing.addCurve(to: CGPoint(x: 99, y: 185), control1: CGPoint(x: 94, y: 166), control2: CGPoint(x: 94, y: 178))
+            leftWing.addCurve(to: CGPoint(x: 124, y: 172), control1: CGPoint(x: 105, y: 187), control2: CGPoint(x: 115, y: 180))
             leftWing.closeSubpath()
 
             let rightWing = CGMutablePath()
-            rightWing.move(to: CGPoint(x: 132, y: 175))
-            rightWing.addCurve(to: CGPoint(x: 154, y: 164), control1: CGPoint(x: 142, y: 164), control2: CGPoint(x: 150, y: 162))
-            rightWing.addCurve(to: CGPoint(x: 154, y: 186), control1: CGPoint(x: 158, y: 170), control2: CGPoint(x: 158, y: 180))
-            rightWing.addCurve(to: CGPoint(x: 132, y: 175), control1: CGPoint(x: 148, y: 188), control2: CGPoint(x: 140, y: 182))
+            rightWing.move(to: CGPoint(x: 132, y: 172))
+            rightWing.addCurve(to: CGPoint(x: 157, y: 159), control1: CGPoint(x: 142, y: 160), control2: CGPoint(x: 152, y: 157))
+            rightWing.addCurve(to: CGPoint(x: 157, y: 185), control1: CGPoint(x: 162, y: 166), control2: CGPoint(x: 162, y: 178))
+            rightWing.addCurve(to: CGPoint(x: 132, y: 172), control1: CGPoint(x: 151, y: 187), control2: CGPoint(x: 141, y: 180))
             rightWing.closeSubpath()
 
-            let knot = CGPath(roundedRect: CGRect(x: 121, y: 168, width: 14, height: 14), cornerWidth: 5, cornerHeight: 5, transform: nil)
-            fillAndStroke(ctx, path: leftWing, fill: accent, stroke: accentDark, width: 4.0)
-            fillAndStroke(ctx, path: rightWing, fill: accent, stroke: accentDark, width: 4.0)
-            fillAndStroke(ctx, path: knot, fill: accent, stroke: accentDark, width: 4.0)
+            let knot = CGPath(roundedRect: CGRect(x: 120, y: 164, width: 16, height: 16), cornerWidth: 6, cornerHeight: 6, transform: nil)
+            fillAndStroke(ctx, path: leftWing, fill: accent, stroke: accentDark, width: 4.2)
+            fillAndStroke(ctx, path: rightWing, fill: accent, stroke: accentDark, width: 4.2)
+            let creases = CGMutablePath()
+            creases.move(to: CGPoint(x: 119, y: 172)); creases.addLine(to: CGPoint(x: 110, y: 172))
+            creases.move(to: CGPoint(x: 137, y: 172)); creases.addLine(to: CGPoint(x: 146, y: 172))
+            strokePath(ctx, path: creases, color: accentDark, width: 2.6)
+            fillAndStroke(ctx, path: knot, fill: accent, stroke: accentDark, width: 4.2)
 
         case .tie:
             let blade = CGMutablePath()
@@ -1280,15 +1355,17 @@ public enum OctopusAvatarRenderer {
             return
 
         case .stickyNote:
-            ctx.saveGState(); ctx.translateBy(x: cx, y: cy); ctx.rotate(by: 0.12)
-            let back = CGPath(roundedRect: CGRect(x: -14, y: -12, width: 32, height: 30), cornerWidth: 5, cornerHeight: 5, transform: nil)
-            fillAndStroke(ctx, path: back, fill: accent, stroke: ink, width: 3.8)
-            let front = CGPath(roundedRect: CGRect(x: -18, y: -18, width: 32, height: 30), cornerWidth: 5, cornerHeight: 5, transform: nil)
-            fillAndStroke(ctx, path: front, fill: rgba(0.98, 0.95, 0.72), stroke: ink, width: 3.8)
+            ctx.saveGState(); ctx.translateBy(x: cx, y: cy); ctx.rotate(by: 0.14)
+            let sheet3 = CGPath(roundedRect: CGRect(x: -11, y: -8, width: 32, height: 30), cornerWidth: 5, cornerHeight: 5, transform: nil)
+            fillAndStroke(ctx, path: sheet3, fill: rgba(0.32, 0.76, 0.78), stroke: ink, width: 3.8)
+            let sheet2 = CGPath(roundedRect: CGRect(x: -14, y: -13, width: 32, height: 30), cornerWidth: 5, cornerHeight: 5, transform: nil)
+            fillAndStroke(ctx, path: sheet2, fill: accent, stroke: ink, width: 3.8)
+            let front = CGPath(roundedRect: CGRect(x: -18, y: -19, width: 32, height: 30), cornerWidth: 5, cornerHeight: 5, transform: nil)
+            fillAndStroke(ctx, path: front, fill: rgba(0.99, 0.96, 0.72), stroke: ink, width: 3.8)
             let plus = CGMutablePath()
-            plus.move(to: CGPoint(x: -8, y: -3)); plus.addLine(to: CGPoint(x: 4, y: -3))
-            plus.move(to: CGPoint(x: -2, y: -9)); plus.addLine(to: CGPoint(x: -2, y: 3))
-            strokePath(ctx, path: plus, color: ink, width: 3.2)
+            plus.move(to: CGPoint(x: -8, y: -4)); plus.addLine(to: CGPoint(x: 4, y: -4))
+            plus.move(to: CGPoint(x: -2, y: -10)); plus.addLine(to: CGPoint(x: -2, y: 2))
+            strokePath(ctx, path: plus, color: ink, width: 3.4)
             ctx.restoreGState()
 
         case .gear:

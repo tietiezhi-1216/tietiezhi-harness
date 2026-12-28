@@ -39,6 +39,19 @@ final class MenuActionDispatcher: NSObject {
     }
 }
 
+extension NSMenuItem {
+    /// Forces `NSMenuItem.image` to display on macOS 27+ (where `preferredImageVisibility`
+    /// defaults to `.automatic` and suppresses icons), while remaining compile-safe on older SDKs.
+    func forceImageVisible() {
+        let sel = NSSelectorFromString("setPreferredImageVisibility:")
+        guard responds(to: sel) else { return }
+        typealias Setter = @convention(c) (AnyObject, Selector, Int) -> Void
+        let imp = method(for: sel)
+        let fn = unsafeBitCast(imp, to: Setter.self)
+        fn(self, sel, 1) // NSMenuItemImageVisibilityVisible
+    }
+}
+
 /// Pops an `NSMenu` cleanly UPWARD above the anchor control (into the open chat canvas).
 @MainActor
 func popUpMenuAboveAnchor(_ menu: NSMenu, anchorView: NSView, dispatcher: MenuActionDispatcher) {
@@ -171,6 +184,7 @@ public struct ModelSelectorPopover: View {
                     let item = NSMenuItem(title: model.displayName, action: #selector(MenuActionDispatcher.invoke(_:)), keyEquivalent: "")
                     item.target = dispatcher
                     item.image = icon
+                    item.forceImageVisible()
                     item.state = isSelected ? .on : .off
 
                     let defaultThinking = model.supportedThinkingLevels.contains(conversation.thinkingLevel)
@@ -227,6 +241,7 @@ public struct ModelSelectorPopover: View {
         )
         manageItem.target = dispatcher
         manageItem.image = NSImage(systemSymbolName: "plus.circle", accessibilityDescription: nil)
+        manageItem.forceImageVisible()
         manageItem.representedObject = MenuClosureAction {
             onOpenSettings(.providers)
         }

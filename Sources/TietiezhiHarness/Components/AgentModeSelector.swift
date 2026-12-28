@@ -64,6 +64,7 @@ public struct AgentModeSelector: View {
         let dispatcher = MenuActionDispatcher()
         let menu = NSMenu(title: "智能体")
         menu.autoenablesItems = false
+        menu.showsStateColumn = true
         menu.appearance = anchorView.effectiveAppearance
 
         menu.addItem(.sectionHeader(title: "智能体"))
@@ -80,6 +81,7 @@ public struct AgentModeSelector: View {
             item.toolTip = agent.summary
             item.image = AgentAvatarView.menuIcon(for: agent, pointSize: 18)
                 ?? NSImage(systemSymbolName: agent.resolvedAvatarPreset.fallbackSymbol, accessibilityDescription: nil)
+            item.forceImageVisible()
             item.representedObject = MenuClosureAction {
                 Task {
                     await viewModel.updateActiveSelection(agentID: agent.id)
@@ -96,6 +98,7 @@ public struct AgentModeSelector: View {
         )
         manageItem.target = dispatcher
         manageItem.image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)
+        manageItem.forceImageVisible()
         manageItem.representedObject = MenuClosureAction {
             onOpenSettings(.agents)
         }
