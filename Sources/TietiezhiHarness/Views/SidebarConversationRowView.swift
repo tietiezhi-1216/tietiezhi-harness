@@ -20,6 +20,7 @@ struct SidebarConversationRowView: View {
     @StateObject private var menuAnchor = NativeMenuAnchorBox()
     @StateObject private var hoveredButton = LocalState<String?>(nil)
     @StateObject private var isMenuOpen = LocalState<Bool>(false)
+    @StateObject private var isEditingTitle = LocalState<Bool>(false)
 
     private var isSelected: Bool {
         !viewModel.isShowingAutomations && viewModel.selectedConversationID == conversation.id
@@ -49,29 +50,85 @@ struct SidebarConversationRowView: View {
         isHovered || isMenuOpen.value
     }
 
+    private var isMoreHighlighted: Bool {
+        hoveredButton.value == "more" || isMenuOpen.value
+    }
+
     private var isDraggingThis: Bool {
         dragCoordinator.draggingConversationID == conversation.id
     }
 
     var body: some View {
-        let isMoreHighlighted = hoveredButton.value == "more" || isMenuOpen.value
+        Group {
+            if isEditingTitle.value {
+                editingRow
+            } else {
+                displayRow
+            }
+        }
+    }
+
+    private var editingRow: some View {
+        HStack(spacing: 6) {
+            leadingStatusOrLogo
+            InlineRenameTextField(
+                initialText: conversation.title,
+                fontSize: 12.5,
+                fontWeight: isSelected ? .medium : .regular,
+                onCommit: { newTitle in
+                    commitInlineRename(newTitle)
+                },
+                onCancel: {
+                    isEditingTitle.value = false
+                }
+            )
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 8)
+        .frame(height: 30)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(HarnessTheme.selectedRowFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(HarnessTheme.strongBorder, lineWidth: 1)
+        )
+        .padding(.leading, indented ? 14 : 0)
+    }
+
+    @ViewBuilder
+    private var leadingStatusOrLogo: some View {
+        if isRunning {
+            ProgressView()
+                .scaleEffect(0.42)
+                .frame(width: 14, height: 14)
+        } else if showVendorLogo {
+            VendorLogoView(vendor: conversation.vendor, size: 14)
+                .frame(width: 16, height: 14, alignment: .center)
+        }
+    }
+
+    private var displayRow: some View {
         HStack(spacing: 4) {
             Button {
-                Task { await viewModel.selectConversation(conversation.id) }
+                let event = NSApp.currentEvent
+                let isDoubleClick = (event?.type == .leftMouseUp || event?.type == .leftMouseDown)
+                    && (event?.clickCount ?? 0) >= 2
+                if isDoubleClick {
+                    beginInlineRename()
+                } else {
+                    Task { await viewModel.selectConversation(conversation.id) }
+                }
             } label: {
                 HStack(spacing: 6) {
-                    if isRunning {
-                        ProgressView()
-                            .scaleEffect(0.42)
-                            .frame(width: 14, height: 14)
-                    } else if showVendorLogo {
-                        VendorLogoView(vendor: conversation.vendor, size: 14)
-                            .frame(width: 16, height: 14, alignment: .center)
-                    }
+                    leadingStatusOrLogo
 
                     Text(conversation.title)
                         .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
                         .foregroundStyle(isArchived ? .tertiary : (isSelected ? .primary : .secondary))
+                        .animation(nil, value: isSelected)
                         .lineLimit(1)
                         .truncationMode(.tail)
 
@@ -79,7 +136,7 @@ struct SidebarConversationRowView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HarnessNoPressFeedbackButtonStyle())
 
             if showActions {
                 HStack(spacing: 2) {
@@ -98,7 +155,7 @@ struct SidebarConversationRowView: View {
                             )
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                     .onHover { hovering in
                         if hovering {
                             hoveredButton.value = "archive"
@@ -122,7 +179,7 @@ struct SidebarConversationRowView: View {
                             )
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                     .onHover { hovering in
                         if hovering {
                             hoveredButton.value = "more"
@@ -185,7 +242,7 @@ struct SidebarConversationRowView: View {
             return NSItemProvider(object: "conv:\(conversation.id.uuidString)" as NSString)
         }
         .contextMenu {
-            Button("重命名") { onRequestRename(conversation) }
+            Button("重命名") { beginInlineRename() }
             Button(isPinned ? "取消固定" : "固定此对话") {
                 viewModel.toggleConversationPinned(conversation.id)
             }
@@ -232,7 +289,7 @@ struct SidebarConversationRowView: View {
         menu.appearance = anchorView.effectiveAppearance
 
         menu.addItem(makeMenuItem(title: "重命名", symbol: "pencil", dispatcher: dispatcher) {
-            onRequestRename(conversation)
+            beginInlineRename()
         })
 
         menu.addItem(makeMenuItem(
@@ -297,6 +354,21 @@ struct SidebarConversationRowView: View {
         _ = withExtendedLifetime(dispatcher) {
             menu.popUp(positioning: nil, at: point, in: anchorView)
         }
+    }
+
+    private func beginInlineRename() {
+        hoveredButton.value = nil
+        isEditingTitle.value = true
+        if !isSelected {
+            Task { await viewModel.selectConversation(conversation.id) }
+        }
+    }
+
+    private func commitInlineRename(_ rawTitle: String) {
+        isEditingTitle.value = false
+        let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != conversation.title else { return }
+        Task { await viewModel.renameConversation(id: conversation.id, title: trimmed) }
     }
 
     private func relativeTime(_ date: Date) -> String {

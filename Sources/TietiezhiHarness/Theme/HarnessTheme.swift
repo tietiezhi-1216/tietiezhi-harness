@@ -181,3 +181,12 @@ public struct HarnessGhostButtonStyle: ButtonStyle {
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
+
+/// Plain hit-testing button style without macOS `PlainButtonStyle`'s press-dimming flash.
+public struct HarnessNoPressFeedbackButtonStyle: ButtonStyle {
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
+}

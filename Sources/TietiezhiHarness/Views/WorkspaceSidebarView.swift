@@ -126,7 +126,7 @@ public struct WorkspaceSidebarView: View {
                 )
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HarnessNoPressFeedbackButtonStyle())
             .onHover { hovering in ui.hoveredRowID = hovering ? "footer-settings" : nil }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -160,7 +160,7 @@ public struct WorkspaceSidebarView: View {
                     .padding(.vertical, 3)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                 .help("折叠或展开项目列表")
 
                 Spacer()
@@ -177,7 +177,7 @@ public struct WorkspaceSidebarView: View {
                             )
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                     .onHover { hovering in ui.hoveredRowID = hovering ? "projects-add" : nil }
                     .opacity(ui.isProjectsHeaderHovered ? 1 : 0)
                     .allowsHitTesting(ui.isProjectsHeaderHovered)
@@ -197,7 +197,7 @@ public struct WorkspaceSidebarView: View {
                             )
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                     .onHover { hovering in customizeAnchor.isHovered = hovering }
                     .background(NativeMenuAnchorView(box: customizeAnchor))
                     .opacity(showCustomize ? 1 : 0)
@@ -230,7 +230,7 @@ public struct WorkspaceSidebarView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                 } else {
                     ForEach(viewModel.displayedSidebarProjects) { project in
                         SidebarProjectRowView(
@@ -273,7 +273,7 @@ public struct WorkspaceSidebarView: View {
                     .padding(.vertical, 3)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                 .help("折叠或展开独立对话")
 
                 Spacer()
@@ -291,7 +291,7 @@ public struct WorkspaceSidebarView: View {
                         )
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                 .onHover { hovering in ui.hoveredRowID = hovering ? "standalone-add" : nil }
                 .opacity(ui.isStandaloneHeaderHovered ? 1 : 0)
                 .allowsHitTesting(ui.isStandaloneHeaderHovered)
@@ -522,7 +522,7 @@ public struct WorkspaceSidebarView: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HarnessNoPressFeedbackButtonStyle())
         .onHover { hovering in ui.hoveredRowID = hovering ? id : nil }
     }
 }

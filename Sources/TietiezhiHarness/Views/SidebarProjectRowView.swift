@@ -145,10 +145,12 @@ struct SidebarProjectRowView: View {
                 HStack(spacing: 8) {
                     projectLeadingIcon
                         .frame(width: 18, height: 18, alignment: .center)
+                        .animation(nil, value: isActiveProject)
 
                     Text(project.name)
                         .font(.system(size: 12.5, weight: isActiveProject ? .semibold : .medium))
                         .foregroundStyle(isActiveProject ? .primary : .secondary)
+                        .animation(nil, value: isActiveProject)
                         .lineLimit(1)
                         .truncationMode(.middle)
 
@@ -162,7 +164,7 @@ struct SidebarProjectRowView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HarnessNoPressFeedbackButtonStyle())
 
             if showHeaderActions {
                 HStack(spacing: 2) {
@@ -180,7 +182,7 @@ struct SidebarProjectRowView: View {
                             )
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                     .onHover { hovering in
                         if hovering {
                             hoveredButton.value = "more"
@@ -204,7 +206,7 @@ struct SidebarProjectRowView: View {
                             )
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                     .onHover { hovering in
                         if hovering {
                             hoveredButton.value = "add"
