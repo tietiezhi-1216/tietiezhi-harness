@@ -269,7 +269,11 @@ public final class AppViewModel {
 
         let cfg = providerConfigs.first { $0.vendor == vendor } ?? ProviderConfig(vendor: vendor)
         let resolved = credentialService.resolveSecret(for: vendor, preference: cfg.authPreference)
-        let baseURL = resolved?.descriptor.baseURLHint ?? cfg.baseURL
+        let trimmedCfgURL = cfg.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveCfgURL = trimmedCfgURL.isEmpty ? vendor.defaultBaseURL : trimmedCfgURL
+        let baseURL = (effectiveCfgURL == vendor.defaultBaseURL)
+            ? (resolved?.descriptor.baseURLHint ?? effectiveCfgURL)
+            : effectiveCfgURL
 
         do {
             let result = try await LiveModelFetcher.fetchModels(
@@ -576,9 +580,13 @@ public final class AppViewModel {
     }
 
     public func saveProviderConfig(_ config: ProviderConfig) async {
-        try? await store?.saveProviderConfig(config)
-        if let idx = providerConfigs.firstIndex(where: { $0.vendor == config.vendor }) { providerConfigs[idx] = config }
+        if let idx = providerConfigs.firstIndex(where: { $0.vendor == config.vendor }) {
+            providerConfigs[idx] = config
+        } else {
+            providerConfigs.append(config)
+        }
         refreshDiscoveredCredentials()
+        try? await store?.saveProviderConfig(config)
     }
 
     public func saveAPIKey(_ secret: String, for vendor: VendorID) {

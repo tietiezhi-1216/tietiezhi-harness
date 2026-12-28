@@ -185,7 +185,9 @@ struct ProvidersSettingsPane: View {
 
                         HStack(spacing: 8) {
                             Button {
+                                let updated = buildDraftConfig(for: vendor, isEnabled: cfg.isEnabled)
                                 Task {
+                                    await viewModel.saveProviderConfig(updated)
                                     await viewModel.syncLiveModels(for: vendor)
                                     loadDrafts(for: vendor)
                                 }
@@ -212,18 +214,12 @@ struct ProvidersSettingsPane: View {
                             Spacer()
 
                             Button("保存配置") {
-                                let customs = draft.customModelsDraft
-                                    .split(separator: ",")
-                                    .map { $0.trimmingCharacters(in: .whitespaces) }
-                                    .filter { !$0.isEmpty }
-                                let updated = ProviderConfig(
-                                    vendor: vendor,
-                                    baseURL: draft.baseURLDraft.isEmpty ? vendor.defaultBaseURL : draft.baseURLDraft,
-                                    authPreference: draft.authPref,
-                                    customModelIDs: customs,
-                                    isEnabled: cfg.isEnabled
-                                )
-                                Task { await viewModel.saveProviderConfig(updated) }
+                                let updated = buildDraftConfig(for: vendor, isEnabled: cfg.isEnabled)
+                                Task {
+                                    await viewModel.saveProviderConfig(updated)
+                                    viewModel.credentialTestResults[vendor] = "配置已保存（\(updated.baseURL)）"
+                                    loadDrafts(for: vendor)
+                                }
                             }
                             .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
                         }
@@ -244,6 +240,21 @@ struct ProvidersSettingsPane: View {
     private func selectExpandedVendor(_ vendor: VendorID) {
         draft.expandedVendor = vendor
         loadDrafts(for: vendor)
+    }
+
+    private func buildDraftConfig(for vendor: VendorID, isEnabled: Bool) -> ProviderConfig {
+        let trimmedURL = draft.baseURLDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let customs = draft.customModelsDraft
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        return ProviderConfig(
+            vendor: vendor,
+            baseURL: trimmedURL.isEmpty ? vendor.defaultBaseURL : trimmedURL,
+            authPreference: draft.authPref,
+            customModelIDs: customs,
+            isEnabled: isEnabled
+        )
     }
 
     private func loadDrafts(for vendor: VendorID) {
