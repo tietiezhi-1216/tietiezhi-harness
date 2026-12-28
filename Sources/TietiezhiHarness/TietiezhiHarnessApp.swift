@@ -67,7 +67,8 @@ struct TietiezhiHarnessApp: App {
                             let closeBtn = window.standardWindowButton(.closeButton)
                             let closeX = closeBtn.flatMap { b in b.superview.map { $0.convert(b.frame, to: nil).minX } } ?? -1
                             let closeMidY = closeBtn.flatMap { b in b.superview.map { frameH - $0.convert(b.frame, to: nil).midY } } ?? -1
-                            print("SMOKE_TITLEBAR toolbar=\(window.toolbar != nil) titlebarH=\(titlebarH) closeX=\(closeX) closeMidY=\(closeMidY)")
+                            let itemsCount = window.toolbar?.items.count ?? -1
+                            print("SMOKE_TITLEBAR toolbar=\(window.toolbar != nil) items=\(itemsCount) titlebarH=\(titlebarH) closeX=\(closeX) closeMidY=\(closeMidY)")
                         }
                         NSApplication.shared.terminate(nil)
                     }
