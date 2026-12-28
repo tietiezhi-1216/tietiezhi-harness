@@ -69,6 +69,25 @@ struct TietiezhiHarnessApp: App {
                             let closeMidY = closeBtn.flatMap { b in b.superview.map { frameH - $0.convert(b.frame, to: nil).midY } } ?? -1
                             let itemsCount = window.toolbar?.items.count ?? -1
                             print("SMOKE_TITLEBAR toolbar=\(window.toolbar != nil) items=\(itemsCount) titlebarH=\(titlebarH) closeX=\(closeX) closeMidY=\(closeMidY)")
+
+                            // Verify live browser button click-through (open -> close) in the 52pt toolbar
+                            let browserBtnX = window.frame.width - 12 - 28 - 4 - 14
+                            let winPt = NSPoint(x: browserBtnX, y: frameH - 26)
+                            let sendToggleClick = {
+                                let ts = ProcessInfo.processInfo.systemUptime
+                                if let down = NSEvent.mouseEvent(with: .leftMouseDown, location: winPt, modifierFlags: [], timestamp: ts, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1.0),
+                                   let up = NSEvent.mouseEvent(with: .leftMouseUp, location: winPt, modifierFlags: [], timestamp: ts + 0.02, windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 1, pressure: 0.0) {
+                                    window.sendEvent(down)
+                                    window.sendEvent(up)
+                                }
+                            }
+                            sendToggleClick()
+                            try? await Task.sleep(nanoseconds: 120_000_000)
+                            let opened = (viewModel.rightInspectorMode == .browser)
+                            sendToggleClick()
+                            try? await Task.sleep(nanoseconds: 120_000_000)
+                            let closed = (viewModel.rightInspectorMode == nil)
+                            print("SMOKE_BROWSER_TOGGLE opened=\(opened) closed=\(closed)")
                         }
                         NSApplication.shared.terminate(nil)
                     }

@@ -5,7 +5,6 @@ import WebKit
 public struct BrowserView: View {
     @Bindable var viewModel: AppViewModel
     let onClose: (() -> Void)?
-    @StateObject private var addressInput = LocalState("")
 
     private struct QuickBookmark: Identifiable {
         let id = UUID()
@@ -35,91 +34,8 @@ public struct BrowserView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Button {
-                    viewModel.browserCommandToken = (UUID(), .back)
-                } label: {
-                    Image(systemName: "chevron.left")
-                }
-                .buttonStyle(HarnessGhostButtonStyle())
-                .disabled(!hasActiveURL || !viewModel.browserCanGoBack)
-                .opacity(hasActiveURL && viewModel.browserCanGoBack ? 1 : 0.35)
-
-                Button {
-                    viewModel.browserCommandToken = (UUID(), .forward)
-                } label: {
-                    Image(systemName: "chevron.right")
-                }
-                .buttonStyle(HarnessGhostButtonStyle())
-                .disabled(!hasActiveURL || !viewModel.browserCanGoForward)
-                .opacity(hasActiveURL && viewModel.browserCanGoForward ? 1 : 0.35)
-
-                Button {
-                    let configuredHome = viewModel.generalPreferences.defaultBrowserURL.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if configuredHome.isEmpty {
-                        viewModel.browserURLString = ""
-                        addressInput.value = ""
-                        viewModel.browserIsLoading = false
-                    } else {
-                        navigate(to: configuredHome)
-                    }
-                } label: {
-                    Image(systemName: "house")
-                        .font(.system(size: 11.5))
-                }
-                .buttonStyle(HarnessGhostButtonStyle())
-                .help("返回起始页")
-
-                if hasActiveURL {
-                    Button {
-                        viewModel.browserCommandToken = (UUID(), .reload)
-                    } label: {
-                        Image(systemName: viewModel.browserIsLoading ? "xmark" : "arrow.clockwise")
-                    }
-                    .buttonStyle(HarnessGhostButtonStyle())
-                }
-
-                HStack(spacing: 6) {
-                    Image(systemName: "globe")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                    TextField("输入网址、localhost:端口 或关键词…", text: $addressInput.value)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12))
-                        .onSubmit { navigate(to: addressInput.value) }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(HarnessTheme.subtleSurface)
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
-                )
-
-                if hasActiveURL {
-                    Button {
-                        viewModel.browserCaptureRequestID = UUID()
-                    } label: {
-                        Image(systemName: "text.bubble")
-                            .font(.system(size: 12))
-                    }
-                    .buttonStyle(HarnessGhostButtonStyle())
-                    .help("将当前网页标题、URL 与选中文本发送到对话输入框")
-                }
-
-                Rectangle()
-                    .fill(HarnessTheme.hairlineBorder)
-                    .frame(width: 1, height: 14)
-                    .padding(.horizontal, 4)
-
-                WorkspaceTopActionButtons(viewModel: viewModel)
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 12)
-            .frame(height: 52, alignment: .center)
+            // Clearance for the unified 52pt browser navigation & URL bar in `UnifiedWorkspaceTitlebarRow`.
+            Color.clear.frame(height: 52)
 
             if hasActiveURL && viewModel.browserIsLoading {
                 ProgressView(value: viewModel.browserProgress)
@@ -142,12 +58,12 @@ public struct BrowserView: View {
         }
         .background(HarnessTheme.canvasBackground)
         .onAppear {
-            if addressInput.value.isEmpty {
-                addressInput.value = viewModel.browserURLString
+            if viewModel.browserAddressDraft.isEmpty {
+                viewModel.browserAddressDraft = viewModel.browserURLString
             }
         }
         .onChange(of: viewModel.browserURLString) { _, newValue in
-            addressInput.value = newValue
+            viewModel.browserAddressDraft = newValue
         }
     }
 
@@ -172,10 +88,10 @@ public struct BrowserView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 12))
                         .foregroundStyle(HarnessTheme.tertiaryText)
-                    TextField("输入 localhost:3000、网址或搜索关键词…", text: $addressInput.value)
+                    TextField("输入 localhost:3000、网址或搜索关键词…", text: $viewModel.browserAddressDraft)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
-                        .onSubmit { navigate(to: addressInput.value) }
+                        .onSubmit { viewModel.navigateBrowser(to: viewModel.browserAddressDraft) }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
@@ -193,7 +109,7 @@ public struct BrowserView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 148), spacing: 8)], spacing: 8) {
                     ForEach(devBookmarks) { item in
                         Button {
-                            navigate(to: item.url)
+                            viewModel.navigateBrowser(to: item.url)
                         } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: item.icon)
@@ -233,8 +149,10 @@ public struct BrowserView: View {
         .scrollIndicators(.hidden)
         .scrollEdgeEffectStyle(.none, for: .all)
     }
+}
 
-    private func navigate(to raw: String) {
+extension AppViewModel {
+    public func navigateBrowser(to raw: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let normalized: String
@@ -248,9 +166,9 @@ public struct BrowserView: View {
             let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
             normalized = "https://duckduckgo.com/?q=\(encoded)"
         }
-        viewModel.browserURLString = normalized
-        addressInput.value = normalized
-        viewModel.browserCommandToken = (UUID(), .load(normalized))
+        browserURLString = normalized
+        browserAddressDraft = normalized
+        browserCommandToken = (UUID(), .load(normalized))
     }
 }
 

@@ -1,21 +1,12 @@
 import SwiftUI
 
-@MainActor
-private final class RightPanelState: ObservableObject {
-    @Published var isFileTreeVisibleWhenEditing = true
-}
-
-/// Rock-solid right-side inspector hosting the File Editor (LEFT) + Project Directory Tree (RIGHT),
-/// or the Built-in Browser.
-/// - Zero `GeometryReader` threshold oscillation and zero `.overlay(... .ignoresSafeArea)` layering,
-///   completely eliminating macOS 26 `.inspector` jitter and double-ghosting.
-/// - Reversed layout when editing: File Editor sits on the LEFT and Material-icon File Tree on the RIGHT.
 public struct RightWorkspacePanelView: View {
     @Bindable var viewModel: AppViewModel
-    @StateObject private var panelState = RightPanelState()
+    @ObservedObject var layoutState: WorkspaceLayoutState
 
-    public init(viewModel: AppViewModel) {
+    public init(viewModel: AppViewModel, layoutState: WorkspaceLayoutState) {
         self.viewModel = viewModel
+        self.layoutState = layoutState
     }
 
     private var workspaceName: String {
@@ -50,58 +41,8 @@ public struct RightWorkspacePanelView: View {
         let hasOpenFile = viewModel.selectedFileTabID != nil && !viewModel.openFileTabs.isEmpty
 
         return VStack(spacing: 0) {
-            // Unified 52pt titlebar header row (eliminates dead top space; cleanly clears right toolbar buttons)
-            HStack(spacing: 6) {
-                MaterialFolderIcon(isOpen: true, size: 14, folderName: workspaceName, useSemanticColor: true)
-                Text(workspaceName)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(HarnessTheme.primaryText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                Button {
-                    if let project = viewModel.activeProject, !viewModel.isActiveConversationStandalone {
-                        viewModel.addFolderToProject(project.id)
-                    } else {
-                        viewModel.chooseWorkspaceFolder()
-                    }
-                } label: {
-                    Image(systemName: "folder.badge.plus")
-                        .font(.system(size: 12))
-                        .foregroundStyle(HarnessTheme.secondaryText)
-                }
-                .buttonStyle(HarnessGhostButtonStyle())
-                .help(viewModel.activeProject != nil ? "向当前工作区添加文件夹" : "切换项目目录")
-
-                Spacer(minLength: 4)
-
-                if hasOpenFile {
-                    Button {
-                        panelState.isFileTreeVisibleWhenEditing.toggle()
-                    } label: {
-                        Image(systemName: "sidebar.right")
-                            .font(.system(size: 12))
-                            .foregroundStyle(
-                                panelState.isFileTreeVisibleWhenEditing
-                                    ? HarnessTheme.mintAccent
-                                    : HarnessTheme.secondaryText
-                            )
-                    }
-                    .buttonStyle(HarnessGhostButtonStyle())
-                    .help(panelState.isFileTreeVisibleWhenEditing ? "隐藏右侧目录树" : "显示右侧目录树")
-
-                    Rectangle()
-                        .fill(HarnessTheme.hairlineBorder)
-                        .frame(width: 1, height: 14)
-                        .padding(.horizontal, 2)
-                }
-
-                WorkspaceTopActionButtons(viewModel: viewModel)
-            }
-            .padding(.leading, 12)
-            .padding(.trailing, 12)
-            .frame(height: 52, alignment: .center)
-            .background(HarnessTheme.canvasBackground)
+            // Clearance for the unified 52pt titlebar row hosted in `UnifiedWorkspaceTitlebarRow`.
+            Color.clear.frame(height: 52)
 
             // Reversed layout: File Editor on LEFT, File Tree on RIGHT
             if hasOpenFile {
@@ -110,7 +51,7 @@ public struct RightWorkspacePanelView: View {
                         .frame(minWidth: 160, maxWidth: .infinity, maxHeight: .infinity)
                         .layoutPriority(1)
 
-                    if panelState.isFileTreeVisibleWhenEditing {
+                    if layoutState.isFileTreeVisibleWhenEditing {
                         directoryTreeScroll
                             .frame(width: 176)
                             .background(HarnessTheme.subtleSurface.opacity(0.45))

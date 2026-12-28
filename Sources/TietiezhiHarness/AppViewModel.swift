@@ -118,6 +118,7 @@ public final class AppViewModel {
     public var statusNotice: String?
 
     public var browserURLString = ""
+    public var browserAddressDraft = ""
     public var browserTitle = "内置浏览器"
     public var browserIsLoading = false
     public var browserProgress = 0.0
