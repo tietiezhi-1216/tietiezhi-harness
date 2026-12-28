@@ -155,6 +155,7 @@ private struct FileTreeRow: View {
         Group {
             if item.isDirectory {
                 let isExpanded = expandedPaths.contains(item.path)
+                let parentName = URL(fileURLWithPath: item.path).deletingLastPathComponent().lastPathComponent
                 Button {
                     withAnimation(.easeInOut(duration: 0.12)) {
                         onToggleDirectory(item)
@@ -167,8 +168,9 @@ private struct FileTreeRow: View {
                             .frame(width: 10)
                         MaterialFolderIcon(
                             isOpen: isExpanded,
-                            size: 14,
+                            size: 16,
                             folderName: item.name,
+                            parentFolderName: parentName,
                             useSemanticColor: true
                         )
                         Text(item.name)
@@ -187,7 +189,7 @@ private struct FileTreeRow: View {
                     )
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                 .onHover { hovering in hoveredPath = hovering ? item.path : nil }
 
                 if isExpanded {
@@ -241,7 +243,7 @@ private struct FileTreeRow: View {
                     )
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
                 .onHover { hovering in hoveredPath = hovering ? item.path : nil }
             }
         }

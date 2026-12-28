@@ -78,7 +78,7 @@ public struct RightWorkspacePanelView: View {
                         if roots.count > 1 {
                             let name = URL(fileURLWithPath: rootPath).lastPathComponent
                             HStack(spacing: 6) {
-                                MaterialFolderIcon(isOpen: true, size: 13, folderName: name, useSemanticColor: true)
+                                MaterialFolderIcon(isOpen: true, size: 15, folderName: name, isRoot: true, useSemanticColor: true)
                                 Text(name)
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(HarnessTheme.secondaryText)

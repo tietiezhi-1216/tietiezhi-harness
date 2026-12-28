@@ -35,7 +35,7 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
     - 彻底移除 macOS 26 `.inspector`（避免其 `NSScrollPocket` 在 `.ignoresSafeArea(.container, edges: .top)` 下把 `ScrollView` 误渲染为纯白底块及双重重影），将 `RightWorkspacePanelView` 作为纯 SwiftUI `HStack` 第三栏挂载，通过 `1px` 分割线 + `RightPanelResizeHandle` 拖拽调宽，并动态保底中栏 `≥ 380pt`。
     - 配合不透明原生 AppKit `CodeEditorTextView`（`NSTextView`），内置 `SyntaxHighlighter` 支持 JSON、Swift、TS/JS、Python、Shell、YAML、Markdown、XML/HTML 实时语法高亮。
     - **顶栏单行融合（消除顶部 52pt 空窗）**：右侧栏延伸至顶栏（`.ignoresSafeArea(.container, edges: .top)`），文件/编辑器模式（`📁 项目名` + `folder.badge.plus` + 目录树开关）与内置浏览器模式（`< > 🏠 地址栏`）的头部行均直接嵌入 `52pt` 顶栏行内并右侧预留 `158pt` 避让 `[📝  ◫  🌐  >_]` 按钮组，全应用顶栏呈单一平整基线。
-    - **反向布局（文件在左、目录树在右）**：打开文件后左侧展示高亮编辑器、右侧展示可折叠的 Material Icons 语义配色目录树（`Components/MaterialFolderIcon.swift` 复刻官方 Google Material Icons `folder`/`folder_open` SVG 路径，全局所有文件夹图标统一采用）。
+    - **反向布局（文件在左、目录树在右）**：打开文件后左侧展示高亮编辑器、右侧展示可折叠的 VS Code Material Icon Theme 目录树（`Components/MaterialFolderIcon.swift` 在 `useSemanticColor: true` 时直接加载内置 MIT 协议的 `Resources/MaterialFolderIcons/` 官方 `vscode-material-icon-theme` SVG 图标集与 `folder-icons-map.json`，由 macOS 原生 `_NSSVGImageRep` 矢量渲染并支持开合态、深浅色、根目录图标及 `parent/child` 规则；`useSemanticColor: false` 的单色边栏/弹窗装饰图标继续保持极简矢量轮廓）。
 
 ## 2. 关键视图与组件
 

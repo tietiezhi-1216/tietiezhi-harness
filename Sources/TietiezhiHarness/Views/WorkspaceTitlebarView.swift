@@ -335,7 +335,7 @@ struct UnifiedWorkspaceTitlebarRow: View {
         switch viewModel.rightInspectorMode ?? .files {
         case .files:
             HStack(spacing: 6) {
-                MaterialFolderIcon(isOpen: true, size: 14, folderName: workspaceBasename, useSemanticColor: true)
+                MaterialFolderIcon(isOpen: true, size: 15, folderName: workspaceBasename, isRoot: true, useSemanticColor: true)
                 Text(workspaceBasename)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(HarnessTheme.primaryText)
