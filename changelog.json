@@ -1,4 +1,25 @@
 {
   "max_entries": 100,
-  "entries": []
+  "entries": [
+    {
+      "version": "0.1.1",
+      "date": "2026-12-28T15:55:42Z",
+      "title": "新增月光水母主题提示音",
+      "prs": [
+        {
+          "number": 3,
+          "url": "https://github.com/tietiezhi-1216/tietiezhi-harness/pull/3"
+        }
+      ],
+      "categories": [
+        {
+          "label": "新增",
+          "items": [
+            "内置月光水母（Moon Glow）原创生物荧光提示音（任务完成、等待确认、执行失败）",
+            "新增 NotificationSoundPlayer 音频播放模块并将音效资源集成至 SwiftPM 与 macOS App Bundle"
+          ]
+        }
+      ]
+    }
+  ]
 }
