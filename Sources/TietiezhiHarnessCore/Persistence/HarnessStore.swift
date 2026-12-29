@@ -101,6 +101,24 @@ public actor HarnessStore {
                 ],
                 on: db
             )
+            // Fix legacy brand typo ("贴贴纸" -> "铁铁汁") and ensure built-in prompts identify Tietiezhi Harness（铁铁汁）.
+            try SQLiteDatabase.execute(
+                """
+                UPDATE agents
+                SET summary = REPLACE(summary, '贴贴纸', '铁铁汁'),
+                    system_prompt = REPLACE(system_prompt, '贴贴纸', '铁铁汁')
+                WHERE is_built_in = 1 AND (summary LIKE '%贴贴纸%' OR system_prompt LIKE '%贴贴纸%');
+                """,
+                on: db
+            )
+            try SQLiteDatabase.execute(
+                """
+                UPDATE agents
+                SET system_prompt = REPLACE(system_prompt, '你是 Tietiezhi Harness 的 ', '你是 Tietiezhi Harness（铁铁汁）的 ')
+                WHERE is_built_in = 1 AND system_prompt LIKE '你是 Tietiezhi Harness 的 %';
+                """,
+                on: db
+            )
 
             // Migrate legacy tool_settings IDs to unified domain_action IDs while preserving user overrides.
             let existingTools = try SQLiteDatabase.queryRows("SELECT * FROM tool_settings;", on: db, decode: Self.decodeToolRow)
@@ -267,7 +285,7 @@ public actor HarnessStore {
     static let messageSelectColumns = """
         id, conversation_id, sequence, role, content, reasoning_content,
         tool_calls_json, tool_call_id, tool_name, usage_json, is_compacted,
-        created_at, response_model_id, duration_ms
+        created_at, response_model_id, duration_ms, first_token_ms
         """
 
     @discardableResult
@@ -293,8 +311,8 @@ public actor HarnessStore {
             INSERT INTO messages (
                 id, conversation_id, sequence, role, content, reasoning_content,
                 tool_calls_json, tool_call_id, tool_name, usage_json, is_compacted,
-                created_at, response_model_id, duration_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                created_at, response_model_id, duration_ms, first_token_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """
             try SQLiteDatabase.execute(insertSQL, params: [
                 .text(persisted.id.uuidString), .text(persisted.conversationID.uuidString), .int(persisted.sequence),
@@ -302,6 +320,7 @@ public actor HarnessStore {
                 .text(toolCallsJSON), .optionalText(persisted.toolCallID), .optionalText(persisted.toolName),
                 .optionalText(usageJSON), .bool(persisted.isCompacted), .date(persisted.createdAt),
                 .optionalText(persisted.responseModelID), .optionalInt(persisted.durationMs),
+                .optionalInt(persisted.firstTokenMs),
             ], on: db)
 
             let usage = persisted.usage ?? .zero
@@ -601,7 +620,7 @@ public actor HarnessStore {
             id: id, conversationID: convID, sequence: r.int(2), role: role, content: content,
             reasoningContent: r.text(5), toolCalls: toolCalls, toolCallID: r.text(7), toolName: r.text(8),
             usage: usage, isCompacted: r.bool(10), createdAt: r.date(11),
-            responseModelID: r.text(12), durationMs: r.optInt(13)
+            responseModelID: r.text(12), durationMs: r.optInt(13), firstTokenMs: r.optInt(14)
         )
     }
 

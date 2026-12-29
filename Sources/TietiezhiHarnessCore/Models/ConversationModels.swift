@@ -150,12 +150,23 @@ public struct ChatMessage: Sendable, Codable, Equatable, Hashable, Identifiable 
     public var createdAt: Date
     public var responseModelID: String?
     public var durationMs: Int?
+    public var firstTokenMs: Int?
+
+    /// Time spent generating tokens from first token (TTFT) to completion.
+    /// Falls back to total `durationMs` for legacy rows or single-chunk instant responses.
+    public var generationDurationMs: Int? {
+        guard let durationMs, durationMs > 0 else { return nil }
+        if let firstTokenMs, firstTokenMs > 0, durationMs > firstTokenMs {
+            return durationMs - firstTokenMs
+        }
+        return durationMs
+    }
 
     public var tokensPerSecond: Double? {
-        guard let durationMs, durationMs > 0, let usage else { return nil }
+        guard let decodeMs = generationDurationMs, decodeMs > 0, let usage else { return nil }
         let generated = usage.outputTokens > 0 ? usage.outputTokens : usage.reasoningTokens
         guard generated > 0 else { return nil }
-        return Double(generated) / (Double(durationMs) / 1000.0)
+        return Double(generated) / (Double(decodeMs) / 1000.0)
     }
 
     public init(
@@ -172,7 +183,8 @@ public struct ChatMessage: Sendable, Codable, Equatable, Hashable, Identifiable 
         isCompacted: Bool = false,
         createdAt: Date = Date(),
         responseModelID: String? = nil,
-        durationMs: Int? = nil
+        durationMs: Int? = nil,
+        firstTokenMs: Int? = nil
     ) {
         self.id = id
         self.conversationID = conversationID
@@ -188,6 +200,7 @@ public struct ChatMessage: Sendable, Codable, Equatable, Hashable, Identifiable 
         self.createdAt = createdAt
         self.responseModelID = responseModelID
         self.durationMs = durationMs
+        self.firstTokenMs = firstTokenMs
     }
 }
 

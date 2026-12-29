@@ -380,6 +380,23 @@ public actor SQLiteDatabase {
                 throw error
             }
         }
+
+        if currentVersion < 4 {
+            try executeRaw("BEGIN IMMEDIATE;", on: db)
+            do {
+                let existingMessageColumns = Set(try queryRows("PRAGMA table_info(messages);", on: db) { stmt in
+                    columnText(stmt, index: 1)
+                })
+                if !existingMessageColumns.contains("first_token_ms") {
+                    try executeRaw("ALTER TABLE messages ADD COLUMN first_token_ms INTEGER;", on: db)
+                }
+                try executeRaw("PRAGMA user_version = 4;", on: db)
+                try executeRaw("COMMIT;", on: db)
+            } catch {
+                try? executeRaw("ROLLBACK;", on: db)
+                throw error
+            }
+        }
     }
 
     private static let schemaV1SQL = """
@@ -421,6 +438,7 @@ public actor SQLiteDatabase {
         created_at REAL NOT NULL,
         response_model_id TEXT,
         duration_ms INTEGER,
+        first_token_ms INTEGER,
         UNIQUE(conversation_id, sequence)
     );
 

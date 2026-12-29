@@ -331,4 +331,167 @@ struct MarkdownAndMessageTelemetryTests {
         )
         #expect(gemEvents.contains(.responseModel("gemini-2.5-pro-preview")))
     }
+
+    @Test("ChatMessage computes tokensPerSecond from first token (TTFT) to completion with legacy fallbacks")
+    func testTTFTAndFirstTokenToEndTokensPerSecond() {
+        let convID = UUID()
+
+        // 1. Standard streaming: TTFT = 1000ms, total = 3000ms -> decode = 2000ms, 100 tok / 2s = 50.0 t/s
+        let streamed = ChatMessage(
+            conversationID: convID,
+            role: .assistant,
+            content: "Hello",
+            usage: TokenUsage(inputTokens: 500, outputTokens: 100),
+            durationMs: 3000,
+            firstTokenMs: 1000
+        )
+        #expect(streamed.generationDurationMs == 2000)
+        #expect(streamed.tokensPerSecond == 50.0)
+
+        // 2. Legacy row without firstTokenMs: falls back to full durationMs
+        let legacy = ChatMessage(
+            conversationID: convID,
+            role: .assistant,
+            content: "Legacy",
+            usage: TokenUsage(inputTokens: 500, outputTokens: 200),
+            durationMs: 2500,
+            firstTokenMs: nil
+        )
+        #expect(legacy.generationDurationMs == 2500)
+        #expect(legacy.tokensPerSecond == 80.0)
+
+        // 3. Single-chunk instant finish (firstTokenMs == durationMs): falls back safely without div-by-zero
+        let singleChunk = ChatMessage(
+            conversationID: convID,
+            role: .assistant,
+            content: "OK",
+            usage: TokenUsage(inputTokens: 100, outputTokens: 50),
+            durationMs: 500,
+            firstTokenMs: 500
+        )
+        #expect(singleChunk.generationDurationMs == 500)
+        #expect(singleChunk.tokensPerSecond == 100.0)
+    }
+
+    @Test("SQLite v4 migration persists firstTokenMs, preserves it across fork, and migrates legacy brand typo to 铁铁汁")
+    func testSQLiteV4FirstTokenMsForkAndBrandMigration() async throws {
+        // Verify built-in presets use 铁铁汁 and never 贴贴纸
+        for preset in AgentProfile.builtInPresets {
+            #expect(!preset.summary.contains("贴贴纸"))
+            #expect(!preset.systemPrompt.contains("贴贴纸"))
+            #expect(preset.systemPrompt.contains("铁铁汁"))
+        }
+        #expect(AgentAvatarPreset.tietiezhi.displayName == "铁铁汁章鱼")
+
+        // Create a temporary DB, inject legacy 贴贴纸 text on built-in agent & custom agent, then reopen
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tietiezhi-v4-ttft-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let dbURL = tempDir.appendingPathComponent("v4.sqlite")
+
+        let initialStore = try await HarnessStore.open(url: dbURL)
+        let customAgent = AgentProfile(
+            name: "CustomNote",
+            summary: "自定义贴贴纸备注",
+            systemPrompt: "保留用户自定义贴贴纸提示词",
+            enabledToolIDs: ["file_read"],
+            isBuiltIn: false
+        )
+        try await initialStore.saveAgent(customAgent)
+        try await initialStore.database.inTransaction { db in
+            try SQLiteDatabase.execute(
+                "UPDATE agents SET summary = '贴贴纸默认全能助手', system_prompt = '你是 Tietiezhi（贴贴纸），Tietiezhi Harness 的默认全能智能体。' WHERE id = ?;",
+                params: [.text(AgentProfile.tietiezhiID.uuidString)],
+                on: db
+            )
+            try SQLiteDatabase.execute(
+                "UPDATE agents SET system_prompt = '你是 Tietiezhi Harness 的 Builder（工程构建）智能体。' WHERE id = ?;",
+                params: [.text(AgentProfile.defaultDeveloperID.uuidString)],
+                on: db
+            )
+        }
+
+        // Re-open to trigger seedDefaults() brand migration
+        let migratedStore = try await HarnessStore.open(url: dbURL)
+        let tietiezhi = try await migratedStore.loadAgent(id: AgentProfile.tietiezhiID)
+        #expect(tietiezhi?.summary.contains("铁铁汁") == true)
+        #expect(tietiezhi?.systemPrompt.contains("铁铁汁") == true)
+        #expect(tietiezhi?.systemPrompt.contains("贴贴纸") == false)
+
+        let builder = try await migratedStore.loadAgent(id: AgentProfile.defaultDeveloperID)
+        #expect(builder?.systemPrompt.contains("Tietiezhi Harness（铁铁汁）的 Builder") == true)
+
+        // Custom user agent remains untouched
+        let loadedCustom = try await migratedStore.loadAgent(id: customAgent.id)
+        #expect(loadedCustom?.systemPrompt == "保留用户自定义贴贴纸提示词")
+
+        // Round-trip firstTokenMs through appendMessage, listMessages, and forkConversation
+        let conv = try await migratedStore.createConversation(
+            title: "TTFT Thread",
+            workspacePath: tempDir.path,
+            vendor: .openai,
+            modelID: "gpt-5.4"
+        )
+        let msg = try await migratedStore.appendMessage(ChatMessage(
+            conversationID: conv.id,
+            role: .assistant,
+            content: "Streamed answer",
+            usage: TokenUsage(inputTokens: 400, outputTokens: 120),
+            responseModelID: "gpt-5.4",
+            durationMs: 3200,
+            firstTokenMs: 1200
+        ))
+        let listed = try await migratedStore.listMessages(conversationID: conv.id)
+        #expect(listed.count == 1)
+        #expect(listed[0].firstTokenMs == 1200)
+        #expect(listed[0].generationDurationMs == 2000)
+        #expect(listed[0].tokensPerSecond == 60.0)
+
+        let forked = try await migratedStore.forkConversation(sourceConversationID: conv.id, upToMessageID: msg.id)
+        let forkedMsgs = try await migratedStore.listMessages(conversationID: forked.id)
+        #expect(forkedMsgs.count == 1)
+        #expect(forkedMsgs[0].firstTokenMs == 1200)
+        #expect(forkedMsgs[0].tokensPerSecond == 60.0)
+    }
+
+    @Test("AgentRunner captures firstTokenMs during delayed streaming")
+    func testAgentRunnerRecordsFirstTokenMsDuringStreaming() async throws {
+        let store = try await HarnessStore.open(url: nil)
+        let conv = try await store.createConversation(
+            title: "TTFT Runner Test",
+            workspacePath: FileManager.default.temporaryDirectory.path,
+            vendor: .openai,
+            modelID: "gpt-5.4"
+        )
+        let mockClient = MockLLMClient(responses: [
+            MockLLMResponse.text(
+                "Streaming reply from Tietiezhi",
+                usage: TokenUsage(inputTokens: 120, outputTokens: 40),
+                delayNanoseconds: 25_000_000
+            )
+        ])
+        let isolatedCreds = CredentialDiscoveryService(
+            homeDirectory: URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)"),
+            environment: [:],
+            keychain: MockKeychainStorage(initial: [.openai: "sk-test-1234"]),
+            externalKeychainReader: MockExternalKeychainReader()
+        )
+        let runner = AgentRunner(
+            store: store,
+            llmClient: mockClient,
+            credentialService: isolatedCreds,
+            toolRegistry: ToolRegistry(tools: [])
+        )
+
+        let outcome = await runner.runPromptAndAwait(conversationID: conv.id, userText: "你好")
+        #expect(outcome.status == .succeeded)
+
+        let messages = try await store.listMessages(conversationID: conv.id)
+        let assistant = messages.last(where: { $0.role == .assistant })
+        #expect(assistant != nil)
+        #expect((assistant?.firstTokenMs ?? 0) >= 1)
+        #expect((assistant?.durationMs ?? 0) >= (assistant?.firstTokenMs ?? 0))
+        #expect(assistant?.tokensPerSecond != nil)
+    }
 }

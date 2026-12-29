@@ -8,7 +8,7 @@ description: SQLite WAL 事务规范、HarnessStore 原子操作、AgentRunner �
 ## 1. SQLite WAL 引擎（`SQLiteDatabase.swift`）
 
 - **初始化 Pragmas**：文件数据库开启 `PRAGMA journal_mode = WAL;`、`PRAGMA synchronous = NORMAL;`、`PRAGMA foreign_keys = ON;`、`PRAGMA busy_timeout = 5000;`（内存库使用 `MEMORY` journal）。
-- **Schema 迁移**：通过 `PRAGMA user_version` 管理（`v0 -> v1 -> v2`），核心表包括：`conversations`、`messages`（`UNIQUE(conversation_id, sequence)` 且级联删除，v2 幂等补齐 `response_model_id TEXT` 与 `duration_ms INTEGER`）、`agents`、`provider_configs`、`tool_settings`、`automation_jobs`、`automation_runs`、`usage_ledger`。
+- **Schema 迁移**：通过 `PRAGMA user_version` 管理（`v0 -> v1 -> v2 -> v3 -> v4`），核心表包括：`conversations`、`messages`（`UNIQUE(conversation_id, sequence)` 且级联删除，v2 补齐 `response_model_id TEXT` 与 `duration_ms INTEGER`，v4 幂等补齐 `first_token_ms INTEGER` 用于首字时间 TTFT 与首字到结束生成速率 `tokensPerSecond`）、`agents`（v3 补齐 `avatar_id TEXT`）、`provider_configs`、`tool_settings`、`automation_jobs`、`automation_runs`、`usage_ledger`。
 - **防 Reentrancy 事务铁律**：`SQLiteDatabase.inTransaction(_ body:)` 执行同步闭包（`BEGIN IMMEDIATE ... COMMIT / ROLLBACK`），**闭包内部绝对禁止 `await`**，从而杜绝 Swift `actor` 重入导致同一对话的 `sequence` 冲突或 `totalUsage` 统计错乱。
 - **参数化绑定**：全部 SQL 值必须通过 `BindValue` / `sqlite3_bind_*` 绑定，禁止字符串拼接 SQL。
 
@@ -28,7 +28,7 @@ description: SQLite WAL 事务规范、HarnessStore 原子操作、AgentRunner �
   2. 加载最新对话、`AgentProfile`、厂商配置与 `ToolSettingItem`；
   3. 调用 `ConversationCompactor.compactIfNeeded` 检查是否触发自动压缩；
   4. 仅加载 `is_compacted = 0` 的消息，若存在 `compactedSummary` 则作为摘要上下文系统消息置前；
-  5. 流式调用 `llmClient.streamChat`（通过 `.responseModel` 捕获网关/上游实际回复模型，并用 `ContinuousClock` 记录单轮耗时 `durationMs`），若供应商未返回 `usage` 则使用 `resolveEffectiveUsage` 估算并记入 `usage_ledger`；
+  5. 流式调用 `llmClient.streamChat`（通过 `.responseModel` 捕获网关/上游实际回复模型，用 `ContinuousClock` 记录首字时间 `firstTokenMs` 与单轮总耗时 `durationMs`，`ChatMessage.tokensPerSecond` 按首字到结束耗时 `durationMs - firstTokenMs` 计算并兼容历史无 `firstTokenMs` 记录），若供应商未返回 `usage` 则使用 `resolveEffectiveUsage` 估算并记入 `usage_ledger`；
   6. 若返回工具调用且未超 `agent.maxToolIterations`，通过 `ToolRegistry.execute` 零弹窗直接执行并追加 `.tool` 消息进入下一轮；
   7. 首次回复完成后触发 `TitleGenerator.generateTitleIfNeeded`。
 
