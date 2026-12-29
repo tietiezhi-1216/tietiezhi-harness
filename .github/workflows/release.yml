@@ -17,10 +17,12 @@ permissions:
 jobs:
   release:
     name: Build & Publish GitHub Release
-    runs-on: macos-latest
+    runs-on: [self-hosted, macOS, ARM64, m4-main]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Resolve version and tag
         id: meta
@@ -49,17 +51,41 @@ jobs:
           CERTIFICATE_PASSWORD: ${{ secrets.BUILD_CERTIFICATE_PASSWORD }}
           SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
-          if [[ -n "$CERTIFICATE_BASE64" && -n "$CERTIFICATE_PASSWORD" && -n "$SIGNING_IDENTITY" ]]; then
+          if [[ -n "$CERTIFICATE_BASE64" && -n "$CERTIFICATE_PASSWORD" ]]; then
+            umask 077
             KEYCHAIN_PATH="${RUNNER_TEMP}/app-signing.keychain-db"
-            KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+            KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+            security list-keychains -d user | sed -nE 's/^[[:space:]]*"(.+)"$/\1/p' > "${RUNNER_TEMP}/original-keychains.txt"
+            original_keychains=()
+            while IFS= read -r kc; do
+              [[ -n "$kc" ]] && original_keychains+=("$kc")
+            done < "${RUNNER_TEMP}/original-keychains.txt"
+
             security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
             security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
             security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-            echo "$CERTIFICATE_BASE64" | base64 --decode > "${RUNNER_TEMP}/cert.p12"
-            security import "${RUNNER_TEMP}/cert.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-            security list-keychain -d user -s "$KEYCHAIN_PATH" login.keychain-db
-            security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-            echo "identity=${SIGNING_IDENTITY}" >> "$GITHUB_OUTPUT"
+            printf '%s' "$CERTIFICATE_BASE64" | base64 --decode > "${RUNNER_TEMP}/cert.p12"
+            security import "${RUNNER_TEMP}/cert.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH" -T /usr/bin/codesign
+            rm -f "${RUNNER_TEMP}/cert.p12"
+
+            if (( ${#original_keychains[@]} > 0 )); then
+              security list-keychains -d user -s "$KEYCHAIN_PATH" "${original_keychains[@]}"
+            else
+              security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+            fi
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
+
+            RESOLVED_IDENTITY="$SIGNING_IDENTITY"
+            if [[ -z "$RESOLVED_IDENTITY" ]]; then
+              RESOLVED_IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk '/"Developer ID Application:/ { print $2; exit }')"
+            fi
+            if [[ -z "$RESOLVED_IDENTITY" ]]; then
+              echo "Failed to resolve Developer ID Application signing identity from imported certificate." >&2
+              exit 1
+            fi
+
+            echo "keychain_path=${KEYCHAIN_PATH}" >> "$GITHUB_OUTPUT"
+            echo "identity=${RESOLVED_IDENTITY}" >> "$GITHUB_OUTPUT"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "Apple Developer ID secrets not configured; falling back to ad-hoc signing."
@@ -130,3 +156,24 @@ jobs:
             dist/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Clean up temporary signing keychain
+        if: always()
+        env:
+          KEYCHAIN_PATH: ${{ steps.signing.outputs.keychain_path }}
+        run: |
+          if [[ -f "${RUNNER_TEMP}/original-keychains.txt" ]]; then
+            original_keychains=()
+            while IFS= read -r kc; do
+              [[ -n "$kc" ]] && original_keychains+=("$kc")
+            done < "${RUNNER_TEMP}/original-keychains.txt"
+            if (( ${#original_keychains[@]} > 0 )); then
+              security list-keychains -d user -s "${original_keychains[@]}" || true
+            else
+              security list-keychains -d user -s login.keychain-db || true
+            fi
+          fi
+          if [[ -n "$KEYCHAIN_PATH" ]]; then
+            security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
+          fi
+          rm -f "${RUNNER_TEMP}/cert.p12" "${RUNNER_TEMP}/notarize.zip" "${RUNNER_TEMP}/original-keychains.txt"

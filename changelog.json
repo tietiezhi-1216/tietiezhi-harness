@@ -2,8 +2,8 @@
   "max_entries": 100,
   "entries": [
     {
-      "version": "0.1.1",
-      "date": "2026-12-28T15:55:42Z",
+      "version": "0.1.2",
+      "date": "2026-12-29T02:50:56Z",
       "title": "新增月光水母主题提示音",
       "prs": [
         {
@@ -17,6 +17,26 @@
           "items": [
             "内置月光水母（Moon Glow）原创生物荧光提示音（任务完成、等待确认、执行失败）",
             "新增 NotificationSoundPlayer 音频播放模块并将音效资源集成至 SwiftPM 与 macOS App Bundle"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-29T02:44:00Z",
+      "title": "切换 macOS CI/Release 至自托管 M4 Runner 并加固签名清理",
+      "prs": [
+        {
+          "number": 4,
+          "url": "https://github.com/tietiezhi-1216/tietiezhi-harness/pull/4"
+        }
+      ],
+      "categories": [
+        {
+          "label": "优化",
+          "items": [
+            "支持同仓维护者 PR 与主分支推送自动调度至自托管 macOS ARM64 Runner（外部 Fork PR 仍隔离在 GitHub 托管环境）",
+            "加固 Release 临时签名钥匙串导入与 always() 自动还原清理，适配持久化自托管 Runner"
           ]
         }
       ]
