@@ -8,7 +8,7 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
 ## 1. 无界限 macOS 26/27 设计系统与窗口架构（`Sources/TietiezhiHarness/`）
 
 - **`Theme/HarnessTheme.swift`**：彻底移除 `.harnessCard()`、嵌套卡片、`Capsule()` 胶囊与自定义 `WindowChromeConfigurator` / `WindowDragArea` 拖拽栏黑科技；仅保留极简深/浅自适应底色（`canvasBackground`、`subtleSurface`、`codeBlockBackground`、`userBubbleFill`、`selectedRowFill`、`hoverRowFill`）、极细分割线（`hairlineBorder`）、显式自适应文本色（`primaryText`/`secondaryText`/`tertiaryText`，避免 macOS 26 `.inspector` `NSGlassEffectView` 活力层导致文字对比度异常）及无界限按钮样式（`HarnessPrimaryButtonStyle` / `HarnessSecondaryButtonStyle` / `HarnessGhostButtonStyle` / `HarnessNoPressFeedbackButtonStyle`）。
-- **`TietiezhiHarnessApp.swift`**：原生 macOS 26 `WindowGroup`（使用原生标题栏与最新红绿灯位置，不再使用 `.windowStyle(.hiddenTitleBar)`）；`CommandGroup(replacing: .appSettings)` 将 `⌘,` 与左下角「设置」统一路由至应用内居中设置弹窗（不再弹出独立 `Settings` 窗口）；通过 `HarnessAppDelegate` 确保直接从终端调用 `--smoke-ui`、`--benchmark`、`--render-preview <dir>` 时立即激活 `.regular` 窗口会话。
+- **`TietiezhiHarnessApp.swift`**：原生 macOS 26 `WindowGroup`（使用原生标题栏与最新红绿灯位置，不再使用 `.windowStyle(.hiddenTitleBar)`）；`CommandGroup(replacing: .appSettings)` 将 `⌘,` 与左下角「设置」统一路由至应用内居中设置弹窗（不再弹出独立 `Settings` 窗口），`CommandGroup(replacing: .appInfo)` 将应用菜单「关于 Tietiezhi Harness」直接路由至设置「关于」页并紧接「检查更新…」；通过 `HarnessAppDelegate` 确保直接从终端调用 `--smoke-ui`、`--benchmark`、`--render-preview <dir>` 时立即激活 `.regular` 窗口会话。
 - **`AppViewModel.swift` & `AppViewModel+Projects.swift` & `Services/LiveModelFetcher.swift`**（`@MainActor`）：
   - **懒持久化草稿对话（`draftConversation`）与启动空对话清理**：点击「新建对话」仅在内存创建未落库草稿，同工作区重复点击不无限创建空对话；**仅在发送首条消息时才写入 SQLite 并出现在侧边栏**；应用正常启动时自动调用 `HarnessStore.pruneEmptyConversations()` 清理历史遗留的零消息空对话。
   - **通知与 MCP 配置（`AppViewModel+Settings.swift`、`Models/AppSettingsModels.swift`）**：持久化 `NotificationPreferences`（桌面完成通知、提示音与音量），在智能体完成/失败时按配置触发系统通知与提示音；`MCPConfigStore` 读写标准 `~/.tietiezhi/mcp.json`。
@@ -52,13 +52,14 @@ description: 原生 macOS 26/27 无界限 SwiftUI 工作区架构（NavigationSp
 - **`Views/TerminalDrawerView.swift` & `Views/BrowserView.swift`**：
   - 底部纯 SwiftUI 终端抽屉（`TerminalResizeHandle` 拖拽调高，非 `VSplitView`）仅在顶边保留 1 条细分割线，标题栏与 `SwiftTerm` `LocalProcessTerminalView` 统一无缝暗色底色；终端选区采用柔和半透明白（`white alpha 0.24`），光标为纯白闪烁竖线（`\u{1B}[5 q`）。
   - 内置浏览器默认打开**零网络内置起始页**（提供 `localhost:3000`/`5173`/`8080` 及常用开发文档一键入口，可在「设置 → 常规」自定义默认主页），不再默认强制加载 GitHub。
-- **`Views/SettingsView.swift`、`Views/SettingsGeneralView.swift`、`Views/SettingsNotificationAndMCPViews.swift`、`Views/SettingsProvidersAndAgentsViews.swift` & `Views/SettingsProjectAndSkillsViews.swift`**：
-  - 对标 Antigravity 的**大号应用内居中设置弹窗**（最大 `960×680`，点击遮罩、`Esc` 或右上角 `✕` 关闭；左侧固定 `224px` 不可折叠栏 + 顶部微圆角（`8pt`）`🔍 搜索设置`，左右区域仅以色块自然过渡、所有设置页面内部彻底移除分割线；同区域按钮统一采用等高 `30pt` 规范样式；全部 7 个页面共享同一 `SettingsPageTemplate` 模板，标题/单行副标题/右侧按钮像素级对齐且顶部 `24pt` 渐隐滚动）。
-  - **偏好设置 + 全局配置 + 项目分层结构**（暂不包含外观与语音）：
+- **`Views/SettingsView.swift`、`Views/SettingsGeneralView.swift`、`Views/SettingsNotificationAndMCPViews.swift`、`Views/SettingsProvidersAndAgentsViews.swift`、`Views/SettingsProjectAndSkillsViews.swift` & `Views/SettingsAboutView.swift`**：
+  - 对标 Antigravity 的**大号应用内居中设置弹窗**（最大 `960×680`，点击遮罩、`Esc` 或右上角 `✕` 关闭；左侧固定 `224px` 不可折叠栏 + 顶部微圆角（`8pt`）`🔍 搜索设置`，左右区域仅以色块自然过渡、所有设置页面内部彻底移除分割线；同区域按钮统一采用等高 `30pt` 规范样式；全部 8 个页面共享同一 `SettingsPageTemplate` 模板，标题/单行副标题/右侧按钮像素级对齐且顶部 `24pt` 渐隐滚动）。
+  - **偏好设置 + 全局配置 + 项目 + 应用分层结构**（暂不包含外观与语音）：
     - `偏好设置`：`常规`（自动标题生成与专用「标题生成模型」选择、工具展开详细程度 4 档 `详细` / `标准` / `精简` / `极简` 默认 `标准`、发送快捷键默认 `Enter` 发送 / `Shift+Enter` 换行且可切换 `⌘+Enter`、内置浏览器默认主页、以及基于 GitHub Releases 的**软件更新**配置与手动检查入口）、`通知`（智能体完成通知、提示音与音量滑块、跳转 macOS 系统通知设置）。
-    - **原生 GitHub Releases 自动更新（`TietiezhiHarnessCore/Update/AppUpdateService.swift`、`Services/AppUpdateController.swift`、`Views/AppUpdateSheetView.swift`）**：支持应用菜单「检查更新…」、设置「常规 → 软件更新」、侧边栏底部静默新版本提示条以及启动 6 小时节流静默检查；下载 `.zip` 并对照 `SHA256SUMS.txt` 做流式 SHA-256 校验，通过 `/usr/bin/ditto` 解压并以独立脚本等待进程退出后原子替换 `.app`（含失败回滚）再重新启动。
+    - **原生 GitHub Releases 自动更新与变更日志（`TietiezhiHarnessCore/Update/AppUpdateService.swift`、`AppChangelog.swift`、`Services/AppUpdateController.swift`、`Views/AppUpdateSheetView.swift`）**：支持应用菜单「关于 Tietiezhi Harness」/「检查更新…」、设置「关于」与「常规 → 软件更新」、侧边栏底部静默新版本提示条以及启动 6 小时节流静默检查；下载 `.zip` 并对照 `SHA256SUMS.txt` 做流式 SHA-256 校验，通过 `/usr/bin/ditto` 解压并以独立脚本等待进程退出后原子替换 `.app`（含失败回滚）再重新启动；`bundle-app.sh` 同步将根目录 `changelog.json` 打包至 `Contents/Resources/changelog.json` 供「关于」页展示最近更新记录。
     - `全局配置`：`供应商`、`智能体`（内置系统默认全能助手 `Tietiezhi` + Osaurus 5 智能体团队 `Builder`/`Planner`/`Scout`/`Keeper`/`Courier`，配套模块化分层矢量「贴贴纸章鱼小队」捏脸引擎 `OctopusAvatarRecipe`（`octo:v2:`，兼容 `octo:v1:`）+ `OctopusAvatarRenderer` + `AgentAvatarView`，支持 11 个独立维度（配色含 12 预设色板与 macOS 原生 `ColorPicker` 任意 `#RRGGBB` 色盘取色并自动 HSB 派生和谐 8 色板、7 花纹、10 表情、7 脸颊、16 头饰、8 眼镜、8 颈饰、14 左手道具、14 右手道具、7 氛围特效、8 背景徽章）与 10 个精选预设；支持在智能体设置页一键随机或 11 维度实时拼装并持久化至 `agents.avatar_id`；对话选择器文案统一为「智能体」不含「模式」，每个智能体可独立勾选工具集）、`技能`（`~/.tietiezhi/skills/*/SKILL.md`）、`MCP 与工具`（`~/.tietiezhi/mcp.json` + 核心 5 工具 + 网页与研究 + macOS 原生应用工具）。
     - `项目`：列出所有已添加的 `SidebarProject`，点入可管理该项目的工作区目录、项目专属 `.agents/skills/*/SKILL.md` 及项目级工具覆盖开关。
+    - `应用`：`关于`（`SettingsAboutView.swift`，位于「项目」分区正下方，有可用更新时右侧显示薄荷绿提示圆点；集中展示应用版本/Build、macOS 与芯片架构、一键复制版本信息、软件更新检查与下载进度、自动检查开关、内置 `changelog.json` 最近更新记录与 GitHub 开源/Releases/Issues 链接）。
 
 ## 3. 定时自动化与 Cron 调度（`CronParser.swift`, `AutomationScheduler.swift`, `AutomationsView.swift`）
 

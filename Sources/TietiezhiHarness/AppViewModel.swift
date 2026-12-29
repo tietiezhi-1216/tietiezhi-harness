@@ -27,7 +27,7 @@ public enum RightInspectorMode: String, Equatable {
 }
 
 public enum SettingsTab: Hashable {
-    case general, notifications, providers, agents, skills, mcpTools, project(UUID)
+    case general, notifications, providers, agents, skills, mcpTools, project(UUID), about
 }
 public enum BrowserNavAction: Equatable { case load(String), back, forward, reload }
 

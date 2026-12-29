@@ -99,7 +99,11 @@ struct TietiezhiHarnessApp: App {
         }
         .defaultSize(width: 1260, height: 780)
         .commands {
-            CommandGroup(after: .appInfo) {
+            CommandGroup(replacing: .appInfo) {
+                Button("关于 Tietiezhi Harness") {
+                    viewModel.openSettings(.about)
+                }
+                Divider()
                 Button("检查更新…") {
                     viewModel.checkForUpdatesFromUI()
                 }

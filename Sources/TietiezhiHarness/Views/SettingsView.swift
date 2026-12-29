@@ -41,8 +41,13 @@ public struct SettingsView: View {
         NavItem(id: .mcpTools, title: "MCP 与工具", icon: "wrench.and.screwdriver", keywords: "mcp tools shell file web notes mail server 工具 服务器"),
     ]
 
+    private let aboutItems: [NavItem] = [
+        NavItem(id: .about, title: "关于", icon: "info.circle", keywords: "about version build update release changelog license github 关于 版本 更新 日志 开源 协议"),
+    ]
+
     private var filteredPreferenceItems: [NavItem] { filterItems(preferenceItems) }
     private var filteredGlobalItems: [NavItem] { filterItems(globalNavItems) }
+    private var filteredAboutItems: [NavItem] { filterItems(aboutItems) }
 
     private func filterItems(_ items: [NavItem]) -> [NavItem] {
         let q = ui.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -121,6 +126,10 @@ public struct SettingsView: View {
                                 }
                             }
                         }
+
+                        if !filteredAboutItems.isEmpty {
+                            navSection(title: "应用", items: filteredAboutItems)
+                        }
                     }
                     .padding(.horizontal, 10)
                     .padding(.bottom, 16)
@@ -152,6 +161,8 @@ public struct SettingsView: View {
                             projectID: projectID,
                             onCloseSettings: onClose
                         )
+                    case .about:
+                        AboutSettingsPane(viewModel: viewModel)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -219,6 +230,12 @@ public struct SettingsView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer()
+                if tab == .about && viewModel.updateController.availableRelease != nil {
+                    Circle()
+                        .fill(HarnessTheme.mintAccent)
+                        .frame(width: 6, height: 6)
+                        .help("有可用更新")
+                }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
