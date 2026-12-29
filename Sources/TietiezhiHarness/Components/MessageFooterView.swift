@@ -4,8 +4,9 @@ import TietiezhiHarnessCore
 
 /// Antigravity-inspired compact, borderless message footer:
 /// - User bubble: right-aligned relative time + icon-only Copy & Fork, revealed only on bubble hover.
-/// - Assistant turn: left-aligned icon-only Copy & Fork + relative time + quiet compact telemetry
-///   (clickable for a divider-free detail popover); latest turn visible at rest, earlier turns on hover.
+/// - Assistant turn: left-aligned icon-only Copy & Fork + relative time (optically flush with prose),
+///   with quiet compact telemetry separated to the right (clickable for a divider-free detail popover);
+///   latest turn visible at rest, earlier turns on hover.
 struct MessageFooterView: View {
     let message: ChatMessage
     let fallbackModelID: String
@@ -30,16 +31,17 @@ struct MessageFooterView: View {
 
     private var userFooter: some View {
         let isVisible = isParentHovered || copied.value
-        return HStack(spacing: 4) {
+        return HStack(spacing: 2) {
             Text(Self.formatRelativeTimestamp(message.createdAt))
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
-                .padding(.trailing, 3)
+                .padding(.trailing, 4)
                 .help(Self.formatFullTimestamp(message.createdAt))
 
             if !message.content.isEmpty {
                 MessageFooterIconButton(
                     icon: copied.value ? "checkmark" : "doc.on.doc",
+                    iconSize: 11,
                     tint: copied.value ? HarnessTheme.statusSuccess : nil,
                     helpText: copied.value ? "已复制" : "复制消息内容",
                     action: copyContent
@@ -48,13 +50,14 @@ struct MessageFooterView: View {
 
             MessageFooterIconButton(
                 icon: "arrow.triangle.branch",
+                iconSize: 11.5,
                 tint: nil,
                 helpText: "从此处 Fork 新对话",
                 action: onFork
             )
         }
         .frame(height: 22)
-        .padding(.trailing, 2)
+        .padding(.trailing, -3)
         .opacity(isVisible ? 1 : 0)
         .allowsHitTesting(isVisible)
         .animation(.easeOut(duration: 0.14), value: isVisible)
@@ -63,59 +66,58 @@ struct MessageFooterView: View {
     private var assistantFooter: some View {
         let actualModel = Self.resolvedModelID(message: message, fallbackModelID: fallbackModelID)
         let isVisible = isLatestTurn || isParentHovered || copied.value || showMetricsPopover.value
-        let hasTelemetry = !actualModel.isEmpty || message.usage != nil || (message.durationMs ?? 0) > 0
+        let segments = telemetrySegments(actualModel: actualModel)
 
-        return HStack(spacing: 4) {
-            // Left-aligned compact icon actions (matching Antigravity)
-            if !message.content.isEmpty {
+        return HStack(spacing: 0) {
+            // Left-aligned compact icon actions, compensated by -5pt so the first glyph sits flush with prose.
+            HStack(spacing: 2) {
+                if !message.content.isEmpty {
+                    MessageFooterIconButton(
+                        icon: copied.value ? "checkmark" : "doc.on.doc",
+                        iconSize: 11,
+                        tint: copied.value ? HarnessTheme.statusSuccess : nil,
+                        helpText: copied.value ? "已复制" : "复制回复内容",
+                        action: copyContent
+                    )
+                }
+
                 MessageFooterIconButton(
-                    icon: copied.value ? "checkmark" : "doc.on.doc",
-                    tint: copied.value ? HarnessTheme.statusSuccess : nil,
-                    helpText: copied.value ? "已复制" : "复制回复内容",
-                    action: copyContent
+                    icon: "arrow.triangle.branch",
+                    iconSize: 11.5,
+                    tint: nil,
+                    helpText: "从此处 Fork 新对话",
+                    action: onFork
                 )
             }
-
-            MessageFooterIconButton(
-                icon: "arrow.triangle.branch",
-                tint: nil,
-                helpText: "从此处 Fork 新对话",
-                action: onFork
-            )
+            .padding(.leading, -5)
 
             Text(Self.formatRelativeTimestamp(message.createdAt))
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
-                .padding(.leading, 4)
+                .padding(.leading, 6)
                 .fixedSize(horizontal: true, vertical: false)
                 .help(Self.formatFullTimestamp(message.createdAt))
 
-            if hasTelemetry {
-                Text("·")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.quaternary)
-                    .padding(.horizontal, 2)
+            Spacer(minLength: 12)
 
+            if !segments.isEmpty {
                 Button {
                     showMetricsPopover.value.toggle()
                 } label: {
-                    HStack(spacing: 5) {
-                        if !actualModel.isEmpty {
-                            Text(actualModel)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        if let usage = message.usage {
-                            Text(Self.formatCompactTokens(usage.totalTokens) + " tok")
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
-                        if let tps = message.tokensPerSecond {
-                            Text(String(format: "%.1f t/s", tps))
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
-                        if let durationMs = message.durationMs, durationMs > 0 {
-                            Text(Self.formatDuration(durationMs))
-                                .fixedSize(horizontal: true, vertical: false)
+                    HStack(spacing: 4) {
+                        ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
+                            if index > 0 {
+                                Text("·")
+                                    .foregroundStyle(.quaternary)
+                            }
+                            if segment.truncatable {
+                                Text(segment.text)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            } else {
+                                Text(segment.text)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
                         }
                     }
                     .font(.system(size: 10.5, design: .monospaced))
@@ -137,20 +139,48 @@ struct MessageFooterView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                .padding(.trailing, -6)
                 .onHover { isMetricsHovered.value = $0 }
-                .help("点击查看本次回复模型与 Token 明细")
+                .help(telemetryHelpText(actualModel: actualModel))
                 .popover(isPresented: $showMetricsPopover.value, arrowEdge: .top) {
                     telemetryDetailPopover(actualModel: actualModel)
                 }
             }
-
-            Spacer(minLength: 0)
         }
-        .frame(height: 24)
-        .padding(.top, 2)
+        .frame(height: 22)
         .opacity(isVisible ? 1 : 0)
         .allowsHitTesting(isVisible)
         .animation(.easeOut(duration: 0.14), value: isVisible)
+    }
+
+    private func telemetrySegments(actualModel: String) -> [(text: String, truncatable: Bool)] {
+        var items: [(text: String, truncatable: Bool)] = []
+        let compactModel = Self.displayModelName(actualModel)
+        if !compactModel.isEmpty {
+            items.append((compactModel, true))
+        }
+        if let usage = message.usage {
+            items.append((Self.formatCompactTokens(usage.totalTokens), false))
+        }
+        if let tps = message.tokensPerSecond {
+            items.append((String(format: "%.1f t/s", tps), false))
+        }
+        if let durationMs = message.durationMs, durationMs > 0 {
+            items.append((Self.formatDuration(durationMs), false))
+        }
+        return items
+    }
+
+    private func telemetryHelpText(actualModel: String) -> String {
+        var lines: [String] = []
+        if !actualModel.isEmpty {
+            lines.append(actualModel)
+        }
+        if let usage = message.usage {
+            lines.append(Self.usageBreakdownHelp(usage))
+        }
+        lines.append("点击查看本次回复模型与 Token 明细")
+        return lines.joined(separator: "\n")
     }
 
     private func telemetryDetailPopover(actualModel: String) -> some View {
@@ -264,6 +294,15 @@ struct MessageFooterView: View {
         return fallbackModelID.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    static func displayModelName(_ modelID: String) -> String {
+        let trimmed = modelID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        if let last = trimmed.split(separator: "/").last, !last.isEmpty {
+            return String(last)
+        }
+        return trimmed
+    }
+
     static func formatTokenCount(_ count: Int) -> String {
         count.formatted(.number.grouping(.automatic))
     }
@@ -292,11 +331,11 @@ struct MessageFooterView: View {
     }
 
     static func formatRelativeTimestamp(_ date: Date) -> String {
-        let sec = Int(Date().timeIntervalSince(date))
+        let sec = max(0, Int(Date().timeIntervalSince(date)))
         if sec < 60 { return "刚刚" }
-        if sec < 3600 { return "\(sec / 60)m ago" }
-        if sec < 86_400 { return "\(sec / 3600)h ago" }
-        if sec < 86_400 * 7 { return "\(sec / 86_400)d ago" }
+        if sec < 3600 { return "\(sec / 60)m" }
+        if sec < 86_400 { return "\(sec / 3600)h" }
+        if sec < 86_400 * 7 { return "\(sec / 86_400)d" }
         return monthDayTimeFormatter.string(from: date)
     }
 
@@ -328,6 +367,7 @@ struct MessageFooterView: View {
 
 private struct MessageFooterIconButton: View {
     let icon: String
+    var iconSize: CGFloat = 11.5
     let tint: Color?
     let helpText: String
     let action: () -> Void
@@ -337,7 +377,7 @@ private struct MessageFooterIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 11.5, weight: .regular))
+                .font(.system(size: iconSize, weight: .regular))
                 .foregroundStyle(foregroundColor)
                 .frame(width: 22, height: 22)
                 .background(
