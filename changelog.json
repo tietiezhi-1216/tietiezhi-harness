@@ -2,6 +2,26 @@
   "max_entries": 100,
   "entries": [
     {
+      "version": "0.1.7",
+      "date": "2026-12-29T13:29:19Z",
+      "title": "新增 TTFT 统计、可配置 t/s 口径与工具调用去重",
+      "prs": [
+        {
+          "number": 8,
+          "url": "https://github.com/tietiezhi-1216/tietiezhi-harness/pull/8"
+        }
+      ],
+      "categories": [
+        {
+          "label": "新增",
+          "items": [
+            "新增首字耗时（TTFT）采集与展示，并支持在设置中切换 t/s 计算口径（首字后生成速率 / 总耗时速率）",
+            "修复流式输出与持久化回合切换期间工具调用卡片重复显示问题，同步修正铁铁汁品牌系统提示词"
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.1.6",
       "date": "2026-12-29T10:54:57Z",
       "title": "优化思考扫光行内联展示与暗色可读性",

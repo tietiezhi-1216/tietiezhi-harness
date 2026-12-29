@@ -135,6 +135,30 @@ public struct UsageQuotaMetrics: Sendable, Codable, Equatable, Hashable {
     }
 }
 
+/// Strategy for computing message output throughput (`tokens/sec`).
+public enum TPSCalculationMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case excludeFirstToken = "exclude_first_token"
+    case totalDuration = "total_duration"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .excludeFirstToken: return "首字到结束"
+        case .totalDuration: return "全程耗时"
+        }
+    }
+
+    public var description: String {
+        switch self {
+        case .excludeFirstToken:
+            return "排除首字网络与预填充等待，反映模型真实生成速率（解码 t/s）。"
+        case .totalDuration:
+            return "按请求发出到回复结束的总耗时计算，反映端到端整体吞吐速率。"
+        }
+    }
+}
+
 public struct ChatMessage: Sendable, Codable, Equatable, Hashable, Identifiable {
     public var id: UUID
     public var conversationID: UUID
@@ -150,12 +174,35 @@ public struct ChatMessage: Sendable, Codable, Equatable, Hashable, Identifiable 
     public var createdAt: Date
     public var responseModelID: String?
     public var durationMs: Int?
+    public var firstTokenMs: Int?
 
-    public var tokensPerSecond: Double? {
-        guard let durationMs, durationMs > 0, let usage else { return nil }
+    /// Time spent generating tokens from first token (TTFT) to completion.
+    /// Falls back to total `durationMs` for legacy rows or single-chunk instant responses.
+    public var generationDurationMs: Int? {
+        guard let durationMs, durationMs > 0 else { return nil }
+        if let firstTokenMs, firstTokenMs > 0, durationMs > firstTokenMs {
+            return durationMs - firstTokenMs
+        }
+        return durationMs
+    }
+
+    public func tokensPerSecond(mode: TPSCalculationMode) -> Double? {
+        guard let usage else { return nil }
         let generated = usage.outputTokens > 0 ? usage.outputTokens : usage.reasoningTokens
         guard generated > 0 else { return nil }
-        return Double(generated) / (Double(durationMs) / 1000.0)
+        let elapsedMs: Int?
+        switch mode {
+        case .excludeFirstToken:
+            elapsedMs = generationDurationMs
+        case .totalDuration:
+            elapsedMs = (durationMs ?? 0) > 0 ? durationMs : nil
+        }
+        guard let elapsedMs, elapsedMs > 0 else { return nil }
+        return Double(generated) / (Double(elapsedMs) / 1000.0)
+    }
+
+    public var tokensPerSecond: Double? {
+        tokensPerSecond(mode: .excludeFirstToken)
     }
 
     public init(
@@ -172,7 +219,8 @@ public struct ChatMessage: Sendable, Codable, Equatable, Hashable, Identifiable 
         isCompacted: Bool = false,
         createdAt: Date = Date(),
         responseModelID: String? = nil,
-        durationMs: Int? = nil
+        durationMs: Int? = nil,
+        firstTokenMs: Int? = nil
     ) {
         self.id = id
         self.conversationID = conversationID
@@ -188,6 +236,7 @@ public struct ChatMessage: Sendable, Codable, Equatable, Hashable, Identifiable 
         self.createdAt = createdAt
         self.responseModelID = responseModelID
         self.durationMs = durationMs
+        self.firstTokenMs = firstTokenMs
     }
 }
 

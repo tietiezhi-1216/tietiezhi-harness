@@ -272,8 +272,10 @@ struct AgentTurnView: View {
     let turn: AgentTurnGroup
     let fallbackModelID: String
     let toolDetailMode: ToolDetailMode
+    var tpsCalculationMode: TPSCalculationMode = .excludeFirstToken
     let isLatestTurn: Bool
     let lastFinalizedAssistantMessageID: UUID?
+    var liveToolCallsByID: [String: ToolCallRecord] = [:]
     let onFork: (UUID) -> Void
 
     @StateObject private var isMinimalProcessExpanded = LocalState(false)
@@ -308,6 +310,7 @@ struct AgentTurnView: View {
                 MessageFooterView(
                     message: finalMsg,
                     fallbackModelID: fallbackModelID,
+                    tpsCalculationMode: tpsCalculationMode,
                     isParentHovered: isHovered.value,
                     isLatestTurn: isLatestTurn,
                     onFork: { onFork(finalMsg.id) }
@@ -376,10 +379,16 @@ struct AgentTurnView: View {
                 if !msg.toolCalls.isEmpty {
                     ToolCallGroupContainer(count: msg.toolCalls.count) {
                         ForEach(msg.toolCalls) { call in
+                            let resolved = ActiveToolCallReconciler.resolvePersistedCall(
+                                call,
+                                liveCallsByID: liveToolCallsByID,
+                                persistedOutputsByCallID: turn.toolOutputsByCallID,
+                                isTurnCompleted: turn.isCompleted
+                            )
                             ToolCallInlineRow(
-                                call: call,
-                                mergedOutput: turn.toolOutputsByCallID[call.id],
-                                isRunning: false,
+                                call: resolved.call,
+                                mergedOutput: resolved.mergedOutput,
+                                isRunning: resolved.isRunning,
                                 mode: .compact
                             )
                         }
@@ -430,10 +439,16 @@ struct AgentTurnView: View {
             if !message.toolCalls.isEmpty {
                 ToolCallGroupContainer(count: message.toolCalls.count) {
                     ForEach(message.toolCalls) { call in
+                        let resolved = ActiveToolCallReconciler.resolvePersistedCall(
+                            call,
+                            liveCallsByID: liveToolCallsByID,
+                            persistedOutputsByCallID: turn.toolOutputsByCallID,
+                            isTurnCompleted: turn.isCompleted
+                        )
                         ToolCallInlineRow(
-                            call: call,
-                            mergedOutput: turn.toolOutputsByCallID[call.id],
-                            isRunning: false,
+                            call: resolved.call,
+                            mergedOutput: resolved.mergedOutput,
+                            isRunning: resolved.isRunning,
                             mode: effectiveMode
                         )
                     }
@@ -448,6 +463,7 @@ struct AgentTurnView: View {
                 MessageFooterView(
                     message: message,
                     fallbackModelID: fallbackModelID,
+                    tpsCalculationMode: tpsCalculationMode,
                     isParentHovered: isHovered.value,
                     isLatestTurn: isLatestTurn,
                     onFork: { onFork(message.id) }

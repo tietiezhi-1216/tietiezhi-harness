@@ -51,6 +51,7 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
     public var titleModelID: String?
     public var sendKeyBehavior: SendKeyBehavior
     public var toolDetailMode: ToolDetailMode
+    public var tpsCalculationMode: TPSCalculationMode
     public var defaultBrowserURL: String
     public var autoCheckForUpdates: Bool
 
@@ -60,6 +61,7 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
         titleModelID: String? = nil,
         sendKeyBehavior: SendKeyBehavior = .enter,
         toolDetailMode: ToolDetailMode = .standard,
+        tpsCalculationMode: TPSCalculationMode = .excludeFirstToken,
         defaultBrowserURL: String = "",
         autoCheckForUpdates: Bool = true
     ) {
@@ -68,6 +70,7 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
         self.titleModelID = titleModelID
         self.sendKeyBehavior = sendKeyBehavior
         self.toolDetailMode = toolDetailMode
+        self.tpsCalculationMode = tpsCalculationMode
         self.defaultBrowserURL = defaultBrowserURL
         self.autoCheckForUpdates = autoCheckForUpdates
     }
@@ -78,6 +81,7 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
         case titleModelID
         case sendKeyBehavior
         case toolDetailMode
+        case tpsCalculationMode
         case defaultBrowserURL
         case autoCheckForUpdates
     }
@@ -89,6 +93,7 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
         self.titleModelID = try container.decodeIfPresent(String.self, forKey: .titleModelID)
         self.sendKeyBehavior = try container.decodeIfPresent(SendKeyBehavior.self, forKey: .sendKeyBehavior) ?? .enter
         self.toolDetailMode = try container.decodeIfPresent(ToolDetailMode.self, forKey: .toolDetailMode) ?? .standard
+        self.tpsCalculationMode = try container.decodeIfPresent(TPSCalculationMode.self, forKey: .tpsCalculationMode) ?? .excludeFirstToken
         self.defaultBrowserURL = try container.decodeIfPresent(String.self, forKey: .defaultBrowserURL) ?? ""
         self.autoCheckForUpdates = try container.decodeIfPresent(Bool.self, forKey: .autoCheckForUpdates) ?? true
     }

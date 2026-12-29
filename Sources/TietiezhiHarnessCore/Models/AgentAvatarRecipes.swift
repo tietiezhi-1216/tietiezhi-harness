@@ -197,7 +197,7 @@ public enum AgentAvatarPreset: String, Sendable, Codable, Equatable, Hashable, C
 
     public var displayName: String {
         switch self {
-        case .tietiezhi: return "贴贴纸章鱼"
+        case .tietiezhi: return "铁铁汁章鱼"
         case .builder: return "工程章鱼"
         case .planner: return "规划章鱼"
         case .scout: return "侦察章鱼"

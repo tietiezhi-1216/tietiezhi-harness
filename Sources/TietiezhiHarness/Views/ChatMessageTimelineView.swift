@@ -97,6 +97,7 @@ struct ChatMessageTimelineView: View {
                         isConversationRunning: viewModel.isActiveConversationRunning
                     )
                     let toolMode = viewModel.generalPreferences.toolDetailMode
+                    let tpsMode = viewModel.generalPreferences.tpsCalculationMode
                     let lastAgentTurnID: UUID? = viewModel.isActiveConversationRunning
                         ? nil
                         : displayItems.last(where: {
@@ -106,6 +107,14 @@ struct ChatMessageTimelineView: View {
                             if case .agentTurn(let t) = $0 { return t.id }
                             return nil
                         }
+
+                    let liveToolCallsByID = viewModel.isActiveConversationRunning
+                        ? ActiveToolCallReconciler.liveCallsByID(viewModel.activeToolCalls)
+                        : [:]
+                    let unpersistedActiveToolCalls = ActiveToolCallReconciler.unpersistedActiveCalls(
+                        viewModel.activeToolCalls,
+                        persistedMessages: window.visible
+                    )
 
                     ForEach(displayItems) { item in
                         switch item {
@@ -132,8 +141,10 @@ struct ChatMessageTimelineView: View {
                                 turn: turn,
                                 fallbackModelID: conversation.modelID,
                                 toolDetailMode: toolMode,
+                                tpsCalculationMode: tpsMode,
                                 isLatestTurn: turn.id == lastAgentTurnID,
                                 lastFinalizedAssistantMessageID: viewModel.lastFinalizedAssistantMessageID,
+                                liveToolCallsByID: turn.isCompleted ? [:] : liveToolCallsByID,
                                 onFork: { messageID in
                                     Task { await viewModel.forkConversation(fromMessageID: messageID) }
                                 }
@@ -150,7 +161,7 @@ struct ChatMessageTimelineView: View {
                         StreamingTurnView(
                             reasoning: viewModel.activeStreamingReasoning,
                             text: viewModel.activeStreamingText,
-                            toolCalls: viewModel.activeToolCalls,
+                            toolCalls: unpersistedActiveToolCalls,
                             toolDetailMode: toolMode
                         )
                     }

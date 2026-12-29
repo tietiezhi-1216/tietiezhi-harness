@@ -183,8 +183,8 @@ extension HarnessStore {
             INSERT INTO messages (
                 id, conversation_id, sequence, role, content, reasoning_content,
                 tool_calls_json, tool_call_id, tool_name, usage_json, is_compacted,
-                created_at, response_model_id, duration_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                created_at, response_model_id, duration_ms, first_token_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """
             for msg in sourceMessages {
                 let toolCallsJSON = try SQLiteDatabase.encodeJSON(msg.toolCalls)
@@ -195,6 +195,7 @@ extension HarnessStore {
                     .text(toolCallsJSON), .optionalText(msg.toolCallID), .optionalText(msg.toolName),
                     .optionalText(usageJSON), .bool(msg.isCompacted), .date(msg.createdAt),
                     .optionalText(msg.responseModelID), .optionalInt(msg.durationMs),
+                    .optionalInt(msg.firstTokenMs),
                 ], on: db)
             }
             return forked

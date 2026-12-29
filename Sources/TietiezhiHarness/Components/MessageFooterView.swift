@@ -10,6 +10,7 @@ import TietiezhiHarnessCore
 struct MessageFooterView: View {
     let message: ChatMessage
     let fallbackModelID: String
+    var tpsCalculationMode: TPSCalculationMode = .excludeFirstToken
     var isParentHovered: Bool = false
     var isLatestTurn: Bool = false
     var onFork: () -> Void = {}
@@ -180,7 +181,10 @@ struct MessageFooterView: View {
         if let usage = message.usage {
             items.append((Self.formatCompactTokens(usage.totalTokens), false))
         }
-        if let tps = message.tokensPerSecond {
+        if let firstTokenMs = message.firstTokenMs, firstTokenMs > 0 {
+            items.append(("首字 \(Self.formatDuration(firstTokenMs))", false))
+        }
+        if let tps = message.tokensPerSecond(mode: tpsCalculationMode) {
             items.append((String(format: "%.1f t/s", tps), false))
         }
         if let durationMs = message.durationMs, durationMs > 0 {
@@ -196,6 +200,16 @@ struct MessageFooterView: View {
         }
         if let usage = message.usage {
             lines.append(Self.usageBreakdownHelp(usage))
+        }
+        if let firstTokenMs = message.firstTokenMs, firstTokenMs > 0 {
+            var timing = "首字 \(Self.formatDuration(firstTokenMs))"
+            if let genMs = message.generationDurationMs, genMs != message.durationMs {
+                timing += " · 生成 \(Self.formatDuration(genMs))"
+            }
+            if let totalMs = message.durationMs, totalMs > 0 {
+                timing += " · 总耗时 \(Self.formatDuration(totalMs))"
+            }
+            lines.append(timing)
         }
         lines.append("点击查看本次回复模型与 Token 明细")
         return lines.joined(separator: "\n")
@@ -227,27 +241,52 @@ struct MessageFooterView: View {
             }
 
             if let usage = message.usage {
+                let resolvedTPS = message.tokensPerSecond(mode: tpsCalculationMode)
+                let showPerfRow = (message.firstTokenMs ?? 0) > 0
+                    || resolvedTPS != nil
+                    || (message.durationMs ?? 0) > 0
+                let showGenDuration = (message.firstTokenMs ?? 0) > 0
+                    && message.generationDurationMs != nil
+                    && message.generationDurationMs != message.durationMs
+
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
                         detailMetric("输入", Self.formatTokenCount(usage.inputTokens))
                         detailMetric("输出", Self.formatTokenCount(usage.outputTokens))
                         detailMetric("思考", Self.formatTokenCount(usage.reasoningTokens))
                     }
-                    if usage.cachedInputTokens > 0 || message.tokensPerSecond != nil || (message.durationMs ?? 0) > 0 {
+                    if showPerfRow {
                         HStack(spacing: 8) {
                             detailMetric(
-                                "缓存",
-                                usage.cachedInputTokens > 0 ? Self.formatTokenCount(usage.cachedInputTokens) : "—"
+                                "首字",
+                                (message.firstTokenMs ?? 0) > 0
+                                    ? Self.formatDuration(message.firstTokenMs ?? 0)
+                                    : "—"
                             )
                             detailMetric(
-                                "速率",
-                                message.tokensPerSecond.map { String(format: "%.1f tok/s", $0) } ?? "—"
+                                tpsCalculationMode == .excludeFirstToken ? "速率（首字起）" : "速率（全程）",
+                                resolvedTPS.map { String(format: "%.1f tok/s", $0) } ?? "—"
                             )
                             detailMetric(
                                 "耗时",
-                                (message.durationMs ?? 0) > 0 ? Self.formatDuration(message.durationMs ?? 0) : "—"
+                                (message.durationMs ?? 0) > 0
+                                    ? Self.formatDuration(message.durationMs ?? 0)
+                                    : "—"
                             )
                         }
+                    }
+                    if usage.cachedInputTokens > 0 || showGenDuration {
+                        HStack(spacing: 10) {
+                            if usage.cachedInputTokens > 0 {
+                                Text("缓存 \(Self.formatTokenCount(usage.cachedInputTokens))")
+                            }
+                            if showGenDuration, let genMs = message.generationDurationMs {
+                                Text("生成 \(Self.formatDuration(genMs))")
+                            }
+                            Spacer()
+                        }
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
                     }
                 }
                 .padding(10)

@@ -261,6 +261,15 @@ public actor AgentRunner {
                 var streamedUsage: TokenUsage?
                 var streamedResponseModel: String?
                 let turnStart = ContinuousClock.now
+                var firstTokenMs: Int?
+                func markFirstTokenIfNeeded() {
+                    guard firstTokenMs == nil else { return }
+                    let ttft = turnStart.duration(to: .now)
+                    firstTokenMs = max(
+                        1,
+                        Int(ttft.components.seconds * 1000 + ttft.components.attoseconds / 1_000_000_000_000_000)
+                    )
+                }
 
                 for try await event in llmClient.streamChat(request) {
                     if Task.isCancelled {
@@ -276,12 +285,17 @@ public actor AgentRunner {
                     case .responseModel(let actualModel):
                         streamedResponseModel = actualModel
                     case .textDelta(let delta):
+                        if !delta.isEmpty { markFirstTokenIfNeeded() }
                         assistantText += delta
                         broadcast(.textDelta(conversationID: conversationID, delta: delta))
                     case .reasoningDelta(let delta):
+                        if !delta.isEmpty { markFirstTokenIfNeeded() }
                         reasoningText += delta
                         broadcast(.reasoningDelta(conversationID: conversationID, delta: delta))
                     case .toolCallDelta(let index, let id, let name, let argumentsDelta):
+                        if !(name ?? "").isEmpty || !argumentsDelta.isEmpty {
+                            markFirstTokenIfNeeded()
+                        }
                         var current = partialCalls[index] ?? PartialToolCall(
                             id: id ?? "call_\(index)_\(UUID().uuidString.prefix(8))",
                             name: name ?? "",
@@ -330,10 +344,11 @@ public actor AgentRunner {
                 accumulatedRunTokens += effectiveUsage.totalTokens
 
                 let elapsed = turnStart.duration(to: .now)
-                let durationMs = max(
+                let rawDurationMs = max(
                     1,
                     Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
                 )
+                let durationMs = max(firstTokenMs ?? 1, rawDurationMs)
 
                 let assistantMessage = ChatMessage(
                     conversationID: conversationID,
@@ -343,7 +358,8 @@ public actor AgentRunner {
                     toolCalls: finalCalls,
                     usage: effectiveUsage,
                     responseModelID: streamedResponseModel ?? model.id,
-                    durationMs: durationMs
+                    durationMs: durationMs,
+                    firstTokenMs: firstTokenMs
                 )
                 let persistedAssistant = try await store.appendMessage(assistantMessage)
                 try await store.recordUsage(
