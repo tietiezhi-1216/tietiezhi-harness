@@ -13,10 +13,12 @@ concurrency:
 jobs:
   macos:
     name: macOS (build & bundle)
-    runs-on: macos-latest
+    runs-on: ${{ (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association))) && 'm4-main' || 'macos-latest' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Lint Info.plist
         run: plutil -lint Resources/App/Info.plist
