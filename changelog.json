@@ -2,9 +2,9 @@
   "max_entries": 100,
   "entries": [
     {
-      "version": "0.1.1",
-      "date": "2026-12-26T18:17:16Z",
-      "title": "原生 macOS 首个可用版本与目录记忆体系",
+      "version": "0.1.3",
+      "date": "2026-12-29T06:49:42Z",
+      "title": "原生 macOS 首个可用版本与 GitHub Releases 自动更新",
       "prs": [
         {
           "number": 2,
@@ -15,11 +15,49 @@
         {
           "label": "新增",
           "items": [
-            "原生 SwiftUI 多会话并发对话与 SQLite WAL 持久化、自动标题与上下文压缩",
-            "13 家主流 AI 厂商接入、Thinking 等级映射、矢量 Logo 与 Token/用量仪表",
-            "无权限拦截核心工具、EventKit/UserNotifications 原生系统集成与个人工具设置",
-            "定时自动化调度、项目侧边栏文件浏览/编辑、内置 PTY 终端与 WKWebView 浏览器",
-            "落地 AGENTS.md + .agents/skills 目录记忆体系及 check_memory.py 自动化门禁"
+            "原生 SwiftUI 多会话并发对话、SQLite WAL 持久化、13 家 AI 供应商接入与上下文压缩",
+            "内置工作区文件树/代码编辑与批注、PTY 终端、WKWebView 浏览器与定时自动化调度",
+            "新增基于 GitHub Releases 的客户端自动更新（启动/手动检查、更新日志展示、SHA-256 校验与原子替换重启）"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-12-29T02:50:56Z",
+      "title": "新增月光水母主题提示音",
+      "prs": [
+        {
+          "number": 3,
+          "url": "https://github.com/tietiezhi-1216/tietiezhi-harness/pull/3"
+        }
+      ],
+      "categories": [
+        {
+          "label": "新增",
+          "items": [
+            "内置月光水母（Moon Glow）原创生物荧光提示音（任务完成、等待确认、执行失败）",
+            "新增 NotificationSoundPlayer 音频播放模块并将音效资源集成至 SwiftPM 与 macOS App Bundle"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-29T02:44:00Z",
+      "title": "切换 macOS CI/Release 至自托管 M4 Runner 并加固签名清理",
+      "prs": [
+        {
+          "number": 4,
+          "url": "https://github.com/tietiezhi-1216/tietiezhi-harness/pull/4"
+        }
+      ],
+      "categories": [
+        {
+          "label": "优化",
+          "items": [
+            "支持同仓维护者 PR 与主分支推送自动调度至自托管 macOS ARM64 Runner（外部 Fork PR 仍隔离在 GitHub 托管环境）",
+            "加固 Release 临时签名钥匙串导入与 always() 自动还原清理，适配持久化自托管 Runner"
           ]
         }
       ]

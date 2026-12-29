@@ -45,6 +45,17 @@ if compgen -G "${BIN_DIR}/*.bundle" >/dev/null; then
   done
 fi
 
+SOUNDS_SRC_DIR="${ROOT_DIR}/Sources/TietiezhiHarness/Resources/Sounds"
+if [[ -d "$SOUNDS_SRC_DIR" ]]; then
+  mkdir -p "${APP_BUNDLE}/Contents/Resources/Sounds"
+  shopt -s nullglob
+  sound_files=("${SOUNDS_SRC_DIR}"/*.caf)
+  shopt -u nullglob
+  if (( ${#sound_files[@]} > 0 )); then
+    cp "${sound_files[@]}" "${APP_BUNDLE}/Contents/Resources/Sounds/"
+  fi
+fi
+
 if [[ -n "${APP_VERSION:-}" ]]; then
   /usr/bin/plutil -replace CFBundleShortVersionString -string "$APP_VERSION" "${APP_BUNDLE}/Contents/Info.plist"
 fi

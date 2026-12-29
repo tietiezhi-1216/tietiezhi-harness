@@ -39,6 +39,7 @@ let package = Package(
                 .copy("Resources/VendorLogos"),
                 .copy("Resources/Brand"),
                 .copy("Resources/MaterialFolderIcons"),
+                .copy("Resources/Sounds"),
             ]
         ),
         .testTarget(
