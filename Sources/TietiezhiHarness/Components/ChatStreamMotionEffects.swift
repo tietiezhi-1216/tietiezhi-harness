@@ -240,7 +240,7 @@ struct ShimmerLabel: View {
                 baseText
                     .foregroundStyle(
                         colorScheme == .dark
-                            ? HarnessTheme.secondaryText.opacity(0.76)
+                            ? HarnessTheme.secondaryText.opacity(0.90)
                             : HarnessTheme.tertiaryText
                     )
                     .overlay {
@@ -256,9 +256,9 @@ struct ShimmerLabel: View {
                                 LinearGradient(
                                     stops: [
                                         .init(color: .clear, location: 0.0),
-                                        .init(color: peakColor.opacity(colorScheme == .dark ? 0.35 : 0.40), location: 0.28),
+                                        .init(color: peakColor.opacity(colorScheme == .dark ? 0.48 : 0.42), location: 0.28),
                                         .init(color: peakColor, location: 0.50),
-                                        .init(color: peakColor.opacity(colorScheme == .dark ? 0.35 : 0.40), location: 0.72),
+                                        .init(color: peakColor.opacity(colorScheme == .dark ? 0.48 : 0.42), location: 0.72),
                                         .init(color: .clear, location: 1.0),
                                     ],
                                     startPoint: .leading,
@@ -347,7 +347,7 @@ struct ShimmerActionText: View {
                 composedLine
                     .foregroundStyle(
                         colorScheme == .dark
-                            ? HarnessTheme.secondaryText.opacity(0.76)
+                            ? HarnessTheme.secondaryText.opacity(0.90)
                             : HarnessTheme.tertiaryText
                     )
                     .overlay {
@@ -363,9 +363,9 @@ struct ShimmerActionText: View {
                                 LinearGradient(
                                     stops: [
                                         .init(color: .clear, location: 0.0),
-                                        .init(color: peakColor.opacity(colorScheme == .dark ? 0.35 : 0.40), location: 0.28),
+                                        .init(color: peakColor.opacity(colorScheme == .dark ? 0.48 : 0.42), location: 0.28),
                                         .init(color: peakColor, location: 0.50),
-                                        .init(color: peakColor.opacity(colorScheme == .dark ? 0.35 : 0.40), location: 0.72),
+                                        .init(color: peakColor.opacity(colorScheme == .dark ? 0.48 : 0.42), location: 0.72),
                                         .init(color: .clear, location: 1.0),
                                     ],
                                     startPoint: .leading,
