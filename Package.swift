@@ -1,22 +1,51 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 
 import PackageDescription
 
 let package = Package(
     name: "TietiezhiHarness",
     platforms: [
-        .macOS(.v14),
+        .macOS(.v26),
     ],
     products: [
-        .executable(name: "TietiezhiHarness", targets: ["TietiezhiHarness"]),
+        .library(
+            name: "TietiezhiHarnessCore",
+            targets: ["TietiezhiHarnessCore"]
+        ),
+        .executable(
+            name: "TietiezhiHarness",
+            targets: ["TietiezhiHarness"]
+        ),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", from: "1.99.6"),
     ],
     targets: [
+        .target(
+            name: "TietiezhiHarnessCore",
+            path: "Sources/TietiezhiHarnessCore",
+            linkerSettings: [
+                .linkedLibrary("sqlite3"),
+            ]
+        ),
         .executableTarget(
             name: "TietiezhiHarness",
+            dependencies: [
+                "TietiezhiHarnessCore",
+                .product(name: "SwiftTerm", package: "SwiftTerm"),
+            ],
             path: "Sources/TietiezhiHarness",
             resources: [
+                .copy("Resources/VendorLogos"),
+                .copy("Resources/Brand"),
+                .copy("Resources/MaterialFolderIcons"),
                 .copy("Resources/Sounds"),
             ]
+        ),
+        .testTarget(
+            name: "TietiezhiHarnessTests",
+            dependencies: ["TietiezhiHarnessCore"],
+            path: "Tests/TietiezhiHarnessTests"
         ),
     ]
 )

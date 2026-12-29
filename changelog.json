@@ -2,6 +2,27 @@
   "max_entries": 100,
   "entries": [
     {
+      "version": "0.1.3",
+      "date": "2026-12-29T06:49:42Z",
+      "title": "原生 macOS 首个可用版本与 GitHub Releases 自动更新",
+      "prs": [
+        {
+          "number": 2,
+          "url": "https://github.com/tietiezhi-1216/tietiezhi-harness/pull/2"
+        }
+      ],
+      "categories": [
+        {
+          "label": "新增",
+          "items": [
+            "原生 SwiftUI 多会话并发对话、SQLite WAL 持久化、13 家 AI 供应商接入与上下文压缩",
+            "内置工作区文件树/代码编辑与批注、PTY 终端、WKWebView 浏览器与定时自动化调度",
+            "新增基于 GitHub Releases 的客户端自动更新（启动/手动检查、更新日志展示、SHA-256 校验与原子替换重启）"
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.1.2",
       "date": "2026-12-29T02:50:56Z",
       "title": "新增月光水母主题提示音",
