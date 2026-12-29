@@ -38,6 +38,9 @@ mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
 cp "${BIN_DIR}/${EXECUTABLE_NAME}" "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NAME}"
 cp "${ROOT_DIR}/Resources/App/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
 cp "${ROOT_DIR}/Resources/App/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+if [[ -f "${ROOT_DIR}/changelog.json" ]]; then
+  cp "${ROOT_DIR}/changelog.json" "${APP_BUNDLE}/Contents/Resources/changelog.json"
+fi
 
 if compgen -G "${BIN_DIR}/*.bundle" >/dev/null; then
   for bundle in "${BIN_DIR}"/*.bundle; do

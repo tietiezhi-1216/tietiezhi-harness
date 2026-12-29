@@ -2,6 +2,26 @@
   "max_entries": 100,
   "entries": [
     {
+      "version": "0.1.4",
+      "date": "2026-12-29T09:16:20Z",
+      "title": "设置新增关于页面（版本号、更新检查与更新日志）",
+      "prs": [
+        {
+          "number": 5,
+          "url": "https://github.com/tietiezhi-1216/tietiezhi-harness/pull/5"
+        }
+      ],
+      "categories": [
+        {
+          "label": "新增",
+          "items": [
+            "在设置弹窗项目分区下方新增「关于」页面，集中展示当前版本号/Build、系统信息、软件更新状态、内置 changelog.json 最近变更记录与 GitHub 链接",
+            "将应用菜单「关于 Tietiezhi Harness」路由至设置关于页，并在发现新版本时于侧边栏显示提示圆点"
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.1.3",
       "date": "2026-12-29T06:49:42Z",
       "title": "原生 macOS 首个可用版本与 GitHub Releases 自动更新",
