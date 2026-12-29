@@ -4,8 +4,8 @@ import TietiezhiHarnessCore
 
 /// Antigravity-inspired compact, borderless message footer:
 /// - User bubble: right-aligned relative time + icon-only Copy & Fork, revealed only on bubble hover.
-/// - Assistant turn: left-aligned icon-only Copy & Fork + relative time (optically flush with prose),
-///   with quiet compact telemetry separated to the right (clickable for a divider-free detail popover);
+/// - Assistant turn: left-aligned icon-only Copy & Fork + relative time + quiet compact telemetry
+///   (optically flush with prose, clickable for a divider-free detail popover);
 ///   latest turn visible at rest, earlier turns on hover.
 struct MessageFooterView: View {
     let message: ChatMessage
@@ -98,9 +98,12 @@ struct MessageFooterView: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .help(Self.formatFullTimestamp(message.createdAt))
 
-            Spacer(minLength: 12)
-
             if !segments.isEmpty {
+                Text("·")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.quaternary)
+                    .padding(.leading, 6)
+
                 Button {
                     showMetricsPopover.value.toggle()
                 } label: {
@@ -139,13 +142,14 @@ struct MessageFooterView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-                .padding(.trailing, -6)
                 .onHover { isMetricsHovered.value = $0 }
                 .help(telemetryHelpText(actualModel: actualModel))
                 .popover(isPresented: $showMetricsPopover.value, arrowEdge: .top) {
                     telemetryDetailPopover(actualModel: actualModel)
                 }
             }
+
+            Spacer(minLength: 0)
         }
         .frame(height: 22)
         .opacity(isVisible ? 1 : 0)
@@ -209,27 +213,27 @@ struct MessageFooterView: View {
             }
 
             if let usage = message.usage {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
                         detailMetric("输入", Self.formatTokenCount(usage.inputTokens))
                         detailMetric("输出", Self.formatTokenCount(usage.outputTokens))
                         detailMetric("思考", Self.formatTokenCount(usage.reasoningTokens))
                     }
                     if usage.cachedInputTokens > 0 || message.tokensPerSecond != nil || (message.durationMs ?? 0) > 0 {
-                        HStack(spacing: 12) {
-                            if usage.cachedInputTokens > 0 {
-                                Text("缓存 \(Self.formatTokenCount(usage.cachedInputTokens))")
-                            }
-                            if let tps = message.tokensPerSecond {
-                                Text(String(format: "%.1f tok/s", tps))
-                            }
-                            if let durationMs = message.durationMs, durationMs > 0 {
-                                Text("耗时 \(Self.formatDuration(durationMs))")
-                            }
-                            Spacer()
+                        HStack(spacing: 8) {
+                            detailMetric(
+                                "缓存",
+                                usage.cachedInputTokens > 0 ? Self.formatTokenCount(usage.cachedInputTokens) : "—"
+                            )
+                            detailMetric(
+                                "速率",
+                                message.tokensPerSecond.map { String(format: "%.1f tok/s", $0) } ?? "—"
+                            )
+                            detailMetric(
+                                "耗时",
+                                (message.durationMs ?? 0) > 0 ? Self.formatDuration(message.durationMs ?? 0) : "—"
+                            )
                         }
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
                     }
                 }
                 .padding(10)
@@ -240,7 +244,7 @@ struct MessageFooterView: View {
             }
         }
         .padding(14)
-        .frame(width: 280)
+        .frame(width: 312)
         .background(HarnessTheme.canvasBackground)
     }
 
@@ -250,8 +254,10 @@ struct MessageFooterView: View {
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
             Text(value)
-                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
