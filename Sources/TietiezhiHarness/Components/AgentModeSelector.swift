@@ -265,21 +265,27 @@ private final class AgentMenuIconButtonNSView: NSView {
 }
 
 private final class AgentMenuRowNSView: NSView {
-    private static let shimmerAnimationKey = "tietiezhi.agentMenu.sweepLight"
+    private static let shimmerAnimationKey = "tietiezhi.agentMenu.textSweepLight"
+    private static let restingLocations: [NSNumber] = [-0.65, -0.40, -0.20, 0.0, 0.25]
+    private static let endingLocations: [NSNumber] = [0.75, 1.00, 1.20, 1.40, 1.65]
 
+    private let titleText: String
+    private let titleFont: NSFont
     private let tintColor: NSColor
     private let isSelected: Bool
     private let onSelect: @MainActor () -> Void
 
     private let pillLayer = CALayer()
     private let tintLayer = CALayer()
-    private let shimmerLayer = CAGradientLayer()
+    private let textShimmerLayer = CAGradientLayer()
+    private let textMaskLayer = CALayer()
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
 
     private var isHovered = false
     private var isPressed = false
-    private var lastShimmerWidth: CGFloat = 0
+    private var lastMaskSize: CGSize = .zero
+    private var lastMaskScale: CGFloat = 0
 
     override var isFlipped: Bool { true }
 
@@ -292,6 +298,8 @@ private final class AgentMenuRowNSView: NSView {
         width: CGFloat,
         onSelect: @escaping @MainActor () -> Void
     ) {
+        self.titleText = title
+        self.titleFont = NSFont.systemFont(ofSize: 13, weight: isSelected ? .semibold : .regular)
         self.tintColor = tintColor
         self.isSelected = isSelected
         self.onSelect = onSelect
@@ -307,13 +315,6 @@ private final class AgentMenuRowNSView: NSView {
 
         if isSelected {
             pillLayer.addSublayer(tintLayer)
-
-            shimmerLayer.startPoint = CGPoint(x: 0.0, y: 0.5)
-            shimmerLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
-            shimmerLayer.locations = [0.0, 0.28, 0.50, 0.72, 1.0]
-            shimmerLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-            shimmerLayer.transform = CATransform3DMakeRotation(16.0 * .pi / 180.0, 0, 0, 1)
-            pillLayer.addSublayer(shimmerLayer)
         }
 
         iconView.image = icon
@@ -321,14 +322,23 @@ private final class AgentMenuRowNSView: NSView {
         addSubview(iconView)
 
         titleLabel.stringValue = title
-        titleLabel.font = NSFont.systemFont(ofSize: 13, weight: isSelected ? .semibold : .regular)
+        titleLabel.font = titleFont
         titleLabel.textColor = .labelColor
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.isBezeled = false
         titleLabel.drawsBackground = false
         titleLabel.isEditable = false
         titleLabel.isSelectable = false
+        titleLabel.isHidden = isSelected
         addSubview(titleLabel)
+
+        if isSelected {
+            textShimmerLayer.startPoint = CGPoint(x: 0.0, y: 0.5)
+            textShimmerLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
+            textShimmerLayer.locations = Self.restingLocations
+            textShimmerLayer.mask = textMaskLayer
+            layer?.addSublayer(textShimmerLayer)
+        }
     }
 
     @available(*, unavailable)
@@ -351,9 +361,10 @@ private final class AgentMenuRowNSView: NSView {
         super.viewDidMoveToWindow()
         if window != nil {
             refreshAppearance()
-            startShimmerIfNeeded(forceRestart: true)
+            rebuildTextMaskIfNeeded()
+            startTextShimmerIfNeeded(forceRestart: true)
         } else {
-            shimmerLayer.removeAnimation(forKey: Self.shimmerAnimationKey)
+            textShimmerLayer.removeAnimation(forKey: Self.shimmerAnimationKey)
         }
     }
 
@@ -384,16 +395,35 @@ private final class AgentMenuRowNSView: NSView {
         titleLabel.sizeToFit()
         let labelH = titleLabel.frame.height
         let labelX = iconView.frame.maxX + 7
+        let availableW = max(20, pillRect.maxX - labelX - 8)
         titleLabel.frame = NSRect(
             x: labelX,
             y: round((bounds.height - labelH) * 0.5),
-            width: max(20, pillRect.maxX - labelX - 8),
+            width: availableW,
             height: labelH
         )
 
+        if isSelected {
+            let measured = (titleText as NSString).size(withAttributes: [.font: titleFont])
+            let textW = min(max(16, availableW - 2), ceil(measured.width) + 2)
+            let textH = ceil(measured.height)
+            let shimmerFrame = NSRect(
+                x: labelX + 2,
+                y: round((bounds.height - textH) * 0.5),
+                width: textW,
+                height: textH
+            )
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            textShimmerLayer.frame = shimmerFrame
+            textMaskLayer.frame = textShimmerLayer.bounds
+            CATransaction.commit()
+            rebuildTextMaskIfNeeded()
+        }
+
         refreshAppearance()
-        if window != nil, abs(pillRect.width - lastShimmerWidth) > 0.5 {
-            startShimmerIfNeeded(forceRestart: true)
+        if window != nil {
+            startTextShimmerIfNeeded(forceRestart: false)
         }
     }
 
@@ -435,17 +465,15 @@ private final class AgentMenuRowNSView: NSView {
                     : NSColor.black.withAlphaComponent(isPressed ? 0.09 : 0.05)
                 pillLayer.backgroundColor = baseColor.cgColor
                 pillLayer.borderWidth = 0.5
-                pillLayer.borderColor = NSColor.white.withAlphaComponent(isDark ? 0.18 : 0.55).cgColor
+                pillLayer.borderColor = NSColor.white.withAlphaComponent(isDark ? 0.16 : 0.52).cgColor
 
-                tintLayer.backgroundColor = tintColor.withAlphaComponent(isDark ? 0.20 : 0.18).cgColor
+                tintLayer.backgroundColor = tintColor.withAlphaComponent(isDark ? 0.16 : 0.15).cgColor
 
-                shimmerLayer.colors = [
-                    NSColor.clear.cgColor,
-                    tintColor.withAlphaComponent(isDark ? 0.14 : 0.16).cgColor,
-                    NSColor.white.withAlphaComponent(isDark ? 0.30 : 0.65).cgColor,
-                    tintColor.withAlphaComponent(isDark ? 0.14 : 0.16).cgColor,
-                    NSColor.clear.cgColor,
-                ]
+                let baseText = NSColor.labelColor.withAlphaComponent(isDark ? 0.72 : 0.82).cgColor
+                let peakText = isDark
+                    ? NSColor.white.cgColor
+                    : NSColor.white.withAlphaComponent(0.92).cgColor
+                textShimmerLayer.colors = [baseText, baseText, peakText, baseText, baseText]
             } else if isPressed {
                 pillLayer.backgroundColor = NSColor.labelColor.withAlphaComponent(0.14).cgColor
                 pillLayer.borderWidth = 0
@@ -460,39 +488,81 @@ private final class AgentMenuRowNSView: NSView {
         }
     }
 
-    private func startShimmerIfNeeded(forceRestart: Bool) {
+    private func rebuildTextMaskIfNeeded() {
         guard isSelected else { return }
-        let pillBounds = pillLayer.bounds
-        guard pillBounds.width > 10 else { return }
-        if !forceRestart, shimmerLayer.animation(forKey: Self.shimmerAnimationKey) != nil {
+        let size = textShimmerLayer.bounds.size
+        guard size.width > 1, size.height > 1 else { return }
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+        if abs(size.width - lastMaskSize.width) < 0.5,
+           abs(size.height - lastMaskSize.height) < 0.5,
+           abs(scale - lastMaskScale) < 0.01 {
+            return
+        }
+        lastMaskSize = size
+        lastMaskScale = scale
+
+        let pixelW = max(1, Int(ceil(size.width * scale)))
+        let pixelH = max(1, Int(ceil(size.height * scale)))
+        guard let ctx = CGContext(
+            data: nil,
+            width: pixelW,
+            height: pixelH,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return }
+
+        ctx.translateBy(x: 0, y: CGFloat(pixelH))
+        ctx.scaleBy(x: scale, y: -scale)
+
+        let nsCtx = NSGraphicsContext(cgContext: ctx, flipped: true)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = nsCtx
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: titleFont,
+            .foregroundColor: NSColor.white,
+            .paragraphStyle: paragraph,
+        ]
+        NSAttributedString(string: titleText, attributes: attrs).draw(
+            with: NSRect(origin: .zero, size: size),
+            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
+        )
+        NSGraphicsContext.restoreGraphicsState()
+
+        if let maskImage = ctx.makeImage() {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            textShimmerLayer.contentsScale = scale
+            textMaskLayer.contentsScale = scale
+            textMaskLayer.frame = textShimmerLayer.bounds
+            textMaskLayer.contents = maskImage
+            CATransaction.commit()
+        }
+    }
+
+    private func startTextShimmerIfNeeded(forceRestart: Bool) {
+        guard isSelected else { return }
+        if !forceRestart, textShimmerLayer.animation(forKey: Self.shimmerAnimationKey) != nil {
             return
         }
 
-        lastShimmerWidth = pillBounds.width
-        let beamWidth = max(48, pillBounds.width * 0.52)
-        let startX = -beamWidth * 0.85
-        let endX = pillBounds.width + beamWidth * 0.85
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        shimmerLayer.bounds = CGRect(x: 0, y: 0, width: beamWidth, height: pillBounds.height * 2.4)
-        shimmerLayer.position = CGPoint(x: startX, y: pillBounds.height * 0.5)
-        CATransaction.commit()
-
-        let sweep = CABasicAnimation(keyPath: "position.x")
-        sweep.fromValue = startX
-        sweep.toValue = endX
+        let sweep = CABasicAnimation(keyPath: "locations")
+        sweep.fromValue = Self.restingLocations
+        sweep.toValue = Self.endingLocations
         sweep.beginTime = 0.08
         sweep.duration = 1.15
         sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
 
         let group = CAAnimationGroup()
         group.animations = [sweep]
-        group.duration = 2.65
+        group.duration = 2.50
         group.repeatCount = .infinity
         group.isRemovedOnCompletion = false
 
-        shimmerLayer.removeAnimation(forKey: Self.shimmerAnimationKey)
-        shimmerLayer.add(group, forKey: Self.shimmerAnimationKey)
+        textShimmerLayer.removeAnimation(forKey: Self.shimmerAnimationKey)
+        textShimmerLayer.add(group, forKey: Self.shimmerAnimationKey)
     }
 }
