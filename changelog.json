@@ -2,6 +2,26 @@
   "max_entries": 100,
   "entries": [
     {
+      "version": "0.1.6",
+      "date": "2026-12-29T10:54:57Z",
+      "title": "优化思考扫光行内联展示与暗色可读性",
+      "prs": [
+        {
+          "number": 7,
+          "url": "https://github.com/tietiezhi-1216/tietiezhi-harness/pull/7"
+        }
+      ],
+      "categories": [
+        {
+          "label": "优化",
+          "items": [
+            "将实时思考瞬态扫光行移入对话流回复区，消除短对话空白断层与底栏遮挡，支持点击向下窥视实时思维链",
+            "提升暗色模式下思考与工具调用文本扫光的基础对比度"
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.1.5",
       "date": "2026-12-29T09:29:54Z",
       "title": "用户消息底栏改版为编辑与撤回",
