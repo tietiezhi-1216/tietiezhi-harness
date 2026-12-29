@@ -185,8 +185,11 @@ struct UserMessageRow: View {
     @ObservedObject var flightHiddenState: SentBubbleHiddenState
     var usedFlightMorph: Bool = false
     var onReportUserBubbleFrame: (CGRect) -> Void = { _ in }
-    let onFork: (UUID) -> Void
+    let onEdit: (UUID, String) -> Void
+    let onRecall: (UUID) -> Void
     @StateObject private var isHovered = LocalState(false)
+    @StateObject private var isEditing = LocalState(false)
+    @StateObject private var editDraft = LocalState("")
 
     private var isInFlightHidden: Bool {
         flightHiddenState.hiddenMessageID == message.id
@@ -199,45 +202,66 @@ struct UserMessageRow: View {
     var body: some View {
         HStack {
             Spacer(minLength: 96)
-            VStack(alignment: .trailing, spacing: 5) {
-                Text(message.content)
-                    .font(.system(size: 13.5))
-                    .lineSpacing(4)
-                    .foregroundStyle(HarnessTheme.primaryText)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(HarnessTheme.userBubbleFill)
-                    )
-                    .onGeometryChange(for: CGRect.self) { proxy in
-                        proxy.frame(in: .named("chat-canvas"))
-                    } action: { _, rect in
-                        if isNewlyArrivedUserMessage {
-                            onReportUserBubbleFrame(rect)
-                        }
+            if isEditing.value {
+                UserMessageInlineEditor(
+                    text: $editDraft.value,
+                    onCancel: {
+                        isEditing.value = false
+                    },
+                    onSubmit: {
+                        let updated = editDraft.value.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !updated.isEmpty else { return }
+                        isEditing.value = false
+                        onEdit(message.id, updated)
                     }
-                    .modifier(
-                        UserMessageArrivalModifier(
-                            isNewlyArrived: isNewlyArrivedUserMessage && !isInFlightHidden,
-                            onlySurfaceGlow: didUseFlightMorph,
-                            cornerRadius: 14
+                )
+            } else {
+                VStack(alignment: .trailing, spacing: 5) {
+                    Text(message.content)
+                        .font(.system(size: 13.5))
+                        .lineSpacing(4)
+                        .foregroundStyle(HarnessTheme.primaryText)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(HarnessTheme.userBubbleFill)
                         )
+                        .onGeometryChange(for: CGRect.self) { proxy in
+                            proxy.frame(in: .named("chat-canvas"))
+                        } action: { _, rect in
+                            if isNewlyArrivedUserMessage {
+                                onReportUserBubbleFrame(rect)
+                            }
+                        }
+                        .modifier(
+                            UserMessageArrivalModifier(
+                                isNewlyArrived: isNewlyArrivedUserMessage && !isInFlightHidden,
+                                onlySurfaceGlow: didUseFlightMorph,
+                                cornerRadius: 14
+                            )
+                        )
+                        .opacity(isInFlightHidden ? 0 : 1)
+
+                    MessageFooterView(
+                        message: message,
+                        fallbackModelID: fallbackModelID,
+                        isParentHovered: isHovered.value,
+                        onEdit: {
+                            editDraft.value = message.content
+                            isEditing.value = true
+                        },
+                        onRecall: {
+                            onRecall(message.id)
+                        }
                     )
                     .opacity(isInFlightHidden ? 0 : 1)
-
-                MessageFooterView(
-                    message: message,
-                    fallbackModelID: fallbackModelID,
-                    isParentHovered: isHovered.value,
-                    onFork: { onFork(message.id) }
-                )
-                .opacity(isInFlightHidden ? 0 : 1)
-                .animation(.easeOut(duration: 0.20), value: isInFlightHidden)
+                    .animation(.easeOut(duration: 0.20), value: isInFlightHidden)
+                }
+                .contentShape(Rectangle())
+                .onHover { isHovered.value = $0 }
             }
-            .contentShape(Rectangle())
-            .onHover { isHovered.value = $0 }
         }
     }
 }
