@@ -11,13 +11,13 @@ struct ChatMessageTimelineView: View {
     let conversation: Conversation
     let visibleMessages: [ChatMessage]
     @ObservedObject var scrollController: ChatScrollController
-    @ObservedObject var lineGlide: StreamLineGlideController
-    @ObservedObject var bubbleFlight: SentBubbleFlightController
+    let lineGlide: StreamLineGlideController
+    let bubbleFlight: SentBubbleFlightController
     let hadFlightMessageID: UUID?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let initialOffsetAnchor: UnitPoint
-    @StateObject private var scrollPosition: LocalState<ScrollPosition>
+    @StateObject private var scrollPosition: ScrollPositionStorage
 
     init(
         viewModel: AppViewModel,
@@ -39,10 +39,10 @@ struct ChatMessageTimelineView: View {
         if let saved = ChatScrollMemory.shared.snapshot(for: conversation.id),
            !saved.isPinnedToBottom {
             self.initialOffsetAnchor = .top
-            self._scrollPosition = StateObject(wrappedValue: LocalState(ScrollPosition(y: saved.offsetY)))
+            self._scrollPosition = StateObject(wrappedValue: ScrollPositionStorage(ScrollPosition(y: saved.offsetY)))
         } else {
             self.initialOffsetAnchor = .bottom
-            self._scrollPosition = StateObject(wrappedValue: LocalState(ScrollPosition(edge: .bottom)))
+            self._scrollPosition = StateObject(wrappedValue: ScrollPositionStorage(ScrollPosition(edge: .bottom)))
         }
     }
 
@@ -62,6 +62,15 @@ struct ChatMessageTimelineView: View {
                         isConversationRunning: viewModel.isActiveConversationRunning
                     )
                     let toolMode = viewModel.generalPreferences.toolDetailMode
+                    let lastAgentTurnID: UUID? = viewModel.isActiveConversationRunning
+                        ? nil
+                        : displayItems.last(where: {
+                            if case .agentTurn = $0 { return true }
+                            return false
+                        }).flatMap {
+                            if case .agentTurn(let t) = $0 { return t.id }
+                            return nil
+                        }
 
                     ForEach(displayItems) { item in
                         switch item {
@@ -70,7 +79,7 @@ struct ChatMessageTimelineView: View {
                                 message: message,
                                 fallbackModelID: conversation.modelID,
                                 isNewlyArrivedUserMessage: message.id == viewModel.lastSentUserMessageID,
-                                isInFlightHidden: message.id == bubbleFlight.activeMessageID,
+                                flightHiddenState: bubbleFlight.hiddenState,
                                 usedFlightMorph: message.id == hadFlightMessageID,
                                 onReportUserBubbleFrame: { rect in
                                     bubbleFlight.updateTargetRect(rect, for: message.id)
@@ -85,6 +94,7 @@ struct ChatMessageTimelineView: View {
                                 turn: turn,
                                 fallbackModelID: conversation.modelID,
                                 toolDetailMode: toolMode,
+                                isLatestTurn: turn.id == lastAgentTurnID,
                                 lastFinalizedAssistantMessageID: viewModel.lastFinalizedAssistantMessageID,
                                 onFork: { messageID in
                                     Task { await viewModel.forkConversation(fromMessageID: messageID) }
@@ -126,9 +136,9 @@ struct ChatMessageTimelineView: View {
                 .padding(.top, 22)
                 .padding(.bottom, 22)
                 .frame(maxWidth: .infinity)
-                .offset(y: lineGlide.offsetY)
+                .modifier(StreamLineGlideOffsetModifier(state: lineGlide.state))
             }
-            .scrollPosition($scrollPosition.value)
+            .scrollPosition(scrollPosition.binding)
             .defaultScrollAnchor(initialOffsetAnchor, for: .initialOffset)
             .defaultScrollAnchor(.top, for: .alignment)
             .defaultScrollAnchor(
@@ -213,13 +223,13 @@ struct ChatMessageTimelineView: View {
     private func performPinToBottom(animated: Bool) {
         if animated && !reduceMotion {
             withAnimation(.easeOut(duration: 0.24)) {
-                scrollPosition.value.scrollTo(edge: .bottom)
+                scrollPosition.scrollTo(edge: .bottom)
             }
         } else {
             var tx = Transaction()
             tx.disablesAnimations = true
             withTransaction(tx) {
-                scrollPosition.value.scrollTo(edge: .bottom)
+                scrollPosition.scrollTo(edge: .bottom)
             }
         }
     }
@@ -228,7 +238,7 @@ struct ChatMessageTimelineView: View {
         var tx = Transaction()
         tx.disablesAnimations = true
         withTransaction(tx) {
-            scrollPosition.value.scrollTo(y: y)
+            scrollPosition.scrollTo(y: y)
         }
     }
 }

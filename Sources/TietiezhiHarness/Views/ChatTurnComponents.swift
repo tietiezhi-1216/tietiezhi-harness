@@ -168,10 +168,19 @@ struct UserMessageRow: View {
     let message: ChatMessage
     let fallbackModelID: String
     let isNewlyArrivedUserMessage: Bool
-    var isInFlightHidden: Bool = false
+    @ObservedObject var flightHiddenState: SentBubbleHiddenState
     var usedFlightMorph: Bool = false
     var onReportUserBubbleFrame: (CGRect) -> Void = { _ in }
     let onFork: (UUID) -> Void
+    @StateObject private var isHovered = LocalState(false)
+
+    private var isInFlightHidden: Bool {
+        flightHiddenState.hiddenMessageID == message.id
+    }
+
+    private var didUseFlightMorph: Bool {
+        usedFlightMorph || flightHiddenState.lastFlownMessageID == message.id
+    }
 
     var body: some View {
         HStack {
@@ -198,7 +207,7 @@ struct UserMessageRow: View {
                     .modifier(
                         UserMessageArrivalModifier(
                             isNewlyArrived: isNewlyArrivedUserMessage && !isInFlightHidden,
-                            onlySurfaceGlow: usedFlightMorph,
+                            onlySurfaceGlow: didUseFlightMorph,
                             cornerRadius: 14
                         )
                     )
@@ -207,19 +216,14 @@ struct UserMessageRow: View {
                 MessageFooterView(
                     message: message,
                     fallbackModelID: fallbackModelID,
+                    isParentHovered: isHovered.value,
                     onFork: { onFork(message.id) }
                 )
                 .opacity(isInFlightHidden ? 0 : 1)
                 .animation(.easeOut(duration: 0.20), value: isInFlightHidden)
-                .modifier(
-                    SubtleRiseAppearModifier(
-                        enabled: isNewlyArrivedUserMessage && !usedFlightMorph,
-                        yOffset: 3,
-                        duration: 0.20,
-                        delay: 0.12
-                    )
-                )
             }
+            .contentShape(Rectangle())
+            .onHover { isHovered.value = $0 }
         }
     }
 }
@@ -230,10 +234,12 @@ struct AgentTurnView: View {
     let turn: AgentTurnGroup
     let fallbackModelID: String
     let toolDetailMode: ToolDetailMode
+    let isLatestTurn: Bool
     let lastFinalizedAssistantMessageID: UUID?
     let onFork: (UUID) -> Void
 
     @StateObject private var isMinimalProcessExpanded = LocalState(false)
+    @StateObject private var isHovered = LocalState(false)
 
     private var shouldCollapseToMinimalSummary: Bool {
         toolDetailMode == .minimal && turn.isCompleted && turn.hasIntermediateProcess
@@ -263,6 +269,8 @@ struct AgentTurnView: View {
                 MessageFooterView(
                     message: finalMsg,
                     fallbackModelID: fallbackModelID,
+                    isParentHovered: isHovered.value,
+                    isLatestTurn: isLatestTurn,
                     onFork: { onFork(finalMsg.id) }
                 )
                 .modifier(
@@ -276,6 +284,8 @@ struct AgentTurnView: View {
                 fullTurnContent
             }
         }
+        .contentShape(Rectangle())
+        .onHover { isHovered.value = $0 }
         .onChange(of: toolDetailMode) { _, _ in
             isMinimalProcessExpanded.value = false
         }
@@ -394,6 +404,8 @@ struct AgentTurnView: View {
                 MessageFooterView(
                     message: message,
                     fallbackModelID: fallbackModelID,
+                    isParentHovered: isHovered.value,
+                    isLatestTurn: isLatestTurn,
                     onFork: { onFork(message.id) }
                 )
                 .modifier(

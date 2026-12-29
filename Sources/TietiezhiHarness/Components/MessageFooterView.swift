@@ -2,15 +2,20 @@ import AppKit
 import SwiftUI
 import TietiezhiHarnessCore
 
-/// Compact, borderless footer rendered directly beneath every User and Assistant message.
-/// - User messages: timestamp, Copy, Fork.
-/// - Assistant messages: actual response model, Token count, TPS, duration, timestamp, Copy, Fork.
+/// Antigravity-inspired compact, borderless message footer:
+/// - User bubble: right-aligned relative time + icon-only Copy & Fork, revealed only on bubble hover.
+/// - Assistant turn: left-aligned icon-only Copy & Fork + relative time + quiet compact telemetry
+///   (clickable for a divider-free detail popover); latest turn visible at rest, earlier turns on hover.
 struct MessageFooterView: View {
     let message: ChatMessage
     let fallbackModelID: String
+    var isParentHovered: Bool = false
+    var isLatestTurn: Bool = false
     let onFork: () -> Void
 
     @StateObject private var copied = LocalState(false)
+    @StateObject private var showMetricsPopover = LocalState(false)
+    @StateObject private var isMetricsHovered = LocalState(false)
 
     var body: some View {
         switch message.role {
@@ -24,127 +29,201 @@ struct MessageFooterView: View {
     }
 
     private var userFooter: some View {
-        HStack(spacing: 10) {
-            Text(Self.formatTimestamp(message.createdAt))
-                .font(.system(size: 10.5, design: .monospaced))
+        let isVisible = isParentHovered || copied.value
+        return HStack(spacing: 4) {
+            Text(Self.formatRelativeTimestamp(message.createdAt))
+                .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
+                .padding(.trailing, 3)
                 .help(Self.formatFullTimestamp(message.createdAt))
 
             if !message.content.isEmpty {
-                MessageFooterActionButton(
+                MessageFooterIconButton(
                     icon: copied.value ? "checkmark" : "doc.on.doc",
-                    title: copied.value ? "已复制" : "复制",
                     tint: copied.value ? HarnessTheme.statusSuccess : nil,
-                    helpText: "复制消息内容",
+                    helpText: copied.value ? "已复制" : "复制消息内容",
                     action: copyContent
                 )
             }
 
-            MessageFooterActionButton(
+            MessageFooterIconButton(
                 icon: "arrow.triangle.branch",
-                title: "Fork",
                 tint: nil,
                 helpText: "从此处 Fork 新对话",
                 action: onFork
             )
         }
+        .frame(height: 22)
         .padding(.trailing, 2)
+        .opacity(isVisible ? 1 : 0)
+        .allowsHitTesting(isVisible)
+        .animation(.easeOut(duration: 0.14), value: isVisible)
     }
 
     private var assistantFooter: some View {
         let actualModel = Self.resolvedModelID(message: message, fallbackModelID: fallbackModelID)
-        return HStack(spacing: 6) {
-            // 1. Actual response model
+        let isVisible = isLatestTurn || isParentHovered || copied.value || showMetricsPopover.value
+        let hasTelemetry = !actualModel.isEmpty || message.usage != nil || (message.durationMs ?? 0) > 0
+
+        return HStack(spacing: 4) {
+            // Left-aligned compact icon actions (matching Antigravity)
+            if !message.content.isEmpty {
+                MessageFooterIconButton(
+                    icon: copied.value ? "checkmark" : "doc.on.doc",
+                    tint: copied.value ? HarnessTheme.statusSuccess : nil,
+                    helpText: copied.value ? "已复制" : "复制回复内容",
+                    action: copyContent
+                )
+            }
+
+            MessageFooterIconButton(
+                icon: "arrow.triangle.branch",
+                tint: nil,
+                helpText: "从此处 Fork 新对话",
+                action: onFork
+            )
+
+            Text(Self.formatRelativeTimestamp(message.createdAt))
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+                .padding(.leading, 4)
+                .fixedSize(horizontal: true, vertical: false)
+                .help(Self.formatFullTimestamp(message.createdAt))
+
+            if hasTelemetry {
+                Text("·")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.quaternary)
+                    .padding(.horizontal, 2)
+
+                Button {
+                    showMetricsPopover.value.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        if !actualModel.isEmpty {
+                            Text(actualModel)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        if let usage = message.usage {
+                            Text(Self.formatCompactTokens(usage.totalTokens) + " tok")
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        if let tps = message.tokensPerSecond {
+                            Text(String(format: "%.1f t/s", tps))
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        if let durationMs = message.durationMs, durationMs > 0 {
+                            Text(Self.formatDuration(durationMs))
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(
+                        isMetricsHovered.value || showMetricsPopover.value
+                            ? .secondary
+                            : (isParentHovered ? Color.secondary.opacity(0.75) : Color.secondary.opacity(0.55))
+                    )
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(
+                                showMetricsPopover.value
+                                    ? HarnessTheme.selectedRowFill
+                                    : (isMetricsHovered.value ? HarnessTheme.hoverRowFill : Color.clear)
+                            )
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                .onHover { isMetricsHovered.value = $0 }
+                .help("点击查看本次回复模型与 Token 明细")
+                .popover(isPresented: $showMetricsPopover.value, arrowEdge: .top) {
+                    telemetryDetailPopover(actualModel: actualModel)
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .frame(height: 24)
+        .padding(.top, 2)
+        .opacity(isVisible ? 1 : 0)
+        .allowsHitTesting(isVisible)
+        .animation(.easeOut(duration: 0.14), value: isVisible)
+    }
+
+    private func telemetryDetailPopover(actualModel: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("回复详情")
+                    .font(.system(size: 12.5, weight: .semibold))
+                Spacer()
+                Text(Self.formatFullTimestamp(message.createdAt))
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+
             if !actualModel.isEmpty {
-                HStack(spacing: 4) {
-                    Image(systemName: "cpu")
-                        .font(.system(size: 9.5))
+                HStack(spacing: 6) {
+                    Text("模型")
+                        .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
+                    Spacer()
                     Text(actualModel)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-                .layoutPriority(0)
-                .help("实际回复模型：\(actualModel)")
             }
 
-            // 2. Token count
             if let usage = message.usage {
-                footerSeparator
-                Text("\(Self.formatTokenCount(usage.totalTokens)) tok")
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(1)
-                    .help(Self.usageBreakdownHelp(usage))
-            }
-
-            // 3. TPS (tokens per second)
-            if let tps = message.tokensPerSecond {
-                footerSeparator
-                Text(String(format: "%.1f tok/s", tps))
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(1)
-                    .help("生成速度 (TPS)")
-            }
-
-            // 4. Duration
-            if let durationMs = message.durationMs, durationMs > 0 {
-                footerSeparator
-                Text(Self.formatDuration(durationMs))
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(1)
-                    .help("响应耗时：\(durationMs) ms")
-            }
-
-            // 5. Timestamp
-            footerSeparator
-            Text(Self.formatTimestamp(message.createdAt))
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: true, vertical: false)
-                .layoutPriority(1)
-                .help(Self.formatFullTimestamp(message.createdAt))
-
-            Spacer(minLength: 8)
-
-            // 6. Copy & 7. Fork actions
-            HStack(spacing: 10) {
-                if !message.content.isEmpty {
-                    MessageFooterActionButton(
-                        icon: copied.value ? "checkmark" : "doc.on.doc",
-                        title: copied.value ? "已复制" : "复制",
-                        tint: copied.value ? HarnessTheme.statusSuccess : nil,
-                        helpText: "复制回复内容",
-                        action: copyContent
-                    )
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        detailMetric("输入", Self.formatTokenCount(usage.inputTokens))
+                        detailMetric("输出", Self.formatTokenCount(usage.outputTokens))
+                        detailMetric("思考", Self.formatTokenCount(usage.reasoningTokens))
+                    }
+                    if usage.cachedInputTokens > 0 || message.tokensPerSecond != nil || (message.durationMs ?? 0) > 0 {
+                        HStack(spacing: 12) {
+                            if usage.cachedInputTokens > 0 {
+                                Text("缓存 \(Self.formatTokenCount(usage.cachedInputTokens))")
+                            }
+                            if let tps = message.tokensPerSecond {
+                                Text(String(format: "%.1f tok/s", tps))
+                            }
+                            if let durationMs = message.durationMs, durationMs > 0 {
+                                Text("耗时 \(Self.formatDuration(durationMs))")
+                            }
+                            Spacer()
+                        }
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    }
                 }
-
-                MessageFooterActionButton(
-                    icon: "arrow.triangle.branch",
-                    title: "Fork",
-                    tint: nil,
-                    helpText: "从此处 Fork 新对话",
-                    action: onFork
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(HarnessTheme.subtleSurface)
                 )
             }
-            .fixedSize(horizontal: true, vertical: false)
-            .layoutPriority(2)
         }
-        .padding(.top, 2)
+        .padding(14)
+        .frame(width: 280)
+        .background(HarnessTheme.canvasBackground)
     }
 
-    private var footerSeparator: some View {
-        Text("·")
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(.quaternary)
-            .fixedSize()
+    private func detailMetric(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+            Text(value)
+                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.primary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func copyContent() {
@@ -189,6 +268,16 @@ struct MessageFooterView: View {
         count.formatted(.number.grouping(.automatic))
     }
 
+    static func formatCompactTokens(_ count: Int) -> String {
+        if count >= 1_000_000 {
+            return String(format: "%.1fM", Double(count) / 1_000_000.0)
+        }
+        if count >= 1_000 {
+            return String(format: "%.1fK", Double(count) / 1_000.0)
+        }
+        return "\(count)"
+    }
+
     static func formatDuration(_ ms: Int) -> String {
         if ms < 1000 {
             return "\(ms)ms"
@@ -200,6 +289,15 @@ struct MessageFooterView: View {
         let mins = Int(seconds) / 60
         let rem = seconds.truncatingRemainder(dividingBy: 60)
         return String(format: "%dm%.0fs", mins, rem)
+    }
+
+    static func formatRelativeTimestamp(_ date: Date) -> String {
+        let sec = Int(Date().timeIntervalSince(date))
+        if sec < 60 { return "刚刚" }
+        if sec < 3600 { return "\(sec / 60)m ago" }
+        if sec < 86_400 { return "\(sec / 3600)h ago" }
+        if sec < 86_400 * 7 { return "\(sec / 86_400)d ago" }
+        return monthDayTimeFormatter.string(from: date)
     }
 
     static func formatTimestamp(_ date: Date) -> String {
@@ -228,9 +326,8 @@ struct MessageFooterView: View {
     }
 }
 
-private struct MessageFooterActionButton: View {
+private struct MessageFooterIconButton: View {
     let icon: String
-    let title: String
     let tint: Color?
     let helpText: String
     let action: () -> Void
@@ -239,23 +336,23 @@ private struct MessageFooterActionButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 3.5) {
-                Image(systemName: icon)
-                    .font(.system(size: 10))
-                Text(title)
-                    .font(.system(size: 10.5))
-            }
-            .foregroundStyle(foregroundColor)
-            .padding(.vertical, 2)
-            .contentShape(Rectangle())
+            Image(systemName: icon)
+                .font(.system(size: 11.5, weight: .regular))
+                .foregroundStyle(foregroundColor)
+                .frame(width: 22, height: 22)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isHovered.value ? HarnessTheme.hoverRowFill : Color.clear)
+                )
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HarnessNoPressFeedbackButtonStyle())
         .onHover { isHovered.value = $0 }
         .help(helpText)
     }
 
     private var foregroundColor: Color {
         if let tint { return tint }
-        return isHovered.value ? .primary : Color.secondary.opacity(0.8)
+        return isHovered.value ? .primary : Color.secondary.opacity(0.75)
     }
 }
