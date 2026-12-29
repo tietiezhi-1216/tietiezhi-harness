@@ -107,6 +107,14 @@ struct ChatMessageTimelineView: View {
                             return nil
                         }
 
+                    let liveToolCallsByID = viewModel.isActiveConversationRunning
+                        ? ActiveToolCallReconciler.liveCallsByID(viewModel.activeToolCalls)
+                        : [:]
+                    let unpersistedActiveToolCalls = ActiveToolCallReconciler.unpersistedActiveCalls(
+                        viewModel.activeToolCalls,
+                        persistedMessages: window.visible
+                    )
+
                     ForEach(displayItems) { item in
                         switch item {
                         case .user(let message):
@@ -134,6 +142,7 @@ struct ChatMessageTimelineView: View {
                                 toolDetailMode: toolMode,
                                 isLatestTurn: turn.id == lastAgentTurnID,
                                 lastFinalizedAssistantMessageID: viewModel.lastFinalizedAssistantMessageID,
+                                liveToolCallsByID: turn.isCompleted ? [:] : liveToolCallsByID,
                                 onFork: { messageID in
                                     Task { await viewModel.forkConversation(fromMessageID: messageID) }
                                 }
@@ -150,7 +159,7 @@ struct ChatMessageTimelineView: View {
                         StreamingTurnView(
                             reasoning: viewModel.activeStreamingReasoning,
                             text: viewModel.activeStreamingText,
-                            toolCalls: viewModel.activeToolCalls,
+                            toolCalls: unpersistedActiveToolCalls,
                             toolDetailMode: toolMode
                         )
                     }

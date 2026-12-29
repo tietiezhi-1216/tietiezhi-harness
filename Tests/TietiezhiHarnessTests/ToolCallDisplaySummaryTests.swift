@@ -146,4 +146,81 @@ struct ToolCallDisplaySummaryTests {
         #expect(multi?.segmentCount == 2)
         #expect(multi?.text == "第 1 步思考\n定位问题\n\n第 2 步思考\n验证修复")
     }
+
+    @Test("ActiveToolCallReconciler deduplicates persisted tool calls and overlays live execution state")
+    func activeToolCallDeduplicationAndLiveOverlay() {
+        let convID = UUID()
+        let callA = ToolCallRecord(id: "call_a", name: "web_fetch", argumentsJSON: #"{"url":"https://a.test"}"#)
+        let callB = ToolCallRecord(id: "call_b", name: "web_fetch", argumentsJSON: #"{"url":"https://b.test"}"#)
+        let callC = ToolCallRecord(id: "call_c", name: "shell_run", argumentsJSON: #"{"command":"pwd"}"#)
+
+        let persistedAssistant = ChatMessage(
+            conversationID: convID,
+            role: .assistant,
+            content: "",
+            toolCalls: [callA, callB]
+        )
+
+        // Active calls include persisted callA/callB plus an unpersisted callC -> only callC remains for StreamingTurnView
+        let liveA = ToolCallRecord(
+            id: "call_a",
+            name: "web_fetch",
+            argumentsJSON: callA.argumentsJSON,
+            output: "<html>ok</html>",
+            isError: false,
+            durationMs: 1700
+        )
+        let liveBRunning = ToolCallRecord(
+            id: "call_b",
+            name: "web_fetch",
+            argumentsJSON: callB.argumentsJSON,
+            output: nil
+        )
+        let unpersisted = ActiveToolCallReconciler.unpersistedActiveCalls(
+            [liveA, liveBRunning, callC],
+            persistedMessages: [persistedAssistant]
+        )
+        #expect(unpersisted.map(\.id) == ["call_c"])
+
+        let liveMap = ActiveToolCallReconciler.liveCallsByID([liveA, liveBRunning])
+
+        // 1. Completed live call overlays durationMs and output onto persisted call, isRunning == false
+        let resolvedA = ActiveToolCallReconciler.resolvePersistedCall(
+            callA,
+            liveCallsByID: liveMap,
+            persistedOutputsByCallID: [:],
+            isTurnCompleted: false
+        )
+        #expect(resolvedA.isRunning == false)
+        #expect(resolvedA.call.durationMs == 1700)
+        #expect(resolvedA.mergedOutput == "<html>ok</html>")
+
+        // 2. Currently running live call has isRunning == true
+        let resolvedB = ActiveToolCallReconciler.resolvePersistedCall(
+            callB,
+            liveCallsByID: liveMap,
+            persistedOutputsByCallID: [:],
+            isTurnCompleted: false
+        )
+        #expect(resolvedB.isRunning == true)
+
+        // 3. Queued call in an active turn (not started yet, no persisted output) has isRunning == true
+        let resolvedQueued = ActiveToolCallReconciler.resolvePersistedCall(
+            callB,
+            liveCallsByID: [:],
+            persistedOutputsByCallID: [:],
+            isTurnCompleted: false
+        )
+        #expect(resolvedQueued.isRunning == true)
+
+        // 4. After turn finishes, persisted call renders completed with persisted output and isRunning == false
+        let resolvedDone = ActiveToolCallReconciler.resolvePersistedCall(
+            callA,
+            liveCallsByID: [:],
+            persistedOutputsByCallID: ["call_a": "persisted body"],
+            isTurnCompleted: true
+        )
+        #expect(resolvedDone.isRunning == false)
+        #expect(resolvedDone.mergedOutput == "persisted body")
+    }
 }
