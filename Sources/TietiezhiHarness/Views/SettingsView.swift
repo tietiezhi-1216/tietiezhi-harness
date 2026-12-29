@@ -30,7 +30,7 @@ public struct SettingsView: View {
     }
 
     private let preferenceItems: [NavItem] = [
-        NavItem(id: .general, title: "常规", icon: "gearshape", keywords: "general title model shortcut browser 常规 标题 模型 快捷键 浏览器"),
+        NavItem(id: .general, title: "常规", icon: "gearshape", keywords: "general title model shortcut browser tps ttft update 常规 标题 模型 快捷键 浏览器 速率 首字 更新"),
         NavItem(id: .notifications, title: "通知", icon: "bell", keywords: "notification sound volume alert 通知 声音 提示音 音量"),
     ]
 

@@ -336,7 +336,9 @@ struct MarkdownAndMessageTelemetryTests {
     func testTTFTAndFirstTokenToEndTokensPerSecond() {
         let convID = UUID()
 
-        // 1. Standard streaming: TTFT = 1000ms, total = 3000ms -> decode = 2000ms, 100 tok / 2s = 50.0 t/s
+        // 1. Standard streaming: TTFT = 1000ms, total = 3000ms
+        //    - excludeFirstToken: decode = 2000ms, 100 tok / 2s = 50.0 t/s
+        //    - totalDuration: total = 3000ms, 100 tok / 3s = 33.333... t/s
         let streamed = ChatMessage(
             conversationID: convID,
             role: .assistant,
@@ -347,8 +349,10 @@ struct MarkdownAndMessageTelemetryTests {
         )
         #expect(streamed.generationDurationMs == 2000)
         #expect(streamed.tokensPerSecond == 50.0)
+        #expect(streamed.tokensPerSecond(mode: .excludeFirstToken) == 50.0)
+        #expect(abs((streamed.tokensPerSecond(mode: .totalDuration) ?? 0) - (100.0 / 3.0)) < 0.001)
 
-        // 2. Legacy row without firstTokenMs: falls back to full durationMs
+        // 2. Legacy row without firstTokenMs: both modes fall back to full durationMs
         let legacy = ChatMessage(
             conversationID: convID,
             role: .assistant,
@@ -359,6 +363,7 @@ struct MarkdownAndMessageTelemetryTests {
         )
         #expect(legacy.generationDurationMs == 2500)
         #expect(legacy.tokensPerSecond == 80.0)
+        #expect(legacy.tokensPerSecond(mode: .totalDuration) == 80.0)
 
         // 3. Single-chunk instant finish (firstTokenMs == durationMs): falls back safely without div-by-zero
         let singleChunk = ChatMessage(

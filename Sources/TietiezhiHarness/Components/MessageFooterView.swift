@@ -10,6 +10,7 @@ import TietiezhiHarnessCore
 struct MessageFooterView: View {
     let message: ChatMessage
     let fallbackModelID: String
+    var tpsCalculationMode: TPSCalculationMode = .excludeFirstToken
     var isParentHovered: Bool = false
     var isLatestTurn: Bool = false
     var onFork: () -> Void = {}
@@ -183,7 +184,7 @@ struct MessageFooterView: View {
         if let firstTokenMs = message.firstTokenMs, firstTokenMs > 0 {
             items.append(("首字 \(Self.formatDuration(firstTokenMs))", false))
         }
-        if let tps = message.tokensPerSecond {
+        if let tps = message.tokensPerSecond(mode: tpsCalculationMode) {
             items.append((String(format: "%.1f t/s", tps), false))
         }
         if let durationMs = message.durationMs, durationMs > 0 {
@@ -240,8 +241,9 @@ struct MessageFooterView: View {
             }
 
             if let usage = message.usage {
+                let resolvedTPS = message.tokensPerSecond(mode: tpsCalculationMode)
                 let showPerfRow = (message.firstTokenMs ?? 0) > 0
-                    || message.tokensPerSecond != nil
+                    || resolvedTPS != nil
                     || (message.durationMs ?? 0) > 0
                 let showGenDuration = (message.firstTokenMs ?? 0) > 0
                     && message.generationDurationMs != nil
@@ -262,8 +264,8 @@ struct MessageFooterView: View {
                                     : "—"
                             )
                             detailMetric(
-                                "速率",
-                                message.tokensPerSecond.map { String(format: "%.1f tok/s", $0) } ?? "—"
+                                tpsCalculationMode == .excludeFirstToken ? "速率（首字起）" : "速率（全程）",
+                                resolvedTPS.map { String(format: "%.1f tok/s", $0) } ?? "—"
                             )
                             detailMetric(
                                 "耗时",

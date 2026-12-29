@@ -97,6 +97,7 @@ struct ChatMessageTimelineView: View {
                         isConversationRunning: viewModel.isActiveConversationRunning
                     )
                     let toolMode = viewModel.generalPreferences.toolDetailMode
+                    let tpsMode = viewModel.generalPreferences.tpsCalculationMode
                     let lastAgentTurnID: UUID? = viewModel.isActiveConversationRunning
                         ? nil
                         : displayItems.last(where: {
@@ -140,6 +141,7 @@ struct ChatMessageTimelineView: View {
                                 turn: turn,
                                 fallbackModelID: conversation.modelID,
                                 toolDetailMode: toolMode,
+                                tpsCalculationMode: tpsMode,
                                 isLatestTurn: turn.id == lastAgentTurnID,
                                 lastFinalizedAssistantMessageID: viewModel.lastFinalizedAssistantMessageID,
                                 liveToolCallsByID: turn.isCompleted ? [:] : liveToolCallsByID,

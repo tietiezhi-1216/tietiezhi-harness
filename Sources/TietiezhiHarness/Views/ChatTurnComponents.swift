@@ -272,6 +272,7 @@ struct AgentTurnView: View {
     let turn: AgentTurnGroup
     let fallbackModelID: String
     let toolDetailMode: ToolDetailMode
+    var tpsCalculationMode: TPSCalculationMode = .excludeFirstToken
     let isLatestTurn: Bool
     let lastFinalizedAssistantMessageID: UUID?
     var liveToolCallsByID: [String: ToolCallRecord] = [:]
@@ -309,6 +310,7 @@ struct AgentTurnView: View {
                 MessageFooterView(
                     message: finalMsg,
                     fallbackModelID: fallbackModelID,
+                    tpsCalculationMode: tpsCalculationMode,
                     isParentHovered: isHovered.value,
                     isLatestTurn: isLatestTurn,
                     onFork: { onFork(finalMsg.id) }
@@ -461,6 +463,7 @@ struct AgentTurnView: View {
                 MessageFooterView(
                     message: message,
                     fallbackModelID: fallbackModelID,
+                    tpsCalculationMode: tpsCalculationMode,
                     isParentHovered: isHovered.value,
                     isLatestTurn: isLatestTurn,
                     onFork: { onFork(message.id) }

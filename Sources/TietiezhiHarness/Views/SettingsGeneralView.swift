@@ -191,6 +191,48 @@ struct GeneralSettingsPane: View {
                 SettingsFlatRow {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
+                            Text("生成速率（t/s）计算方式")
+                                .font(.system(size: 13, weight: .medium))
+                            Text(viewModel.generalPreferences.tpsCalculationMode.description)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        HStack(spacing: 2) {
+                            ForEach(TPSCalculationMode.allCases) { mode in
+                                let active = viewModel.generalPreferences.tpsCalculationMode == mode
+                                Button {
+                                    viewModel.generalPreferences.tpsCalculationMode = mode
+                                    viewModel.saveGeneralPreferences()
+                                } label: {
+                                    Text(mode.displayName)
+                                        .font(.system(size: 12, weight: active ? .semibold : .regular))
+                                        .foregroundStyle(active ? .primary : .secondary)
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 26)
+                                        .background(
+                                            Capsule(style: .continuous)
+                                                .fill(active ? HarnessTheme.selectedRowFill : Color.clear)
+                                        )
+                                }
+                                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                            }
+                        }
+                        .padding(2)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(HarnessTheme.canvasBackground.opacity(0.85))
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
+                        )
+                    }
+                }
+
+                SettingsFlatRow {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text("发送消息快捷键")
                                 .font(.system(size: 13, weight: .medium))
                             Text("Enter 直接发送（Shift+Enter 换行），或切换为 ⌘+Enter 发送。")
