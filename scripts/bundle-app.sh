@@ -39,6 +39,17 @@ cp "${BIN_DIR}/${EXECUTABLE_NAME}" "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NA
 cp "${ROOT_DIR}/Resources/App/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
 cp "${ROOT_DIR}/Resources/App/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
 
+SOUNDS_SRC_DIR="${ROOT_DIR}/Sources/TietiezhiHarness/Resources/Sounds"
+if [[ -d "$SOUNDS_SRC_DIR" ]]; then
+  mkdir -p "${APP_BUNDLE}/Contents/Resources/Sounds"
+  shopt -s nullglob
+  sound_files=("${SOUNDS_SRC_DIR}"/*.caf)
+  shopt -u nullglob
+  if (( ${#sound_files[@]} > 0 )); then
+    cp "${sound_files[@]}" "${APP_BUNDLE}/Contents/Resources/Sounds/"
+  fi
+fi
+
 if [[ -n "${APP_VERSION:-}" ]]; then
   /usr/bin/plutil -replace CFBundleShortVersionString -string "$APP_VERSION" "${APP_BUNDLE}/Contents/Info.plist"
 fi
