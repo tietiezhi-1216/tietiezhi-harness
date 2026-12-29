@@ -114,17 +114,6 @@ public struct ChatView: View {
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: isEmptyThread)
 
-                // Codex-style Ephemeral Bottom Thinking Shimmer Bar (fades out on tool/answer/finish)
-                let hasRunningTool = viewModel.activeToolCalls.contains { $0.output == nil }
-                let isLiveThinkingVisible = viewModel.isActiveConversationRunning
-                    && !hasRunningTool
-                    && viewModel.activeStreamingText.isEmpty
-                LiveThinkingStatusBar(
-                    isVisible: isLiveThinkingVisible,
-                    reasoning: viewModel.activeStreamingReasoning
-                )
-                .id(conversation.id)
-
                 // Centered Floating Composer
                 ChatComposerView(viewModel: viewModel, conversation: conversation, onOpenSettings: onOpenSettings)
                     .onGeometryChange(for: CGRect.self) { proxy in

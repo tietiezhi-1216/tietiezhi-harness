@@ -464,7 +464,7 @@ struct AgentTurnView: View {
     }
 }
 
-// MARK: - Live Streaming Turn (Tool Rows + Streaming Answer Prose Only; Thinking Lives in Bottom Bar)
+// MARK: - Live Streaming Turn (Tool Rows + Inline Ephemeral Thinking Shimmer + Streaming Answer)
 
 struct StreamingTurnView: View {
     let reasoning: String
@@ -476,70 +476,69 @@ struct StreamingTurnView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var hasAppeared = LocalState(false)
 
-    var body: some View {
-        if !toolCalls.isEmpty || !revealController.displayedText.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                if !toolCalls.isEmpty {
-                    ToolCallGroupContainer(count: toolCalls.count) {
-                        ForEach(toolCalls) { call in
-                            ToolCallInlineRow(
-                                call: call,
-                                mergedOutput: nil,
-                                isRunning: call.output == nil,
-                                mode: toolDetailMode
-                            )
-                            .modifier(SubtleRiseAppearModifier(enabled: true, yOffset: 4, duration: 0.18))
-                        }
-                    }
-                }
+    private var hasRunningToolCall: Bool {
+        toolCalls.contains { $0.output == nil }
+    }
 
-                if !revealController.displayedText.isEmpty {
-                    MarkdownContentView(
-                        markdown: revealController.displayedText,
-                        isStreaming: true,
-                        inkFrontier: revealController.inkFrontier
-                    )
-                }
-            }
-            .opacity(reduceMotion ? 1.0 : (hasAppeared.value ? 1.0 : 0.0))
-            .offset(y: reduceMotion ? 0 : (hasAppeared.value ? 0 : 8))
-            .onAppear {
-                revealController.update(fullText: text, isLive: true, reduceMotion: reduceMotion)
-                guard !hasAppeared.value else { return }
-                if reduceMotion {
-                    hasAppeared.value = true
-                } else {
-                    withAnimation(.easeOut(duration: 0.22).delay(0.04)) {
-                        hasAppeared.value = true
+    private var isLiveThinkingVisible: Bool {
+        !hasRunningToolCall && text.isEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !toolCalls.isEmpty {
+                ToolCallGroupContainer(count: toolCalls.count) {
+                    ForEach(toolCalls) { call in
+                        ToolCallInlineRow(
+                            call: call,
+                            mergedOutput: nil,
+                            isRunning: call.output == nil,
+                            mode: toolDetailMode
+                        )
+                        .modifier(SubtleRiseAppearModifier(enabled: true, yOffset: 4, duration: 0.18))
                     }
                 }
             }
-            .onChange(of: text) { _, newText in
-                revealController.update(fullText: newText, isLive: true, reduceMotion: reduceMotion)
+
+            LiveThinkingStatusBar(
+                isVisible: isLiveThinkingVisible,
+                reasoning: reasoning
+            )
+
+            if !revealController.displayedText.isEmpty {
+                MarkdownContentView(
+                    markdown: revealController.displayedText,
+                    isStreaming: true,
+                    inkFrontier: revealController.inkFrontier
+                )
             }
-            .onChange(of: reduceMotion) { _, newReduce in
-                revealController.update(fullText: text, isLive: true, reduceMotion: newReduce)
+        }
+        .opacity(reduceMotion ? 1.0 : (hasAppeared.value ? 1.0 : 0.0))
+        .offset(y: reduceMotion ? 0 : (hasAppeared.value ? 0 : 8))
+        .onAppear {
+            revealController.update(fullText: text, isLive: true, reduceMotion: reduceMotion)
+            guard !hasAppeared.value else { return }
+            if reduceMotion {
+                hasAppeared.value = true
+            } else {
+                withAnimation(.easeOut(duration: 0.22).delay(0.04)) {
+                    hasAppeared.value = true
+                }
             }
-            .onDisappear {
-                revealController.stop()
-            }
-        } else {
-            Color.clear
-                .frame(height: 0)
-                .onAppear {
-                    revealController.update(fullText: text, isLive: true, reduceMotion: reduceMotion)
-                }
-                .onChange(of: text) { _, newText in
-                    revealController.update(fullText: newText, isLive: true, reduceMotion: reduceMotion)
-                }
-                .onDisappear {
-                    revealController.stop()
-                }
+        }
+        .onChange(of: text) { _, newText in
+            revealController.update(fullText: newText, isLive: true, reduceMotion: reduceMotion)
+        }
+        .onChange(of: reduceMotion) { _, newReduce in
+            revealController.update(fullText: text, isLive: true, reduceMotion: newReduce)
+        }
+        .onDisappear {
+            revealController.stop()
         }
     }
 }
 
-// MARK: - Codex-Style Ephemeral Bottom Thinking Shimmer Bar (Click to Peek)
+// MARK: - Inline Ephemeral Thinking Shimmer Row (Lives at Reply Tail, Fades Out on Completion)
 
 struct LiveThinkingStatusBar: View {
     let isVisible: Bool
@@ -559,23 +558,21 @@ struct LiveThinkingStatusBar: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        Group {
             if isVisible {
-                if isPeeking.value && hasReasoningBody {
-                    peekDrawer
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
+                VStack(alignment: .leading, spacing: 6) {
+                    shimmerStrip
 
-                shimmerStrip
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    if isPeeking.value && hasReasoningBody {
+                        peekDrawer
+                            .transition(.opacity)
+                    }
+                }
+                .transition(.opacity)
             }
         }
-        .frame(maxWidth: HarnessTheme.chatMaxWidth, alignment: .leading)
-        .padding(.horizontal, isVisible ? 26 : 0)
-        .padding(.top, isVisible ? 2 : 0)
-        .frame(maxWidth: .infinity)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isVisible)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isPeeking.value)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isVisible)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isPeeking.value)
         .onAppear {
             if isVisible && startDate.value == nil {
                 startDate.value = Date()
@@ -598,7 +595,15 @@ struct LiveThinkingStatusBar: View {
             guard hasReasoningBody else { return }
             isPeeking.value.toggle()
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
+                if hasReasoningBody {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(isPeeking.value ? 90 : 0))
+                        .frame(width: 10)
+                }
+
                 StreamingPulseDot()
 
                 if let headline, !headline.isEmpty {
@@ -625,21 +630,14 @@ struct LiveThinkingStatusBar: View {
                         }
                     }
                 }
-
-                if hasReasoningBody {
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(isPeeking.value ? 180 : 0))
-                }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3.5)
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(isHovered.value && hasReasoningBody ? HarnessTheme.hoverRowFill : Color.clear)
             )
-            .padding(.horizontal, -8)
+            .padding(.horizontal, -6)
             .contentShape(Rectangle())
         }
         .buttonStyle(HarnessNoPressFeedbackButtonStyle())
@@ -655,25 +653,20 @@ struct LiveThinkingStatusBar: View {
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-        return Group {
+        return HStack(alignment: .top, spacing: 10) {
+            Rectangle()
+                .fill(HarnessTheme.mintAccent.opacity(0.45))
+                .frame(width: 1.5)
             if needsPeekScrollCap {
                 ScrollView(.vertical, showsIndicators: true) {
                     prose
                 }
                 .defaultScrollAnchor(.bottom)
-                .frame(height: 140)
+                .frame(height: 150)
             } else {
                 prose
             }
         }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(HarnessTheme.subtleSurface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
-        )
+        .padding(.leading, 4)
     }
 }
