@@ -262,6 +262,97 @@ struct GeneralSettingsPane: View {
                     }
                 }
             }
+
+            // Section 3: 软件更新
+            VStack(alignment: .leading, spacing: 8) {
+                Text("软件更新")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+
+                SettingsFlatRow {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text("当前版本 v\(viewModel.updateController.currentVersion)")
+                                    .font(.system(size: 13, weight: .medium))
+                                Text("Build \(viewModel.updateController.currentBuild)")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            Text(viewModel.updateController.statusSummary)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(updateStatusColor)
+                        }
+                        Spacer()
+                        updateActionButton
+                    }
+                }
+
+                SettingsFlatRow {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("启动时自动检查更新")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("静默查询 GitHub Releases 新版本（每 6 小时最多一次），不中断当前工作。")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Toggle("", isOn: Binding(
+                            get: { viewModel.generalPreferences.autoCheckForUpdates },
+                            set: { val in
+                                viewModel.generalPreferences.autoCheckForUpdates = val
+                                viewModel.saveGeneralPreferences()
+                            }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .tint(HarnessTheme.mintAccent)
+                        .controlSize(.small)
+                    }
+                }
+            }
+        }
+    }
+
+    private var updateStatusColor: Color {
+        switch viewModel.updateController.phase {
+        case .available, .readyToInstall:
+            return HarnessTheme.mintAccent
+        case .failed:
+            return HarnessTheme.statusDanger
+        default:
+            return .secondary
+        }
+    }
+
+    @ViewBuilder
+    private var updateActionButton: some View {
+        let controller = viewModel.updateController
+        switch controller.phase {
+        case .checking:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("检查中…")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+        case .available, .downloading, .verifying, .readyToInstall, .installing:
+            Button("查看更新") {
+                controller.presentUpdateSheet()
+            }
+            .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
+        case .failed:
+            Button("重试检查") {
+                Task { await controller.checkForUpdates(userInitiated: true) }
+            }
+            .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
+        default:
+            Button("检查更新") {
+                Task { await controller.checkForUpdates(userInitiated: true) }
+            }
+            .buttonStyle(HarnessSecondaryButtonStyle(compact: true))
         }
     }
 }

@@ -103,34 +103,71 @@ public struct WorkspaceSidebarView: View {
             .scrollContentBackground(.hidden)
             .scrollEdgeEffectStyle(.none, for: .all)
 
-            // 3. Full-width Borderless Settings Row (ZERO divider line, ZERO CLI green dot clutter)
-            Button {
-                onOpenSettings(.general)
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 18, alignment: .center)
-                    Text("设置")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.primary)
-                    Spacer()
+            // 3. Optional subtle update notice + Full-width Borderless Settings Row (ZERO divider line)
+            VStack(spacing: 2) {
+                if let release = viewModel.updateController.visibleSidebarRelease {
+                    Button {
+                        viewModel.updateController.presentUpdateSheet()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(HarnessTheme.mintAccent)
+                                .frame(width: 18, alignment: .center)
+                            Text("新版本 v\(release.version)")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text("更新")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(HarnessTheme.mintAccent)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6.5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(
+                                    ui.hoveredRowID == "footer-update"
+                                        ? HarnessTheme.selectedRowFill
+                                        : HarnessTheme.mintAccent.opacity(0.10)
+                                )
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                    .onHover { hovering in ui.hoveredRowID = hovering ? "footer-update" : nil }
+                    .help("查看并安装 Tietiezhi Harness v\(release.version)")
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 7)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(ui.hoveredRowID == "footer-settings" ? HarnessTheme.hoverRowFill : Color.clear)
-                )
-                .contentShape(Rectangle())
+
+                Button {
+                    onOpenSettings(.general)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18, alignment: .center)
+                        Text("设置")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(ui.hoveredRowID == "footer-settings" ? HarnessTheme.hoverRowFill : Color.clear)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+                .onHover { hovering in ui.hoveredRowID = hovering ? "footer-settings" : nil }
+                .help("偏好设置 (⌘,)")
             }
-            .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-            .onHover { hovering in ui.hoveredRowID = hovering ? "footer-settings" : nil }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .help("偏好设置 (⌘,)")
         }
     }
 

@@ -308,4 +308,54 @@ struct ChatStreamMotionTests {
         #expect(machine.isFollowing == false)
         #expect(machine.showJumpToLatest == true)
     }
+
+    // MARK: - StreamLineGlidePhysics
+
+    @Test("StreamLineGlidePhysics absorbs line-wrap height delta and decays monotonically to zero with zero bounce")
+    func testStreamLineGlideDecayAndZeroBounce() {
+        var physics = StreamLineGlidePhysics()
+        #expect(physics.isSettled == true)
+
+        physics.absorbGrowth(22.0)
+        #expect(physics.offsetY == 22.0)
+        #expect(physics.isSettled == false)
+
+        var previous = physics.offsetY
+        var steps = 0
+        while physics.step(dt: 1.0 / 120.0) && steps < 240 {
+            #expect(physics.offsetY >= 0.0)
+            #expect(physics.offsetY <= previous + 1e-6)
+            previous = physics.offsetY
+            steps += 1
+        }
+
+        #expect(physics.offsetY == 0.0)
+        #expect(physics.velocityY == 0.0)
+        #expect(physics.isSettled == true)
+        #expect(steps > 10 && steps < 180)
+    }
+
+    @Test("StreamLineGlidePhysics merges consecutive wraps smoothly, clamps large jumps, and snaps to zero")
+    func testStreamLineGlideMergeClampAndSnap() {
+        var physics = StreamLineGlidePhysics()
+        physics.absorbGrowth(24.0)
+        _ = physics.step(dt: 1.0 / 60.0)
+        let midVelocity = physics.velocityY
+        #expect(midVelocity < 0.0)
+
+        // Rapid consecutive wrap merges into offset without resetting velocity
+        physics.absorbGrowth(24.0)
+        #expect(physics.velocityY == midVelocity)
+        #expect(physics.offsetY > 24.0)
+
+        // Huge paste clamps to maxOffset
+        physics.absorbGrowth(500.0)
+        #expect(physics.offsetY == StreamLineGlidePhysics.maxOffset)
+
+        // snapToZero immediately resets
+        physics.snapToZero()
+        #expect(physics.offsetY == 0.0)
+        #expect(physics.velocityY == 0.0)
+        #expect(physics.isSettled == true)
+    }
 }

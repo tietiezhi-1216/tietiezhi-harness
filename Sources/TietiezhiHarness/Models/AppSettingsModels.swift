@@ -52,6 +52,7 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
     public var sendKeyBehavior: SendKeyBehavior
     public var toolDetailMode: ToolDetailMode
     public var defaultBrowserURL: String
+    public var autoCheckForUpdates: Bool
 
     public init(
         autoGenerateTitle: Bool = true,
@@ -59,7 +60,8 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
         titleModelID: String? = nil,
         sendKeyBehavior: SendKeyBehavior = .enter,
         toolDetailMode: ToolDetailMode = .standard,
-        defaultBrowserURL: String = ""
+        defaultBrowserURL: String = "",
+        autoCheckForUpdates: Bool = true
     ) {
         self.autoGenerateTitle = autoGenerateTitle
         self.titleVendor = titleVendor
@@ -67,6 +69,7 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
         self.sendKeyBehavior = sendKeyBehavior
         self.toolDetailMode = toolDetailMode
         self.defaultBrowserURL = defaultBrowserURL
+        self.autoCheckForUpdates = autoCheckForUpdates
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -76,6 +79,7 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
         case sendKeyBehavior
         case toolDetailMode
         case defaultBrowserURL
+        case autoCheckForUpdates
     }
 
     public init(from decoder: Decoder) throws {
@@ -86,6 +90,7 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
         self.sendKeyBehavior = try container.decodeIfPresent(SendKeyBehavior.self, forKey: .sendKeyBehavior) ?? .enter
         self.toolDetailMode = try container.decodeIfPresent(ToolDetailMode.self, forKey: .toolDetailMode) ?? .standard
         self.defaultBrowserURL = try container.decodeIfPresent(String.self, forKey: .defaultBrowserURL) ?? ""
+        self.autoCheckForUpdates = try container.decodeIfPresent(Bool.self, forKey: .autoCheckForUpdates) ?? true
     }
 }
 

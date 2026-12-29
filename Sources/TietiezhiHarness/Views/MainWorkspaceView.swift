@@ -256,6 +256,12 @@ public struct MainWorkspaceView: View {
                 dialogState.isCreateProjectSheetPresented = false
             }
         }
+        .sheet(isPresented: Binding(
+            get: { viewModel.updateController.isUpdateSheetPresented },
+            set: { viewModel.updateController.isUpdateSheetPresented = $0 }
+        )) {
+            AppUpdateSheetView(controller: viewModel.updateController)
+        }
         .alert("重命名对话", isPresented: Binding(
             get: { dialogState.renamingConversation != nil },
             set: { if !$0 { dialogState.renamingConversation = nil } }

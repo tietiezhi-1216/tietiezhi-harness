@@ -6,7 +6,7 @@ import TietiezhiHarnessCore
 
 /// Per-character alpha ramp for newly revealed trailing characters at the live streaming frontier.
 public struct InkFrontierSnapshot: Equatable, Sendable {
-    /// Oldest-to-newest opacity values in `[0.08, 1.0]` corresponding to the final N characters.
+    /// Oldest-to-newest opacity values in `[0.0, 1.0]` corresponding to the final N characters.
     public let trailingAlphas: [Double]
 
     public static let settled = InkFrontierSnapshot(trailingAlphas: [])
@@ -29,8 +29,8 @@ public final class StreamingTextRevealController: ObservableObject {
     @Published public private(set) var displayedText: String = ""
     @Published public private(set) var inkFrontier: InkFrontierSnapshot = .settled
 
-    private static let inkFadeDuration: CFTimeInterval = 0.22
-    private static let maxInkTrailingChars = 48
+    private static let inkFadeDuration: CFTimeInterval = 0.38
+    private static let maxInkTrailingChars = 72
 
     private var drip = AdaptiveTextDrip()
     private var latestFullText: String = ""
@@ -122,9 +122,8 @@ public final class StreamingTextRevealController: ObservableObject {
 
         for span in inkSpans {
             let progress = min(1.0, max(0.0, (now - span.revealedAt) / Self.inkFadeDuration))
-            let inv = 1.0 - progress
-            let eased = 1.0 - (inv * inv * inv)
-            let alpha = 0.08 + 0.92 * eased
+            let eased = 1.0 - pow(1.0 - progress, 2.4)
+            let alpha = min(1.0, max(0.0, eased))
             for _ in 0..<span.charCount {
                 alphas.append(alpha)
             }
@@ -345,215 +344,164 @@ public final class ChatScrollController: ObservableObject {
     }
 }
 
-// MARK: - OpenCode-Style Text Shimmer Status Label
+// MARK: - Non-Publishing Reference Storage & ScrollPosition Bridge
 
-/// Monochrome soft highlight sweep modeled on OpenCode's `text-shimmer.css` and `working.rs`.
-struct ShimmerLabel: View {
-    let text: String
-    var font: Font = .system(size: 11.5, weight: .medium)
-    var period: Double = 1.35
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        if reduceMotion {
-            Text(text)
-                .font(font)
-                .foregroundStyle(.secondary)
-        } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
-                let t = context.date.timeIntervalSinceReferenceDate
-                let phase = (t.truncatingRemainder(dividingBy: period)) / period
-                let center = -0.35 + phase * 1.70
-                let halfBand = 0.24
-
-                Text(text)
-                    .font(font)
-                    .foregroundStyle(HarnessTheme.tertiaryText)
-                    .overlay {
-                        GeometryReader { geo in
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .clear, location: max(0, center - halfBand)),
-                                    .init(color: HarnessTheme.primaryText, location: min(1, max(0, center))),
-                                    .init(color: .clear, location: min(1, center + halfBand)),
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                            .frame(width: geo.size.width, height: geo.size.height)
-                        }
-                        .mask(Text(text).font(font))
-                        .allowsHitTesting(false)
-                    }
-            }
-        }
+/// Reference box retained by `@StateObject` with ZERO `@Published` properties so layout measurements
+/// (such as `composerFrame`) never invalidate enclosing SwiftUI view bodies.
+@MainActor
+final class MutableBox<Value>: ObservableObject {
+    var value: Value
+    init(_ initial: Value) {
+        self.value = initial
     }
 }
 
-// MARK: - Subtle Streaming Breathing Dot
+/// Safe `ScrollPosition` bridge for macOS SwiftUI when `@State` macro plugins are unavailable.
+///
+/// SwiftUI `ScrollView` writes its resolved position back into the `.scrollPosition(...)` binding
+/// during layout passes. Storing `position` without `@Published` ensures those write-backs NEVER
+/// fire `objectWillChange` (eliminating the synchronous AttributeGraph infinite update loop),
+/// while explicit programmatic `scrollTo(...)` calls notify SwiftUI once with the active transaction.
+@MainActor
+final class ScrollPositionStorage: ObservableObject {
+    var position: ScrollPosition
 
-struct StreamingPulseDot: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var isExpanded = LocalState(false)
-
-    var body: some View {
-        Circle()
-            .fill(HarnessTheme.mintAccent)
-            .frame(width: 6, height: 6)
-            .opacity(reduceMotion ? 0.85 : (isExpanded.value ? 0.95 : 0.35))
-            .scaleEffect(reduceMotion ? 1.0 : (isExpanded.value ? 1.0 : 0.78))
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                    isExpanded.value = true
-                }
-            }
+    init(_ initial: ScrollPosition) {
+        self.position = initial
     }
-}
 
-// MARK: - OpenCode-Style User Message Arrival Spring & Surface Lift Glow
-
-/// Evaluates OpenCode's exact `knobs::glow` arrival surface lift curve.
-enum ArrivalGlowCurve {
-    static let rise: Double = 0.07
-    static let decay: Double = 0.11
-    static let tail: Double = 0.20
-    static let fadeStart: Double = 0.70
-    static let length: Double = 0.90
-
-    static func intensity(at elapsed: Double) -> Double {
-        guard elapsed >= 0, elapsed < length else { return 0 }
-        let g: Double
-        if elapsed < rise {
-            let rem = 1.0 - max(0.0, elapsed) / rise
-            g = 1.0 - rem * rem * rem
-        } else {
-            let d = elapsed - rise
-            g = 0.78 * pow(0.5, d / decay) + 0.22 * pow(0.5, d / tail)
-        }
-        let out = min(1.0, max(0.0, (elapsed - fadeStart) / max(1e-3, length - fadeStart)))
-        let smoothOut = out * out * (3.0 - 2.0 * out)
-        return max(0.0, g * (1.0 - smoothOut))
-    }
-}
-
-/// Applies OpenCode-style spring rise + subtle arrival surface lift glow ONLY to newly sent
-/// user bubbles (history rows remain completely static with zero overhead).
-struct UserMessageArrivalModifier: ViewModifier {
-    let isNewlyArrived: Bool
-    var cornerRadius: CGFloat = 14
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
-    @StateObject private var appeared = LocalState(false)
-    @StateObject private var arrivalStartDate = LocalState<Date?>(nil)
-    @StateObject private var glowFinished = LocalState(false)
-
-    func body(content: Content) -> some View {
-        if !isNewlyArrived || reduceMotion {
-            content
-        } else {
-            content
-                .overlay {
-                    if let start = arrivalStartDate.value, !glowFinished.value {
-                        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
-                            let elapsed = context.date.timeIntervalSince(start)
-                            let intensity = ArrivalGlowCurve.intensity(at: elapsed)
-                            let peakOpacity: Double = colorScheme == .dark ? 0.11 : 0.09
-                            let liftColor: Color = colorScheme == .dark ? .white : HarnessTheme.mintAccent
-                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                .fill(liftColor.opacity(peakOpacity * intensity))
-                        }
-                        .allowsHitTesting(false)
-                    }
-                }
-                .opacity(appeared.value ? 1.0 : 0.0)
-                .scaleEffect(appeared.value ? 1.0 : 0.975, anchor: .bottomTrailing)
-                .offset(y: appeared.value ? 0 : 14)
-                .onAppear {
-                    guard !appeared.value else { return }
-                    arrivalStartDate.value = Date()
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-                        appeared.value = true
-                    }
-                    Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 940_000_000)
-                        glowFinished.value = true
-                    }
-                }
-        }
-    }
-}
-
-// MARK: - Subtle Entrance Modifier for Footers, Tool Rows, and Streaming Blocks
-
-struct SubtleRiseAppearModifier: ViewModifier {
-    let enabled: Bool
-    var yOffset: CGFloat = 4
-    var duration: Double = 0.20
-    var delay: Double = 0
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var appeared = LocalState(false)
-
-    func body(content: Content) -> some View {
-        if !enabled || reduceMotion {
-            content
-        } else {
-            content
-                .opacity(appeared.value ? 1.0 : 0.0)
-                .offset(y: appeared.value ? 0 : yOffset)
-                .onAppear {
-                    guard !appeared.value else { return }
-                    withAnimation(.easeOut(duration: duration).delay(delay)) {
-                        appeared.value = true
-                    }
-                }
-        }
-    }
-}
-
-// MARK: - Floating "Jump to Latest" Button (OpenCode jump.rs / knobs.rs)
-
-struct JumpToLatestButton: View {
-    let isVisible: Bool
-    let action: () -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var isHovered = LocalState(false)
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "arrow.down")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(isHovered.value ? HarnessTheme.primaryText : HarnessTheme.secondaryText)
-                .frame(width: 30, height: 30)
-                .background(
-                    Circle()
-                        .fill(isHovered.value ? HarnessTheme.hoverRowFill : HarnessTheme.subtleSurface)
-                        .background(Circle().fill(HarnessTheme.subtleSurface))
-                )
-                .overlay(
-                    Circle()
-                        .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 1)
-                )
-                .shadow(color: Color.black.opacity(0.14), radius: 6, x: 0, y: 2)
-                .contentShape(Circle())
-        }
-        .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-        .onHover { isHovered.value = $0 }
-        .help("回到底部最新消息")
-        .opacity(isVisible ? 1.0 : 0.0)
-        .offset(y: isVisible ? 0 : (reduceMotion ? 0 : 4))
-        .allowsHitTesting(isVisible)
-        .animation(
-            reduceMotion
-                ? nil
-                : (isVisible
-                    ? .timingCurve(0.2, 0.8, 0.2, 1.0, duration: 0.15)
-                    : .timingCurve(0.4, 0.0, 1.0, 1.0, duration: 0.11)),
-            value: isVisible
+    var binding: Binding<ScrollPosition> {
+        Binding(
+            get: { self.position },
+            set: { self.position = $0 }
         )
+    }
+
+    func scrollTo(edge: Edge) {
+        objectWillChange.send()
+        position.scrollTo(edge: edge)
+    }
+
+    func scrollTo(y: CGFloat) {
+        objectWillChange.send()
+        position.scrollTo(y: y)
+    }
+}
+
+// MARK: - 120Hz Smooth Upward Line-Wrap Glide Controller
+
+/// Isolated leaf observable state for ``StreamLineGlideOffsetModifier`` so 120Hz ticks only update
+/// the GPU `.offset(y:)` transform without re-evaluating `ChatView` or `ChatMessageTimelineView`.
+@MainActor
+public final class StreamLineGlideState: ObservableObject {
+    @Published public fileprivate(set) var offsetY: CGFloat = 0
+    public init() {}
+}
+
+/// Compensates instant scroll-bottom height jumps on line wraps with a 120Hz critically damped
+/// spring so previous lines glide smoothly upward while new lines rise cleanly into view.
+/// Deliberately has NO `@Published` properties on itself; observe `state` only at the leaf modifier.
+@MainActor
+public final class StreamLineGlideController: ObservableObject {
+    public let state = StreamLineGlideState()
+
+    private var physics = StreamLineGlidePhysics()
+    private var lastContentHeight: Double?
+    private var suppressUntil: CFTimeInterval = 0
+    private var lastStepTimestamp: CFTimeInterval?
+    nonisolated(unsafe) private var timer: Timer?
+
+    public init() {}
+
+    deinit {
+        timer?.invalidate()
+    }
+
+    public func suppressBriefly(seconds: Double = 0.18) {
+        suppressUntil = CACurrentMediaTime() + seconds
+        lastContentHeight = nil
+    }
+
+    public func handleContentHeightChange(
+        _ newHeight: Double,
+        isOverflowing: Bool,
+        isFollowing: Bool,
+        reduceMotion: Bool
+    ) {
+        if reduceMotion || !isFollowing || !isOverflowing {
+            lastContentHeight = newHeight
+            if state.offsetY != 0 || timer != nil {
+                snapToZero()
+            }
+            return
+        }
+
+        if CACurrentMediaTime() < suppressUntil {
+            lastContentHeight = newHeight
+            return
+        }
+
+        guard let prev = lastContentHeight else {
+            lastContentHeight = newHeight
+            return
+        }
+        lastContentHeight = newHeight
+
+        let delta = newHeight - prev
+        guard delta > 1.0 else { return }
+
+        physics.absorbGrowth(delta)
+        state.offsetY = CGFloat(physics.offsetY)
+        startTimerIfNeeded()
+    }
+
+    public func snapToZero() {
+        stop()
+        physics.snapToZero()
+        if state.offsetY != 0 {
+            state.offsetY = 0
+        }
+    }
+
+    public func stop() {
+        timer?.invalidate()
+        timer = nil
+        lastStepTimestamp = nil
+    }
+
+    private func startTimerIfNeeded() {
+        guard timer == nil else { return }
+        lastStepTimestamp = CACurrentMediaTime()
+        let t = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.stepMotion()
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func stepMotion() {
+        let now = CACurrentMediaTime()
+        let rawDt = lastStepTimestamp.map { now - $0 } ?? (1.0 / 120.0)
+        lastStepTimestamp = now
+
+        let stillMoving = physics.step(dt: rawDt)
+        let nextY = CGFloat(physics.offsetY)
+        if abs(nextY - state.offsetY) > 0.01 || (!stillMoving && state.offsetY != 0) {
+            state.offsetY = nextY
+        }
+        if !stillMoving {
+            stop()
+        }
+    }
+}
+
+/// Leaf modifier that observes ONLY `StreamLineGlideState.offsetY` at 120Hz.
+struct StreamLineGlideOffsetModifier: ViewModifier {
+    @ObservedObject var state: StreamLineGlideState
+
+    func body(content: Content) -> some View {
+        content.offset(y: state.offsetY)
     }
 }

@@ -49,6 +49,7 @@ public final class AppViewModel {
     public let calendarService = EventKitCalendarService()
     public let reminderService = EventKitReminderService()
     public let notificationService = UserNotificationService()
+    public let updateController = AppUpdateController()
 
     public var workspacePath: String
     public var sidebarProjects: [SidebarProject] = []

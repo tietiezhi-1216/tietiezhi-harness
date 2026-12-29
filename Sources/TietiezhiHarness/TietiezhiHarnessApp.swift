@@ -59,6 +59,10 @@ struct TietiezhiHarnessApp: App {
                         return
                     }
                     await viewModel.bootstrap(isSmokeMode: isSmokeMode)
+                    if !isSmokeMode && viewModel.generalPreferences.autoCheckForUpdates {
+                        let controller = viewModel.updateController
+                        Task { await controller.checkForUpdates(userInitiated: false) }
+                    }
                     if isSmokeMode {
                         try? await Task.sleep(nanoseconds: 500_000_000)
                         if let window = NSApp.windows.first(where: { $0.styleMask.contains(.titled) }) {
@@ -95,6 +99,12 @@ struct TietiezhiHarnessApp: App {
         }
         .defaultSize(width: 1260, height: 780)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("检查更新…") {
+                    viewModel.checkForUpdatesFromUI()
+                }
+            }
+
             CommandGroup(replacing: .appSettings) {
                 Button("设置…") {
                     viewModel.openSettings(.general)

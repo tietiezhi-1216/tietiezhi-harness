@@ -143,6 +143,25 @@ extension AppViewModel {
         }
     }
 
+    // MARK: - Software Updates
+
+    public func checkForUpdatesFromUI() {
+        openSettings(.general)
+        Task {
+            await updateController.checkForUpdates(userInitiated: true)
+            switch updateController.phase {
+            case .upToDate(let latest):
+                statusNotice = "当前已是最新版本 v\(latest)"
+            case .noPublishedRelease:
+                statusNotice = "仓库尚未发布正式 Release"
+            case .available(let release):
+                statusNotice = "发现新版本 v\(release.version)"
+            default:
+                break
+            }
+        }
+    }
+
     // MARK: - Pasteboard Copy Helper
 
     public func copyToPasteboard(_ text: String, notice: String) {

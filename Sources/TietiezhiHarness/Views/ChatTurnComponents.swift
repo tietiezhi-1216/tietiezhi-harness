@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TietiezhiHarnessCore
 
@@ -46,31 +47,34 @@ struct AgentTurnGroup: Identifiable {
         assistantMessages.contains { msg in msg.toolCalls.contains { $0.isError } }
     }
 
+    var mergedReasoning: (text: String, segmentCount: Int)? {
+        ToolCallDisplayFormatter.mergeTurnReasoning(
+            assistantMessages.compactMap(\.reasoningContent)
+        )
+    }
+
     var hasIntermediateProcess: Bool {
         guard let finalMsg = finalAssistantMessage else { return !messages.isEmpty }
         let hasEarlierMessages = messages.contains { $0.id != finalMsg.id && !pairedToolMessageIDs.contains($0.id) }
-        let finalHasProcess = !(finalMsg.reasoningContent?.isEmpty ?? true) || !finalMsg.toolCalls.isEmpty
-        return hasEarlierMessages || finalHasProcess
+        return hasEarlierMessages || totalToolCallCount > 0
     }
 
     var summaryLabel: String {
-        let tools = totalToolCallCount
-        let earlierSteps = assistantMessages.count - (finalAssistantMessage != nil ? 1 : 0)
+        let earlierSteps = max(0, assistantMessages.count - (finalAssistantMessage != nil ? 1 : 0))
         let hasReasoning = assistantMessages.contains { !($0.reasoningContent?.isEmpty ?? true) }
-
-        if tools > 0 && earlierSteps > 0 {
-            return "已完成 \(earlierSteps + 1) 个步骤 · 调用 \(tools) 次工具"
+        var allCalls = assistantMessages.flatMap(\.toolCalls)
+        for orphan in messages where orphan.role == .tool && !pairedToolMessageIDs.contains(orphan.id) {
+            allCalls.append(ToolCallRecord(
+                id: orphan.id.uuidString,
+                name: orphan.toolName ?? "tool",
+                argumentsJSON: "{}"
+            ))
         }
-        if tools > 0 {
-            return "已调用 \(tools) 次工具"
-        }
-        if earlierSteps > 0 {
-            return "已收起 \(earlierSteps) 条中间过程"
-        }
-        if hasReasoning {
-            return "已思考"
-        }
-        return "查看执行过程"
+        return ToolCallDisplayFormatter.summarizeTurn(
+            toolCalls: allCalls,
+            hasReasoning: hasReasoning,
+            earlierSteps: earlierSteps
+        )
     }
 }
 
@@ -128,6 +132,7 @@ struct CompactedSummaryRow: View {
     let summary: String
     let compactedCount: Int
     @StateObject private var isExpanded = LocalState(false)
+    @StateObject private var isHovered = LocalState(false)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -135,9 +140,10 @@ struct CompactedSummaryRow: View {
                 withAnimation(.easeInOut(duration: 0.14)) { isExpanded.value.toggle() }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: isExpanded.value ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(isExpanded.value ? 90 : 0))
                     Image(systemName: "sparkles.rectangle.stack")
                         .font(.system(size: 11.5))
                         .foregroundStyle(HarnessTheme.mintAccent)
@@ -146,9 +152,17 @@ struct CompactedSummaryRow: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isHovered.value ? HarnessTheme.hoverRowFill : Color.clear)
+                )
+                .padding(.horizontal, -6)
                 .contentShape(Rectangle())
             }
             .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+            .onHover { isHovered.value = $0 }
 
             if isExpanded.value {
                 Text(summary)
@@ -240,6 +254,7 @@ struct AgentTurnView: View {
 
     @StateObject private var isMinimalProcessExpanded = LocalState(false)
     @StateObject private var isHovered = LocalState(false)
+    @StateObject private var isSummaryHovered = LocalState(false)
 
     private var shouldCollapseToMinimalSummary: Bool {
         toolDetailMode == .minimal && turn.isCompleted && turn.hasIntermediateProcess
@@ -251,7 +266,7 @@ struct AgentTurnView: View {
                 minimalCollapsedProcessRow
 
                 if isMinimalProcessExpanded.value {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         intermediateProcessContent(finalMsg: finalMsg)
                     }
                     .padding(.leading, 12)
@@ -298,38 +313,44 @@ struct AgentTurnView: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: isMinimalProcessExpanded.value ? "chevron.down" : "chevron.right")
+                Image(systemName: "chevron.right")
                     .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(isMinimalProcessExpanded.value ? 90 : 0))
                 if turn.hasAnyToolError {
                     Image(systemName: "exclamationmark.circle.fill")
                         .font(.system(size: 11))
                         .foregroundStyle(HarnessTheme.statusDanger)
                 } else {
-                    Image(systemName: "checkmark.circle")
-                        .font(.system(size: 11))
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                 }
                 Text(turn.summaryLabel)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Spacer()
             }
-            .padding(.vertical, 2)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3.5)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSummaryHovered.value ? HarnessTheme.hoverRowFill : Color.clear)
+            )
+            .padding(.horizontal, -6)
             .contentShape(Rectangle())
         }
         .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+        .onHover { isSummaryHovered.value = $0 }
     }
 
     @ViewBuilder
     private func intermediateProcessContent(finalMsg: ChatMessage) -> some View {
         ForEach(turn.messages) { msg in
             if msg.id == finalMsg.id {
-                if let reasoning = msg.reasoningContent, !reasoning.isEmpty {
-                    ReasoningDisclosureView(text: reasoning, isLive: false, mode: .compact)
-                }
                 if !msg.toolCalls.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
+                    ToolCallGroupContainer(count: msg.toolCalls.count) {
                         ForEach(msg.toolCalls) { call in
                             ToolCallInlineRow(
                                 call: call,
@@ -355,6 +376,9 @@ struct AgentTurnView: View {
     @ViewBuilder
     private var fullTurnContent: some View {
         let finalID = turn.finalAssistantMessage?.id
+        if toolDetailMode == .detailed, let merged = turn.mergedReasoning {
+            ReasoningDisclosureView(text: merged.text, segmentCount: merged.segmentCount)
+        }
         ForEach(turn.messages) { msg in
             if msg.role == .assistant {
                 assistantStepBlock(
@@ -379,12 +403,8 @@ struct AgentTurnView: View {
         effectiveMode: ToolDetailMode
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let reasoning = message.reasoningContent, !reasoning.isEmpty {
-                ReasoningDisclosureView(text: reasoning, isLive: false, mode: effectiveMode)
-            }
-
             if !message.toolCalls.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
+                ToolCallGroupContainer(count: message.toolCalls.count) {
                     ForEach(message.toolCalls) { call in
                         ToolCallInlineRow(
                             call: call,
@@ -420,7 +440,7 @@ struct AgentTurnView: View {
     }
 }
 
-// MARK: - Live Streaming Turn (Vendor-Free)
+// MARK: - Live Streaming Turn (Tool Rows + Streaming Answer Prose Only; Thinking Lives in Bottom Bar)
 
 struct StreamingTurnView: View {
     let reasoning: String
@@ -432,287 +452,204 @@ struct StreamingTurnView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var hasAppeared = LocalState(false)
 
-    private var hasRunningToolCall: Bool {
-        toolCalls.contains { $0.output == nil }
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if hasRunningToolCall {
-                ShimmerLabel(text: "执行工具…", font: .system(size: 11.5, weight: .medium))
-            } else if text.isEmpty && reasoning.isEmpty {
-                ShimmerLabel(text: "思考中…", font: .system(size: 11.5, weight: .medium))
-            } else if !text.isEmpty {
-                StreamingPulseDot()
-            }
+        if !toolCalls.isEmpty || !revealController.displayedText.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                if !toolCalls.isEmpty {
+                    ToolCallGroupContainer(count: toolCalls.count) {
+                        ForEach(toolCalls) { call in
+                            ToolCallInlineRow(
+                                call: call,
+                                mergedOutput: nil,
+                                isRunning: call.output == nil,
+                                mode: toolDetailMode
+                            )
+                            .modifier(SubtleRiseAppearModifier(enabled: true, yOffset: 4, duration: 0.18))
+                        }
+                    }
+                }
 
-            if !reasoning.isEmpty {
-                ReasoningDisclosureView(text: reasoning, isLive: text.isEmpty && !hasRunningToolCall, mode: toolDetailMode)
+                if !revealController.displayedText.isEmpty {
+                    MarkdownContentView(
+                        markdown: revealController.displayedText,
+                        isStreaming: true,
+                        inkFrontier: revealController.inkFrontier
+                    )
+                }
             }
-
-            if !toolCalls.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(toolCalls) { call in
-                        ToolCallInlineRow(
-                            call: call,
-                            mergedOutput: nil,
-                            isRunning: call.output == nil,
-                            mode: toolDetailMode
-                        )
-                        .modifier(SubtleRiseAppearModifier(enabled: true, yOffset: 4, duration: 0.18))
+            .opacity(reduceMotion ? 1.0 : (hasAppeared.value ? 1.0 : 0.0))
+            .offset(y: reduceMotion ? 0 : (hasAppeared.value ? 0 : 8))
+            .onAppear {
+                revealController.update(fullText: text, isLive: true, reduceMotion: reduceMotion)
+                guard !hasAppeared.value else { return }
+                if reduceMotion {
+                    hasAppeared.value = true
+                } else {
+                    withAnimation(.easeOut(duration: 0.22).delay(0.04)) {
+                        hasAppeared.value = true
                     }
                 }
             }
-
-            if !revealController.displayedText.isEmpty {
-                MarkdownContentView(
-                    markdown: revealController.displayedText,
-                    isStreaming: true,
-                    inkFrontier: revealController.inkFrontier
-                )
+            .onChange(of: text) { _, newText in
+                revealController.update(fullText: newText, isLive: true, reduceMotion: reduceMotion)
             }
-        }
-        .opacity(reduceMotion ? 1.0 : (hasAppeared.value ? 1.0 : 0.0))
-        .offset(y: reduceMotion ? 0 : (hasAppeared.value ? 0 : 8))
-        .onAppear {
-            revealController.update(fullText: text, isLive: true, reduceMotion: reduceMotion)
-            guard !hasAppeared.value else { return }
-            if reduceMotion {
-                hasAppeared.value = true
-            } else {
-                withAnimation(.easeOut(duration: 0.22).delay(0.04)) {
-                    hasAppeared.value = true
+            .onChange(of: reduceMotion) { _, newReduce in
+                revealController.update(fullText: text, isLive: true, reduceMotion: newReduce)
+            }
+            .onDisappear {
+                revealController.stop()
+            }
+        } else {
+            Color.clear
+                .frame(height: 0)
+                .onAppear {
+                    revealController.update(fullText: text, isLive: true, reduceMotion: reduceMotion)
                 }
-            }
-        }
-        .onChange(of: text) { _, newText in
-            revealController.update(fullText: newText, isLive: true, reduceMotion: reduceMotion)
-        }
-        .onChange(of: reduceMotion) { _, newReduce in
-            revealController.update(fullText: text, isLive: true, reduceMotion: newReduce)
-        }
-        .onDisappear {
-            revealController.stop()
+                .onChange(of: text) { _, newText in
+                    revealController.update(fullText: newText, isLive: true, reduceMotion: reduceMotion)
+                }
+                .onDisappear {
+                    revealController.stop()
+                }
         }
     }
 }
 
-// MARK: - Reasoning & Tool Disclosures
+// MARK: - Codex-Style Ephemeral Bottom Thinking Shimmer Bar (Click to Peek)
 
-struct ReasoningDisclosureView: View {
-    let text: String
-    let isLive: Bool
-    let mode: ToolDetailMode
-    @StateObject private var userOverride = LocalState<Bool?>(nil)
+struct LiveThinkingStatusBar: View {
+    let isVisible: Bool
+    let reasoning: String
 
-    private var autoExpanded: Bool {
-        switch mode {
-        case .detailed: return true
-        case .standard: return isLive
-        case .compact, .minimal: return false
-        }
+    @StateObject private var startDate = LocalState<Date?>(nil)
+    @StateObject private var isPeeking = LocalState(false)
+    @StateObject private var isHovered = LocalState(false)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var hasReasoningBody: Bool {
+        !reasoning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var isExpanded: Bool {
-        userOverride.value ?? autoExpanded
+    private var needsPeekScrollCap: Bool {
+        reasoning.count > 260 || reasoning.filter({ $0 == "\n" }).count > 5
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.14)) {
-                    userOverride.value = !isExpanded
+            if isVisible {
+                if isPeeking.value && hasReasoningBody {
+                    peekDrawer
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                    if isLive {
-                        ShimmerLabel(text: "思考中…", font: .system(size: 11.5, weight: .medium))
-                    } else {
-                        Text("已思考")
-                            .font(.system(size: 11.5, weight: .medium))
-                    }
-                }
-                .foregroundStyle(.secondary)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(HarnessNoPressFeedbackButtonStyle())
 
-            if isExpanded {
-                HStack(alignment: .top, spacing: 10) {
-                    Rectangle()
-                        .fill(HarnessTheme.hairlineBorder)
-                        .frame(width: 1.5)
-                    Text(text)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineSpacing(3.5)
-                        .textSelection(.enabled)
-                }
-                .padding(.leading, 4)
+                shimmerStrip
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .onChange(of: mode) { _, _ in
-            userOverride.value = nil
-        }
-    }
-}
-
-struct ToolCallInlineRow: View {
-    let call: ToolCallRecord
-    let mergedOutput: String?
-    let isRunning: Bool
-    let mode: ToolDetailMode
-    @StateObject private var userOverride = LocalState<Bool?>(nil)
-
-    private var resolvedOutput: String? {
-        if let direct = call.output, !direct.isEmpty { return direct }
-        return mergedOutput
-    }
-
-    private var autoExpanded: Bool {
-        switch mode {
-        case .detailed: return true
-        case .standard: return isRunning || call.isError
-        case .compact, .minimal: return false
-        }
-    }
-
-    private var isExpanded: Bool {
-        userOverride.value ?? autoExpanded
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.14)) {
-                    userOverride.value = !isExpanded
-                }
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                    if isRunning {
-                        ProgressView().scaleEffect(0.42).frame(width: 12, height: 12)
-                    } else {
-                        Image(systemName: call.isError ? "xmark.circle.fill" : "checkmark.circle.fill")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(call.isError ? HarnessTheme.statusDanger : HarnessTheme.statusSuccess)
-                    }
-                    if isRunning {
-                        ShimmerLabel(
-                            text: call.name,
-                            font: .system(size: 11.5, weight: .medium, design: .monospaced)
-                        )
-                    } else {
-                        Text(call.name)
-                            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                            .foregroundStyle(call.isError ? HarnessTheme.statusDanger : .secondary)
-                    }
-                    if let ms = call.durationMs {
-                        Text("\(ms)ms")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                    }
-                    Spacer()
-                }
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    if !call.argumentsJSON.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("参数")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(.tertiary)
-                            Text(call.argumentsJSON)
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
-                        }
-                    }
-
-                    if let output = resolvedOutput, !output.isEmpty {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(call.isError ? "错误输出" : "输出")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(call.isError ? HarnessTheme.statusDanger.opacity(0.85) : Color.secondary.opacity(0.65))
-                            Text(output)
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(call.isError ? HarnessTheme.statusDanger : .primary)
-                                .textSelection(.enabled)
-                        }
-                    }
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(HarnessTheme.codeBlockBackground)
-                )
+        .frame(maxWidth: HarnessTheme.chatMaxWidth, alignment: .leading)
+        .padding(.horizontal, isVisible ? 26 : 0)
+        .padding(.top, isVisible ? 2 : 0)
+        .frame(maxWidth: .infinity)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isVisible)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isPeeking.value)
+        .onAppear {
+            if isVisible && startDate.value == nil {
+                startDate.value = Date()
             }
         }
-        .onChange(of: mode) { _, _ in
-            userOverride.value = nil
+        .onChange(of: isVisible) { _, visible in
+            if visible {
+                startDate.value = Date()
+            } else {
+                startDate.value = nil
+                isPeeking.value = false
+                isHovered.value = false
+            }
         }
     }
-}
 
-struct ToolResultRow: View {
-    let toolName: String
-    let content: String
-    let mode: ToolDetailMode
-    @StateObject private var userOverride = LocalState<Bool?>(nil)
+    private var shimmerStrip: some View {
+        let headline = ToolCallDisplayFormatter.extractReasoningHeadline(reasoning)
+        return Button {
+            guard hasReasoningBody else { return }
+            isPeeking.value.toggle()
+        } label: {
+            HStack(spacing: 7) {
+                StreamingPulseDot()
 
-    private var isExpanded: Bool {
-        userOverride.value ?? (mode == .detailed)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.14)) {
-                    userOverride.value = !isExpanded
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                    Text(toolName)
-                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                    Text(String(content.prefix(72)).replacingOccurrences(of: "\n", with: " "))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                    Spacer()
-                }
-                .padding(.vertical, 2)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(HarnessNoPressFeedbackButtonStyle())
-
-            if isExpanded {
-                Text(content)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.primary)
-                    .textSelection(.enabled)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(HarnessTheme.codeBlockBackground)
+                if let headline, !headline.isEmpty {
+                    ShimmerActionText(
+                        verb: "正在思考",
+                        target: headline,
+                        detailBadge: nil,
+                        targetMonospace: false
                     )
+                } else {
+                    ShimmerLabel(text: "正在思考…", font: .system(size: 12, weight: .medium))
+                }
+
+                Spacer(minLength: 8)
+
+                if let started = startDate.value {
+                    TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+                        let sec = ctx.date.timeIntervalSince(started)
+                        if sec >= 1.0 {
+                            Text(String(format: "%.1fs", sec))
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(.tertiary)
+                                .fixedSize()
+                        }
+                    }
+                }
+
+                if hasReasoningBody {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(isPeeking.value ? 180 : 0))
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(isHovered.value && hasReasoningBody ? HarnessTheme.hoverRowFill : Color.clear)
+            )
+            .padding(.horizontal, -8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(HarnessNoPressFeedbackButtonStyle())
+        .onHover { isHovered.value = $0 }
+        .help(hasReasoningBody ? (isPeeking.value ? "收起实时思考过程" : "点击窥视实时思考过程") : "")
+    }
+
+    private var peekDrawer: some View {
+        let prose = Text(reasoning)
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .lineSpacing(4)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+        return Group {
+            if needsPeekScrollCap {
+                ScrollView(.vertical, showsIndicators: true) {
+                    prose
+                }
+                .defaultScrollAnchor(.bottom)
+                .frame(height: 140)
+            } else {
+                prose
             }
         }
-        .onChange(of: mode) { _, _ in
-            userOverride.value = nil
-        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(HarnessTheme.subtleSurface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(HarnessTheme.hairlineBorder, lineWidth: 0.8)
+        )
     }
 }

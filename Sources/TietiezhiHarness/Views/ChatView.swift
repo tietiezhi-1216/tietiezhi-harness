@@ -13,8 +13,8 @@ public struct ChatView: View {
     @StateObject private var scrollController = ChatScrollController()
     @StateObject private var lineGlide = StreamLineGlideController()
     @StateObject private var bubbleFlight = SentBubbleFlightController()
-    @StateObject private var composerFrame = LocalState<CGRect>(.zero)
-    @StateObject private var hadFlightMessageID = LocalState<UUID?>(nil)
+    @StateObject private var composerFrame = MutableBox<CGRect>(.zero)
+    @StateObject private var hadFlightMessageID = MutableBox<UUID?>(nil)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(viewModel: AppViewModel, onOpenSettings: @escaping (SettingsTab) -> Void = { _ in }) {
@@ -114,6 +114,17 @@ public struct ChatView: View {
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: isEmptyThread)
 
+                // Codex-style Ephemeral Bottom Thinking Shimmer Bar (fades out on tool/answer/finish)
+                let hasRunningTool = viewModel.activeToolCalls.contains { $0.output == nil }
+                let isLiveThinkingVisible = viewModel.isActiveConversationRunning
+                    && !hasRunningTool
+                    && viewModel.activeStreamingText.isEmpty
+                LiveThinkingStatusBar(
+                    isVisible: isLiveThinkingVisible,
+                    reasoning: viewModel.activeStreamingReasoning
+                )
+                .id(conversation.id)
+
                 // Centered Floating Composer
                 ChatComposerView(viewModel: viewModel, conversation: conversation, onOpenSettings: onOpenSettings)
                     .onGeometryChange(for: CGRect.self) { proxy in
@@ -128,7 +139,7 @@ public struct ChatView: View {
                     .frame(maxWidth: .infinity)
                 }
 
-                SentBubbleMorphOverlay(controller: bubbleFlight)
+                SentBubbleMorphOverlay(state: bubbleFlight.overlayState)
             }
             .coordinateSpace(name: "chat-canvas")
             .onChange(of: viewModel.scrollToBottomTrigger) { _, _ in
