@@ -15,7 +15,7 @@ description: SQLite WAL 事务规范、HarnessStore 原子操作、AgentRunner �
 ## 2. 数据仓库（`HarnessStore.swift`）
 
 - `HarnessStore.open(url:)` 打开数据库并执行幂等的 `seedDefaults()`（按主键 `INSERT OR IGNORE` 写入 3 个内置 `AgentProfile`、13 个 `ProviderConfig`、11 个 `ToolSettingItem`，保证后续新增内置项时既能自动补齐又不会覆盖用户已有编辑）。
-- `appendMessage(_:)` 在单次 `inTransaction` 内完成：校验对话存在性 → 读取 `MAX(sequence) + 1` → 插入消息（含 `response_model_id` 与 `duration_ms`）→ 累加更新 `conversations.total_*_tokens` 与 `total_estimated_cost_usd`；`forkConversation(sourceConversationID:upToMessageID:title:)` 在单次事务内按 `sequence <= target` 克隆消息前缀、元数据与累计用量生成新对话。
+- `appendMessage(_:)` 在单次 `inTransaction` 内完成：校验对话存在性 → 读取 `MAX(sequence) + 1` → 插入消息（含 `response_model_id` 与 `duration_ms`）→ 累加更新 `conversations.total_*_tokens` 与 `total_estimated_cost_usd`；`forkConversation(sourceConversationID:upToMessageID:title:)` 在单次事务内按 `sequence <= target` 克隆消息前缀、元数据与累计用量生成新对话；`truncateMessages(conversationID:fromMessageID:)` 在单次事务内删除目标消息及之后全部消息（`sequence >= target`），同步重算会话 `totalUsage` 与 `compactedSummary`/`compactedMessageCount` 以支撑用户消息编辑重发与撤回。
 - `applyCompaction(conversationID:compactedMessageIDs:summary:)` 在单次 `inTransaction` 内将早期消息标记 `is_compacted = 1` 并更新 `compacted_summary` 与 `compacted_message_count`。
 
 ## 3. 多会话并发执行与取消安全（`AgentRunner.swift`）

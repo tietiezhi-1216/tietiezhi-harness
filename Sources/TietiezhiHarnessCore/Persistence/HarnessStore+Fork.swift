@@ -1,7 +1,107 @@
 import Foundation
 import SQLite3
 
+/// Atomic rollback result returned when recalling or editing a user message.
+public struct TruncatedConversationResult: Sendable, Equatable {
+    public let conversation: Conversation
+    public let remainingMessages: [ChatMessage]
+    public let removedMessage: ChatMessage
+
+    public init(
+        conversation: Conversation,
+        remainingMessages: [ChatMessage],
+        removedMessage: ChatMessage
+    ) {
+        self.conversation = conversation
+        self.remainingMessages = remainingMessages
+        self.removedMessage = removedMessage
+    }
+}
+
 extension HarnessStore {
+    /// Atomically removes `fromMessageID` and all subsequent messages in `conversationID`,
+    /// recalculating `totalUsage` and `compactedSummary` / `compactedMessageCount` in one WAL transaction.
+    public func truncateMessages(
+        conversationID: UUID,
+        fromMessageID: UUID
+    ) async throws -> TruncatedConversationResult {
+        try await database.inTransaction { db in
+            guard let existing = try SQLiteDatabase.queryRows(
+                "SELECT * FROM conversations WHERE id = ? LIMIT 1;",
+                params: [.text(conversationID.uuidString)],
+                on: db,
+                decode: Self.decodeConversationRow
+            ).first else {
+                throw HarnessStoreError.conversationNotFound(conversationID)
+            }
+
+            guard let removedMessage = try SQLiteDatabase.queryRows(
+                "SELECT \(Self.messageSelectColumns) FROM messages WHERE conversation_id = ? AND id = ? LIMIT 1;",
+                params: [.text(conversationID.uuidString), .text(fromMessageID.uuidString)],
+                on: db,
+                decode: Self.decodeMessageRow
+            ).first else {
+                throw HarnessStoreError.messageNotFound(fromMessageID)
+            }
+
+            try SQLiteDatabase.execute(
+                "DELETE FROM messages WHERE conversation_id = ? AND sequence >= ?;",
+                params: [.text(conversationID.uuidString), .int(removedMessage.sequence)],
+                on: db
+            )
+
+            let remaining = try SQLiteDatabase.queryRows(
+                "SELECT \(Self.messageSelectColumns) FROM messages WHERE conversation_id = ? ORDER BY sequence ASC;",
+                params: [.text(conversationID.uuidString)],
+                on: db,
+                decode: Self.decodeMessageRow
+            )
+
+            let summedUsage = remaining.reduce(TokenUsage.zero) { acc, msg in
+                acc + (msg.usage ?? .zero)
+            }
+            let compactedCount = remaining.filter(\.isCompacted).count
+            let compactedSummary = compactedCount > 0 ? existing.compactedSummary : nil
+            let now = Date()
+
+            let updateConvSQL = """
+            UPDATE conversations
+            SET compacted_summary = ?,
+                compacted_message_count = ?,
+                total_input_tokens = ?,
+                total_output_tokens = ?,
+                total_reasoning_tokens = ?,
+                total_cached_input_tokens = ?,
+                total_estimated_cost_usd = ?,
+                updated_at = ?
+            WHERE id = ?;
+            """
+            try SQLiteDatabase.execute(updateConvSQL, params: [
+                .optionalText(compactedSummary),
+                .int(compactedCount),
+                .int(summedUsage.inputTokens),
+                .int(summedUsage.outputTokens),
+                .int(summedUsage.reasoningTokens),
+                .int(summedUsage.cachedInputTokens),
+                .optionalDouble(summedUsage.estimatedCostUSD),
+                .date(now),
+                .text(conversationID.uuidString),
+            ], on: db)
+
+            var updated = existing
+            updated.compactedSummary = compactedSummary
+            updated.compactedMessageCount = compactedCount
+            updated.totalUsage = summedUsage
+            updated.updatedAt = now
+
+            return TruncatedConversationResult(
+                conversation: updated,
+                remainingMessages: remaining,
+                removedMessage: removedMessage
+            )
+        }
+    }
+
     public func forkConversation(
         sourceConversationID: UUID,
         upToMessageID: UUID,

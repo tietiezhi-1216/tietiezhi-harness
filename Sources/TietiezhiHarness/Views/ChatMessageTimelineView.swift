@@ -119,8 +119,11 @@ struct ChatMessageTimelineView: View {
                                 onReportUserBubbleFrame: { rect in
                                     bubbleFlight.updateTargetRect(rect, for: message.id)
                                 },
-                                onFork: { messageID in
-                                    Task { await viewModel.forkConversation(fromMessageID: messageID) }
+                                onEdit: { messageID, updatedText in
+                                    Task { await viewModel.editAndResendUserMessage(messageID: messageID, newContent: updatedText) }
+                                },
+                                onRecall: { messageID in
+                                    Task { await viewModel.recallUserMessage(messageID: messageID) }
                                 }
                             )
 

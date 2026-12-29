@@ -3,7 +3,7 @@ import SwiftUI
 import TietiezhiHarnessCore
 
 /// Antigravity-inspired compact, borderless message footer:
-/// - User bubble: right-aligned relative time + icon-only Copy & Fork, revealed only on bubble hover.
+/// - User bubble: right-aligned relative time + icon-only Copy, Edit & Recall, revealed only on bubble hover.
 /// - Assistant turn: left-aligned icon-only Copy & Fork + relative time + quiet compact telemetry
 ///   (optically flush with prose, clickable for a divider-free detail popover);
 ///   latest turn visible at rest, earlier turns on hover.
@@ -12,7 +12,9 @@ struct MessageFooterView: View {
     let fallbackModelID: String
     var isParentHovered: Bool = false
     var isLatestTurn: Bool = false
-    let onFork: () -> Void
+    var onFork: () -> Void = {}
+    var onEdit: (() -> Void)? = nil
+    var onRecall: (() -> Void)? = nil
 
     @StateObject private var copied = LocalState(false)
     @StateObject private var showMetricsPopover = LocalState(false)
@@ -48,13 +50,25 @@ struct MessageFooterView: View {
                 )
             }
 
-            MessageFooterIconButton(
-                icon: "arrow.triangle.branch",
-                iconSize: 11.5,
-                tint: nil,
-                helpText: "从此处 Fork 新对话",
-                action: onFork
-            )
+            if let onEdit {
+                MessageFooterIconButton(
+                    icon: "pencil",
+                    iconSize: 11.5,
+                    tint: nil,
+                    helpText: "编辑并重新发送",
+                    action: onEdit
+                )
+            }
+
+            if let onRecall {
+                MessageFooterIconButton(
+                    icon: "arrow.uturn.backward",
+                    iconSize: 11.5,
+                    tint: nil,
+                    helpText: "撤回消息并放回输入框",
+                    action: onRecall
+                )
+            }
         }
         .frame(height: 22)
         .padding(.trailing, -3)
@@ -400,5 +414,58 @@ private struct MessageFooterIconButton: View {
     private var foregroundColor: Color {
         if let tint { return tint }
         return isHovered.value ? .primary : Color.secondary.opacity(0.75)
+    }
+}
+
+/// Borderless inline editor rendered in place of a user message bubble while editing.
+struct UserMessageInlineEditor: View {
+    @Binding var text: String
+    let onCancel: () -> Void
+    let onSubmit: () -> Void
+
+    private var canSubmit: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var estimatedEditorHeight: CGFloat {
+        let lines = max(2, text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).count)
+        let wrappedEstimate = max(lines, Int(ceil(Double(max(1, text.count)) / 36.0)))
+        return min(220, max(54, CGFloat(wrappedEstimate) * 20 + 18))
+    }
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            TextEditor(text: $text)
+                .font(.system(size: 13.5))
+                .lineSpacing(4)
+                .foregroundStyle(HarnessTheme.primaryText)
+                .scrollContentBackground(.hidden)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(minWidth: 320, maxWidth: 580, minHeight: estimatedEditorHeight, maxHeight: 220)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(HarnessTheme.userBubbleFill)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(HarnessTheme.mintAccent.opacity(0.55), lineWidth: 1)
+                )
+
+            HStack(spacing: 8) {
+                Text("保存后将从此条重新生成回复")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+
+                Button("取消", action: onCancel)
+                    .buttonStyle(HarnessGhostButtonStyle())
+                    .keyboardShortcut(.escape, modifiers: [])
+
+                Button("保存并发送", action: onSubmit)
+                    .buttonStyle(HarnessPrimaryButtonStyle(compact: true))
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!canSubmit)
+            }
+        }
     }
 }
