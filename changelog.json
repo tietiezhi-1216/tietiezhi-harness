@@ -2,6 +2,26 @@
   "max_entries": 100,
   "entries": [
     {
+      "version": "0.1.5",
+      "date": "2026-12-29T09:29:54Z",
+      "title": "用户消息底栏改版为编辑与撤回",
+      "prs": [
+        {
+          "number": 6,
+          "url": "https://github.com/tietiezhi-1216/tietiezhi-harness/pull/6"
+        }
+      ],
+      "categories": [
+        {
+          "label": "优化",
+          "items": [
+            "将对话流中用户消息气泡底栏的 Fork 按钮替换为「编辑并重新发送」与「撤回并放回输入框」，支持原位行内编辑",
+            "新增 HarnessStore.truncateMessages 原子事务回滚（自动重算会话 Token 与压缩摘要状态）及对应单元测试"
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.1.4",
       "date": "2026-12-29T09:16:20Z",
       "title": "设置新增关于页面（版本号、更新检查与更新日志）",
