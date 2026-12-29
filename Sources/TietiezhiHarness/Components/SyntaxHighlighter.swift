@@ -142,6 +142,44 @@ enum SyntaxHighlighter {
         apply(pattern: "(?s)<!--.*?-->", color: palette.comment, in: text, storage: storage, range: range)
     }
 
+    private final class HighlightedCodeEntry: NSObject {
+        let attributed: AttributedString
+        init(_ attributed: AttributedString) { self.attributed = attributed }
+    }
+
+    private final class RegexStore: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cache: [String: NSRegularExpression] = [:]
+
+        func regex(for pattern: String) -> NSRegularExpression? {
+            lock.lock()
+            if let existing = cache[pattern] {
+                lock.unlock()
+                return existing
+            }
+            lock.unlock()
+
+            guard let compiled = try? NSRegularExpression(pattern: pattern) else { return nil }
+            lock.lock()
+            cache[pattern] = compiled
+            lock.unlock()
+            return compiled
+        }
+    }
+
+    private final class HighlightedCacheStore: @unchecked Sendable {
+        let cache: NSCache<NSString, HighlightedCodeEntry> = {
+            let c = NSCache<NSString, HighlightedCodeEntry>()
+            c.countLimit = 256
+            c.totalCostLimit = 8 * 1024 * 1024
+            return c
+        }()
+    }
+
+    private static let regexStore = RegexStore()
+    private static let highlightedCache = HighlightedCacheStore()
+    private static let maxCachedSnippetUTF8Bytes = 32_768
+
     /// Produces a syntax-highlighted SwiftUI `AttributedString` for fenced Markdown code blocks.
     static func highlightedAttributedString(
         code: String,
@@ -151,10 +189,28 @@ enum SyntaxHighlighter {
     ) -> AttributedString {
         guard !code.isEmpty else { return AttributedString() }
         let ext = normalizedExtension(forLanguage: language)
+        let byteCount = code.utf8.count
+        let cacheKey: NSString? = byteCount <= maxCachedSnippetUTF8Bytes
+            ? "\(ext)|\(isDark ? 1 : 0)|\(Int(fontSize * 10))|\(byteCount)|\(code)" as NSString
+            : nil
+
+        if let cacheKey, let cached = highlightedCache.cache.object(forKey: cacheKey) {
+            return cached.attributed
+        }
+
         let storage = NSTextStorage(string: code)
         let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
         highlight(textStorage: storage, filePath: "snippet.\(ext)", font: font, isDark: isDark)
-        return AttributedString(storage)
+        let result = AttributedString(storage)
+
+        if let cacheKey {
+            highlightedCache.cache.setObject(
+                HighlightedCodeEntry(result),
+                forKey: cacheKey,
+                cost: max(1, byteCount * 4)
+            )
+        }
+        return result
     }
 
     private static func normalizedExtension(forLanguage raw: String) -> String {
@@ -214,14 +270,14 @@ enum SyntaxHighlighter {
     }
 
     private static func apply(pattern: String, color: NSColor, in text: String, storage: NSTextStorage, range: NSRange) {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
+        guard let regex = regexStore.regex(for: pattern) else { return }
         for match in regex.matches(in: text, range: range) {
             storage.addAttribute(.foregroundColor, value: color, range: match.range)
         }
     }
 
     private static func applyCapture(pattern: String, group: Int, color: NSColor, in text: String, storage: NSTextStorage, range: NSRange) {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
+        guard let regex = regexStore.regex(for: pattern) else { return }
         for match in regex.matches(in: text, range: range) where match.numberOfRanges > group {
             let r = match.range(at: group)
             if r.location != NSNotFound {

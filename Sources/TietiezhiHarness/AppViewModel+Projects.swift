@@ -607,6 +607,7 @@ extension AppViewModel {
             messagesByConversation[forked.id] = clonedMessages
             draftConversation = nil
             selectedConversationID = forked.id
+            touchMessageCache(for: forked.id)
             isShowingAutomations = false
             activeDetailTab = .chat
             statusNotice = "已从该消息 Fork 新对话"
@@ -615,20 +616,83 @@ extension AppViewModel {
         }
     }
 
-    func refreshConversationAndMessages(convID: UUID) async {
+    func refreshConversationAndMessages(
+        convID: UUID,
+        totalUsageOverride: TokenUsage? = nil,
+        onApply: (() -> Void)? = nil
+    ) async {
         guard let store else { return }
-        if let updated = try? await store.loadConversation(id: convID) {
+        let updated = try? await store.loadConversation(id: convID)
+        let msgs = try? await store.listMessages(conversationID: convID, includeCompacted: true)
+        let summary = try? await store.totalUsageSummary()
+
+        if var updated {
+            if let totalUsageOverride {
+                updated.totalUsage = totalUsageOverride
+            }
             if let idx = conversations.firstIndex(where: { $0.id == convID }) {
                 conversations[idx] = updated
             } else {
                 conversations.insert(updated, at: 0)
             }
+        } else if let totalUsageOverride,
+                  let idx = conversations.firstIndex(where: { $0.id == convID }) {
+            conversations[idx].totalUsage = totalUsageOverride
         }
-        if let msgs = try? await store.listMessages(conversationID: convID, includeCompacted: true) {
+        if let msgs {
             messagesByConversation[convID] = msgs
+            touchMessageCache(for: convID)
         }
-        if let summary = try? await store.totalUsageSummary() {
+        if let summary {
             totalUsageSummary = summary
+        }
+        onApply?()
+    }
+
+    // MARK: - Bounded LRU Message Cache & Conversation Deletion
+
+    func touchMessageCache(for conversationID: UUID) {
+        messageCachePolicy.touch(conversationID)
+        var protected = runningConversationIDs
+        if let selectedConversationID {
+            protected.insert(selectedConversationID)
+        }
+        for (draftConvID, text) in draftByConversation
+        where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            protected.insert(draftConvID)
+        }
+        let evicted = messageCachePolicy.evictionCandidates(
+            cachedIDs: Set(messagesByConversation.keys),
+            protectedIDs: protected
+        )
+        for evictedID in evicted {
+            messagesByConversation.removeValue(forKey: evictedID)
+            errorMessageByConversation.removeValue(forKey: evictedID)
+            compactionBannerByConversation.removeValue(forKey: evictedID)
+        }
+    }
+
+    public func deleteConversation(id: UUID) async {
+        await agentRunner?.cancelRun(conversationID: id)
+        try? await store?.deleteConversation(id: id)
+        clearTransientState(for: id)
+        messagesByConversation.removeValue(forKey: id)
+        draftByConversation.removeValue(forKey: id)
+        errorMessageByConversation.removeValue(forKey: id)
+        compactionBannerByConversation.removeValue(forKey: id)
+        messageCachePolicy.remove(id)
+        ChatScrollMemory.shared.remove(for: id)
+        conversations.removeAll { $0.id == id }
+        if pinnedConversationIDs.remove(id) != nil || archivedConversationIDs.remove(id) != nil {
+            saveSidebarPreferences()
+        }
+        if selectedConversationID == id {
+            selectedConversationID = conversations.first?.id
+            if let nextID = selectedConversationID {
+                await selectConversation(nextID)
+            } else {
+                openDraftConversation(inProjectID: selectedProjectID, switchToChat: true)
+            }
         }
     }
 }

@@ -313,6 +313,12 @@ private struct NativeWebView: NSViewRepresentable {
         }
     }
 
+    static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+        coordinator.teardown()
+    }
+
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate {
         let viewModel: AppViewModel
@@ -351,6 +357,11 @@ private struct NativeWebView: NSViewRepresentable {
                     }
                 },
             ]
+        }
+
+        func teardown() {
+            observations.forEach { $0.invalidate() }
+            observations.removeAll()
         }
     }
 }

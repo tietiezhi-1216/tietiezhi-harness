@@ -18,6 +18,7 @@ struct ChatMessageTimelineView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let initialOffsetAnchor: UnitPoint
     @StateObject private var scrollPosition: ScrollPositionStorage
+    @StateObject private var visibleWindowLimit = LocalState<Int>(40)
 
     init(
         viewModel: AppViewModel,
@@ -57,8 +58,42 @@ struct ChatMessageTimelineView: View {
                         )
                     }
 
-                    let displayItems = ChatTurnBuilder.group(
+                    let window = ChatMessageWindow.slice(
                         visibleMessages,
+                        limit: visibleWindowLimit.value
+                    )
+
+                    if window.hiddenCount > 0 {
+                        HStack(spacing: 12) {
+                            Spacer()
+                            Button {
+                                visibleWindowLimit.value += 40
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                        .font(.system(size: 10.5))
+                                    Text("显示更早的 \(min(40, window.hiddenCount)) 条消息（共隐藏 \(window.hiddenCount) 条）")
+                                        .font(.system(size: 11.5))
+                                }
+                                .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(HarnessGhostButtonStyle())
+
+                            if window.hiddenCount > 40 {
+                                Button("全部展开") {
+                                    visibleWindowLimit.value = visibleMessages.count
+                                }
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.tertiary)
+                                .buttonStyle(.plain)
+                            }
+                            Spacer()
+                        }
+                        .padding(.vertical, 2)
+                    }
+
+                    let displayItems = ChatTurnBuilder.group(
+                        window.visible,
                         isConversationRunning: viewModel.isActiveConversationRunning
                     )
                     let toolMode = viewModel.generalPreferences.toolDetailMode
